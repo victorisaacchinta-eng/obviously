@@ -1,3 +1,4 @@
+import { FIRST, SIZES } from './sizes.js'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js'
@@ -88,6 +89,11 @@ export function copyMat<T extends THREE.Material>(m: T): T { const u = m.userDat
 
 // ---------------------------------------------------------------- loading
 const manager = new THREE.LoadingManager(), gl = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder), tl = new THREE.TextureLoader(manager), hl = new HDRLoader(manager)
+/** How much of the first place has arrived, counted in bytes. */
+export function loading(f: (k: number) => void) { let got = 0; const seen = new Set<string>(); manager.onProgress = (u) => { const n = SIZES[u]; if (!n || seen.has(u)) return; seen.add(u); arrived.add(u); got += n; f(Math.min(1, got / FIRST)) } }
+const arrived = new Set<string>()
+/** Everything behind the doors, one file after another, while the first place is being played. */
+export async function fetchRest() { for (const u of Object.keys(SIZES)) if (!arrived.has(u)) try { await (await fetch(u, { priority: 'low' } as RequestInit)).arrayBuffer() } catch { return } }
 const models = new Map<string, Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }>>(), texes = new Map<string, THREE.Texture>()
 export const kit: Record<string, THREE.BufferGeometry> = {}
 export function model(name: string) { let p = models.get(name); if (!p) models.set(name, (p = gl.loadAsync(`/m/${name}.glb`) as never)); return p! }
@@ -153,7 +159,7 @@ const pass = (f: string, u: Record<string, THREE.IUniform>) => new THREE.ShaderM
 export class Film {
   private quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); private cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); private sc = new THREE.Scene()
   private main!: THREE.WebGLRenderTarget; private ao!: THREE.WebGLRenderTarget; private ao2!: THREE.WebGLRenderTarget; private ray!: THREE.WebGLRenderTarget; private ray2!: THREE.WebGLRenderTarget; private down: THREE.WebGLRenderTarget[] = []; private up: THREE.WebGLRenderTarget[] = []; private soft: THREE.WebGLRenderTarget[] = []
-  useAO = true; msaa = 4
+  useAO = true; msaa = 4; useDof = true; useRays = true; levels = 6
   mDown = pass('varying vec2 vUv; uniform sampler2D t; uniform vec2 px; uniform float first; vec3 s(vec2 o){ vec3 c=texture2D(t,vUv+o*px).rgb; if(first>.5){ c=min(c,vec3(24.)); float l=max(c.r,max(c.g,c.b)); c*=1./(1.+l*.04);} return c; } void main(){ vec3 c=s(vec2(0.))*.25+(s(vec2(1.,1.))+s(vec2(-1.,1.))+s(vec2(1.,-1.))+s(vec2(-1.,-1.)))*.125+(s(vec2(2.,0.))+s(vec2(-2.,0.))+s(vec2(0.,2.))+s(vec2(0.,-2.)))*.0625; gl_FragColor=vec4(c,1.); }', { t: { value: null }, px: { value: new THREE.Vector2() }, first: { value: 0 } })
   mUp = pass('varying vec2 vUv; uniform sampler2D t,b; uniform vec2 px; void main(){ vec3 c=texture2D(t,vUv).rgb*4.; c+=(texture2D(t,vUv+px*vec2(1.,0.)).rgb+texture2D(t,vUv-px*vec2(1.,0.)).rgb+texture2D(t,vUv+px*vec2(0.,1.)).rgb+texture2D(t,vUv-px*vec2(0.,1.)).rgb)*2.; c+=texture2D(t,vUv+px).rgb+texture2D(t,vUv-px).rgb+texture2D(t,vUv+px*vec2(1.,-1.)).rgb+texture2D(t,vUv+px*vec2(-1.,1.)).rgb; gl_FragColor=vec4(c/16.*.62+texture2D(b,vUv).rgb*.38,1.); }', { t: { value: null }, b: { value: null }, px: { value: new THREE.Vector2() } })
   mRay = pass('varying vec2 vUv; uniform sampler2D t,d; uniform vec2 sun; uniform float len,mask; void main(){ vec2 s=(sun-vUv)*len; vec3 c=vec3(0.); float w=0.; float j=fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584)))); for(int i=0;i<14;i++){ float f=(float(i)+j)/14.; vec2 p=vUv+s*f; vec3 q=min(texture2D(t,p).rgb,vec3(6.)); if(mask>.5) q*=step(.99995,texture2D(d,p).r); float k=1.-f*.75; c+=q*k; w+=k; } gl_FragColor=vec4(c/w,1.); }', { t: { value: null }, d: { value: null }, sun: { value: new THREE.Vector2() }, len: { value: 0.5 }, mask: { value: 1 } })
@@ -179,24 +185,24 @@ export class Film {
     const T = (a: number, b: number, o: THREE.RenderTargetOptions = {}) => new THREE.WebGLRenderTarget(Math.max(2, a | 0), Math.max(2, b | 0), { type: THREE.HalfFloatType, depthBuffer: false, ...o })
     this.main = T(w, h, { samples: this.msaa, depthBuffer: true }); this.main.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType)
     this.ao = T(w / 2, h / 2, { type: THREE.UnsignedByteType }); this.ao2 = T(w / 2, h / 2, { type: THREE.UnsignedByteType }); this.ray = T(w / 4, h / 4); this.ray2 = T(w / 4, h / 4)
-    this.soft = [T(w / 2, h / 2), T(w / 3, h / 3)]; this.down = []; this.up = []; for (let i = 1; i <= 6; i++) { this.down.push(T(w >> i, h >> i)); this.up.push(T(w >> i, h >> i)) }
+    this.soft = [T(w / 2, h / 2), T(w / 3, h / 3)]; this.down = []; this.up = []; for (let i = 1; i <= this.levels; i++) { this.down.push(T(w >> i, h >> i)); this.up.push(T(w >> i, h >> i)) }
   }
   private go(m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null) { this.quad.material = m; this.r.setRenderTarget(to); this.r.render(this.sc, this.cam) }
   private s3 = new THREE.Vector3()
   render(scene: THREE.Scene, cam: THREE.PerspectiveCamera, sunDir: THREE.Vector3) {
-    const r = this.r; r.setRenderTarget(this.main); r.render(scene, cam); r.shadowMap.autoUpdate = true
+    const r = this.r; r.setRenderTarget(this.main); r.render(scene, cam)
     const M = this.main.texture, D = this.main.depthTexture
     if (this.useAO) { const u = this.mAO.uniforms; u.d.value = D; u.ip.value.copy(cam.projectionMatrixInverse); u.pr.value.copy(cam.projectionMatrix); u.px.value.set(1 / this.main.width, 1 / this.main.height); this.go(this.mAO, this.ao); this.mBlur.uniforms.t.value = this.ao.texture; this.mBlur.uniforms.px.value.set(1 / this.ao.width, 1 / this.ao.height); this.go(this.mBlur, this.ao2) }
     let src = M, w = this.main.width, h = this.main.height
     this.down.forEach((d, i) => { const u = this.mDown.uniforms; u.t.value = src; u.px.value.set(1 / w, 1 / h); u.first.value = i ? 0 : 1; this.go(this.mDown, d); src = d.texture; w = d.width; h = d.height })
     for (let i = this.down.length - 2; i >= 0; i--) { const u = this.mUp.uniforms, a = i === this.down.length - 2 ? this.down[i + 1] : this.up[i + 1]; u.t.value = a.texture; u.b.value = this.down[i].texture; u.px.value.set(1 / a.width, 1 / a.height); this.go(this.mUp, this.up[i]) }
-    if (this.mOut.uniforms.dof.value > 0) { const a = this.main.width / this.main.height, u = this.mDisc.uniforms; u.t.value = this.down[0].texture; u.px.value.set(0.0035, 0.0035 * a); this.go(this.mDisc, this.soft[0]); u.px.value.set(0.0085, 0.0085 * a); this.go(this.mDisc, this.soft[1]) }
+    const blur = this.mOut.uniforms.dof.value; if (!this.useDof) this.mOut.uniforms.dof.value = 0; if (this.mOut.uniforms.dof.value > 0) { const a = this.main.width / this.main.height, u = this.mDisc.uniforms; u.t.value = this.down[0].texture; u.px.value.set(0.0035, 0.0035 * a); this.go(this.mDisc, this.soft[0]); u.px.value.set(0.0085, 0.0085 * a); this.go(this.mDisc, this.soft[1]) }
     const o = this.mOut.uniforms, s = this.s3.copy(cam.position).addScaledVector(sunDir, 500).project(cam), front = sunDir.dot(cam.getWorldDirection(new THREE.Vector3())) > 0
     let ra = 0
-    if (front && o.ra.value > 0) { const u = this.mRay.uniforms; u.sun.value.set(s.x * 0.5 + 0.5, s.y * 0.5 + 0.5); u.t.value = M; u.d.value = D; u.mask.value = 1; u.len.value = 0.9; this.go(this.mRay, this.ray); u.t.value = this.ray.texture; u.mask.value = 0; u.len.value = 0.14; this.go(this.mRay, this.ray2); ra = clamp(1.5 - Math.max(Math.abs(s.x), Math.abs(s.y)) * 0.6) }
+    if (this.useRays && front && o.ra.value > 0) { const u = this.mRay.uniforms; u.sun.value.set(s.x * 0.5 + 0.5, s.y * 0.5 + 0.5); u.t.value = M; u.d.value = D; u.mask.value = 1; u.len.value = 0.9; this.go(this.mRay, this.ray); u.t.value = this.ray.texture; u.mask.value = 0; u.len.value = 0.14; this.go(this.mRay, this.ray2); ra = clamp(1.5 - Math.max(Math.abs(s.x), Math.abs(s.y)) * 0.6) }
     const keep = o.ra.value; o.ra.value = keep * ra
     o.t.value = M; o.b.value = this.up[0].texture; o.r.value = this.ray2.texture; o.ao.value = this.ao2.texture; o.d.value = D; o.s1.value = this.soft[0].texture; o.s2.value = this.soft[1].texture; o.aoOn.value = this.useAO ? 1 : 0
-    this.go(this.mOut, null); o.ra.value = keep
+    this.go(this.mOut, null); o.ra.value = keep; o.dof.value = blur
   }
 }
 
@@ -234,7 +240,7 @@ export class Drift {
       vertexShader: `attribute float s; uniform vec3 bx; uniform vec4 q; uniform float time,H; varying float a,tw; void main(){ vec3 p=position*bx; p.y-=time*q.y*(.6+s*.8); p.x+=sin(time*(.4+s)+s*40.)*q.z+time*q.z*.6; p.z+=cos(time*(.3+s*.7)+s*70.)*q.z;
         vec3 c=cameraPosition; p=mod(p-c+bx*.5,bx)-bx*.5+c; vec4 v=viewMatrix*vec4(p,1.); gl_Position=projectionMatrix*v; float d=-v.z; gl_PointSize=min(q.x*(.4+s*s*1.4)*H/max(d,.3),60.); vec3 e=abs(p-c)/(bx*.5); a=smoothstep(.4,1.6,d)*(1.-smoothstep(.7,1.,max(e.x,max(e.y,e.z)))); tw=.55+.45*sin(time*3.+s*90.); }`,
       fragmentShader: 'uniform vec3 col; varying float a,tw; void main(){ float r=length(gl_PointCoord-.5); float k=smoothstep(.5,.05,r); gl_FragColor=vec4(col*tw,k*a*.85); }' })
-    this.points = new THREE.Points(g, this.m); this.points.frustumCulled = false; this.points.renderOrder = 6
+    this.points = new THREE.Points(g, this.m); this.points.userData.drift = n; this.points.frustumCulled = false; this.points.renderOrder = 6
   }
 }
 /** Slow sheets of mist that always face the camera. */
@@ -312,21 +318,35 @@ export class Input {
   axis() { return { x: clamp((this.held.has('right') ? 1 : 0) - (this.held.has('left') ? 1 : 0) + this.stick.x, -1, 1), y: clamp((this.held.has('down') ? 1 : 0) - (this.held.has('up') ? 1 : 0) + this.stick.y, -1, 1) } }
 }
 
+// ---------------------------------------------------------------- how rich the picture is
+/** From the richest picture to the lightest. The mood, the lights and the fog are the same on every step. mp: millions of pixels. every: shadows are drawn again after this many frames. fine: how many of the drifting specks are drawn. lamps: how many lamps shine at the same time. */
+export const STEPS = [
+  { mp: 3.4, lamps: 8, ao: true, msaa: 4, dof: true, rays: true, shadow: 2048, every: 1, fine: 1 },
+  { mp: 2.2, lamps: 8, ao: true, msaa: 4, dof: true, rays: true, shadow: 2048, every: 1, fine: 1 },
+  { mp: 1.5, lamps: 6, ao: true, msaa: 2, dof: true, rays: true, shadow: 1024, every: 1, fine: 0.8 },
+  { mp: 1.1, lamps: 5, ao: false, msaa: 2, dof: true, rays: true, shadow: 1024, every: 2, fine: 0.6 },
+  { mp: 0.8, lamps: 4, ao: false, msaa: 0, dof: false, rays: false, shadow: 1024, every: 2, fine: 0.5 },
+  { mp: 0.55, lamps: 4, ao: false, msaa: 0, dof: false, rays: false, shadow: 512, every: 3, fine: 0.35 },
+  { mp: 0.36, lamps: 3, ao: false, msaa: 0, dof: false, rays: false, shadow: 512, every: 4, fine: 0.25 }]
+export type Quality = 'auto' | 'high' | 'medium' | 'low'
+const PLACE = { high: 0, medium: 2, low: 5 }
+
 // ---------------------------------------------------------------- the running game
 export class World {
   renderer: THREE.WebGLRenderer; film: Film; scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(46, 1, 0.1, 2600); sky = new Sky(); input = new Input()
   sun = new THREE.DirectionalLight('#fff', 3); sunDir = new THREE.Vector3(0, 0.3, -1); private pmrem: THREE.PMREMGenerator; private envs = new Map<string, THREE.Texture>()
-  time = 0; shake = 0; scale = 1; reduced = matchMedia('(prefers-reduced-motion: reduce)').matches; mood!: Mood; light = 1; shadowSpan = 34
+  time = 0; shake = 0; reduced = matchMedia('(prefers-reduced-motion: reduce)').matches; mood!: Mood; light = 1; shadowSpan = 34
   constructor(canvas: HTMLCanvasElement, public sound: Sound, public ui: UI) {
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false }))
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = THREE.LinearSRGBColorSpace; r.info.autoReset = true
     aniso = Math.min(8, r.capabilities.getMaxAnisotropy()); this.film = new Film(r); this.pmrem = new THREE.PMREMGenerator(r)
     air.tNoise.value = tex('noise'); air.tCover.value = tex('snow_02_d', true)
-    const phone = matchMedia('(pointer: coarse)').matches; if (phone) { this.film.useAO = false; this.film.msaa = 0; this.scale = 0.8 }
-    const s = this.sun; s.castShadow = true; s.shadow.mapSize.setScalar(phone ? 1024 : 2048); s.shadow.bias = -0.0004; s.shadow.normalBias = 0.05; s.shadow.radius = 3
+    const d = r.getContext().getExtension('WEBGL_debug_renderer_info'); this.card = d ? String(r.getContext().getParameter(d.UNMASKED_RENDERER_WEBGL)) : 'not told by the browser'; r.shadowMap.autoUpdate = false
+    const s = this.sun; s.castShadow = true; s.shadow.mapSize.setScalar(2048); s.shadow.bias = -0.0004; s.shadow.normalBias = 0.05; s.shadow.radius = 3
     addEventListener('resize', () => this.resize()); this.resize()
   }
-  resize() { const q = Math.min(devicePixelRatio || 1, 1.5) * this.scale, w = innerWidth, h = innerHeight; this.renderer.setPixelRatio(q); this.renderer.setSize(w, h, false); this.cam.aspect = w / h; this.cam.fov = w / h < 1 ? 60 : 46; this.cam.updateProjectionMatrix(); this.film.resize(Math.round(w * q), Math.round(h * q)) }
+  /** Never sharper than the screen, and never more pixels than this step allows. The words on the screen are not part of this, so they stay sharp. */
+  resize() { const w = innerWidth, h = innerHeight, q = Math.min(devicePixelRatio || 1, 1.5, Math.sqrt((STEPS[this.level].mp * 1e6) / (w * h))); this.size = [Math.round(w * q), Math.round(h * q)]; this.renderer.setPixelRatio(q); this.renderer.setSize(w, h, false); this.cam.aspect = w / h; this.cam.fov = w / h < 1 ? 60 : 46; this.cam.updateProjectionMatrix(); this.film.resize(Math.round(w * q), Math.round(h * q)) }
   async setMood(m: Mood) {
     this.mood = m
     const [bg, env] = await Promise.all([this.skyTex(m.sky), this.env(m.sky)])
@@ -340,15 +360,47 @@ export class World {
   async env(n: string) { let e = this.envs.get(n); if (!e) { const h = await hl.loadAsync(`/sky/${n}.hdr`); const d = h.image.data as unknown as Uint16Array; const cap = THREE.DataUtils.toHalfFloat(12); for (let i = 0; i < d.length; i++) if (d[i] > cap) d[i] = cap; h.mapping = THREE.EquirectangularReflectionMapping; e = this.pmrem.fromEquirectangular(h).texture; h.dispose(); this.envs.set(n, e) } return e }
   clear() { this.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !(m as unknown as THREE.SkinnedMesh).isSkinnedMesh && m.userData.own) m.geometry.dispose() }); this.scene.clear(); this.sun.target = new THREE.Object3D(); this.scene.add(this.sky.mesh, this.sun, this.sun.target) }
   follow(p: THREE.Vector3) {
+    this.eye.copy(p)
     const s = this.shadowSpan, c = this.sun.shadow.camera, t = this.sun.target.position, k = (s * 2) / this.sun.shadow.mapSize.x * 4
     t.set(Math.round(p.x / k) * k, 0, Math.round((p.z - s * 0.55) / k) * k); this.sun.position.copy(t).addScaledVector(this.sunDir, 90); if (c.right !== s) { c.left = c.bottom = -s; c.right = c.top = s; c.near = 5; c.far = 200; c.updateProjectionMatrix() }
   }
-  // Drop resolution, then effects, if the machine cannot keep up.
-  private acc = 0; private n = 0; private settle = 0
-  adapt(dt: number) {
-    if (document.hidden || dt > 0.25) return; this.acc += dt; this.n++
-    if (this.acc < 2) return; const fps = this.n / this.acc; this.acc = this.n = 0; if (this.settle++ < 2) return
-    if (fps < 40) { if (this.film.useAO && this.scale < 0.9) this.film.useAO = false; else if (this.scale > 0.5) this.scale = Math.max(0.5, this.scale - 0.14); else if (this.film.msaa) this.film.msaa = 0; else return; this.settle = 1; this.resize() }
+  // ---- lamps
+  private pool: { l: THREE.PointLight; of: THREE.PointLight | null; k: number }[] = Array.from({ length: 8 }, () => { const l = new THREE.PointLight('#fff', 0); l.userData.pool = true; return { l, of: null, k: 0 } }); private eye = new THREE.Vector3(); private lp = new THREE.Vector3()
+  /** A lamp costs something on every pixel it could reach, so only the few that matter most right now really shine. The others wait and take over when you come closer. */
+  lamps(dt: number) {
+    const n = STEPS[this.level].lamps, all: { l: THREE.PointLight; w: number }[] = []
+    this.scene.traverseVisible((o) => { for (const c of o.children) { const l = c as THREE.PointLight; if (!l.isPointLight || l.userData.pool) continue; l.visible = false; if (l.intensity < 0.4) continue; const d = this.lp.setFromMatrixPosition(l.matrixWorld).distanceToSquared(this.eye); all.push({ l, w: (l.intensity / (2 + d)) * (this.pool.some((q) => q.of === l) ? 1.4 : 1) }) } })
+    const best = all.sort((a, b) => b.w - a.w).slice(0, n).map((q) => q.l)
+    this.pool.forEach((q, i) => {
+      if (q.l.parent !== this.scene) { this.scene.add(q.l); q.of = null; q.k = 0 } q.l.visible = i < n; if (i >= n) { q.of = null; return }
+      if (q.of && !best.includes(q.of)) { q.k -= dt * 6; if (q.k <= 0 || !q.of.parent) { q.of = null; q.k = 0 } } else if (q.of) q.k = Math.min(1, q.k + dt * 6)
+      if (!q.of) { const next = best.find((l) => !this.pool.some((z) => z.of === l)); if (next) { q.of = next; q.k = dt > 0 ? 0.15 : 1 } }
+      if (!q.of) { q.l.intensity = 0; return } q.l.color.copy(q.of.color); q.l.distance = q.of.distance; q.l.decay = q.of.decay; q.l.intensity = q.of.intensity * Math.max(0, q.k); q.l.position.setFromMatrixPosition(q.of.matrixWorld) })
   }
-  render(dt: number) { this.time += dt; air.time.value = this.time; this.film.mOut.uniforms.time.value = this.time % 97; this.film.render(this.scene, this.cam, this.sunDir) }
+  // ---- how rich the picture is, and who decides
+  card = ''; level = 0; size = [0, 0]; quality: Quality = 'auto'; fps = 60; slowest = 0; private f = 0
+  private acc = 0; private n = 0; private worst = 0; private settle = 2; private low = 0; private good = 0; private roof = 0; private trial = 0
+  private to(n: number) {
+    n = Math.max(0, Math.min(STEPS.length - 1, n)); const q = STEPS[n], F = this.film, sh = this.sun.shadow; this.level = n; F.useAO = q.ao; F.msaa = q.msaa; F.useDof = q.dof; F.useRays = q.rays
+    if (sh.mapSize.x !== q.shadow) { sh.mapSize.setScalar(q.shadow); sh.map?.dispose(); (sh as { map: unknown }).map = null } this.f = 0; this.resize(); this.thin(); this.settle = 2; this.low = this.good = 0
+  }
+  /** Fewer specks in the air and fewer coins in the pit on the lighter steps. Called again whenever a new place has been built. */
+  thin() { const k = STEPS[this.level].fine; this.scene.traverse((o) => { const p = o as THREE.Points; if (p.isPoints && p.userData.drift) p.geometry.setDrawRange(0, Math.round(p.userData.drift * k)); if (o.userData.heap) (o as THREE.InstancedMesh).count = Math.round(o.userData.heap * k) }) }
+  choose(q: Quality) { this.quality = q; this.roof = 0; if (q !== 'auto') this.to(PLACE[q]) }
+  /** How long one whole picture takes, waiting until the graphics card has really finished it. */
+  private cost() { const g = this.renderer.getContext(), px = new Uint8Array(4), t = performance.now(); this.render(0); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); return performance.now() - t }
+  /** While the title is on the screen: draw a few pictures, and start on the richest step this machine can hold. */
+  probe() {
+    if (this.quality !== 'auto') return; const time = (n: number) => { this.to(n); this.cost(); return [this.cost(), this.cost(), this.cost()].sort((a, b) => a - b)[1] }
+    if (time(2) < 9) { if (time(0) > 12 && time(1) > 12) this.to(2) } else if (time(2) > 14) for (let n = 3; n < STEPS.length && time(n) > 18; n++);
+  }
+  /** Once a second: a step down when it is not smooth, and slowly a step up when there is room. A step that turned out too heavy is not tried again. When the picture itself is quick to draw, something else holds the speed down, like a browser that saves battery, and a poorer picture would not help. */
+  adapt(dt: number) {
+    if (document.hidden || dt > 0.6) { this.acc = this.n = this.worst = 0; return } this.acc += dt; this.n++; this.worst = Math.max(this.worst, dt); if (this.acc < 1) return
+    const fps = (this.fps = this.n / this.acc); this.slowest = this.worst * 1000; this.acc = this.n = this.worst = 0; if (this.quality !== 'auto') return; if (this.trial > 0) this.trial--; if (this.settle > 0) { this.settle--; return }
+    if (fps < 46) { this.good = 0; if (++this.low < (fps < 27 ? 1 : 2)) return; this.low = 0; if (this.cost() < 9) { this.settle = 6; return } if (this.trial) this.roof = this.level + 1; if (this.level < STEPS.length - 1) this.to(this.level + (fps < 22 ? 2 : 1)); return }
+    this.low = 0; if (fps < 57 || this.level <= this.roof) { this.good = 0; return }
+    if (++this.good >= 15) { this.good = 0; if (this.cost() < 8) { this.to(this.level - 1); this.trial = 12 } }
+  }
+  render(dt: number) { this.time += dt; air.time.value = this.time; this.film.mOut.uniforms.time.value = this.time % 97; this.lamps(dt); this.renderer.shadowMap.needsUpdate = this.f++ % STEPS[this.level].every === 0; this.film.render(this.scene, this.cam, this.sunDir) }
 }

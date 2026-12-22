@@ -158,7 +158,7 @@ export async function buildGreed(w: World) {
   const K = await prop('gothic_statue', { tint: '#ffb648', metal: 1, rough: 0.42, macro: 0.5 }); K.scale.setScalar(13); K.position.set(0.4, -5, -124); s.add(K)
   // heaps of coin in the pit and along the walls
   const heap: M4[] = []; for (let i = 0; i < 2600; i++) { const z = 6 - r() * 134, q = r() < 0.5 ? -1 : 1, a = r(), x = q * (4.6 + a * 12); heap.push(at(x, -5.2 - Math.sin(a * 3.1) * 1.3 + r() * 1.7 + Math.sin(z * 0.4 + q) * 0.9, z, r() * 6, 1 + r() * 1.3, r() * 6, r() * 6)) }
-  const coins = many(kit.coin, gold, heap, false); s.add(coins)
+  const coins = many(kit.coin, gold, heap, false); coins.userData.heap = heap.length; s.add(coins)
   const hg = ground(34, 156, 60, 240, (x, z) => -5.6 - Math.sin(Math.min(1, Math.max(0, (Math.abs(x) - 4.6) / 12)) * 3.1) * -1.1 + Math.sin(z * 0.4 + Math.sign(x)) * 0.9 - (Math.abs(x) < 4 ? 14 : 0) + r() * 0.35, 1.6); const hm = new THREE.MeshStandardMaterial({ color: '#c98a2e', metalness: 1, roughness: 0.38, normalMap: tex('burned_ground_01_n', false, 1), normalScale: new THREE.Vector2(2.4, 2.4) }); s.add(new THREE.Mesh(hg, weather(hm, { macro: 0.9 })))
   const ch = await prop('treasure_chest', { macro: 0.5 }), gb = await prop('brass_goblets', { macro: 0.2 })
   for (let i = 0; i < 9; i++) { const q = i % 2 ? 1 : -1, c = ch.clone(); c.scale.setScalar(2.6 + r() * 1.8); c.position.set(q * (6 + r() * 3), -4.2, -6 - i * 13); c.rotation.set((r() - 0.5) * 0.5, r() * 6, (r() - 0.5) * 0.6); s.add(c); if (i % 2) { const e = gb.clone(); e.scale.setScalar(5); e.position.set(q * 5.4, -4.5, -12 - i * 13); e.rotation.set(0.4, r() * 6, 0.5); s.add(e) } }

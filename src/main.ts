@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { Sound } from './audio.js'
 import { UI, freeze, life, pace, wait } from './ui.js'
-import { Prints, World, at, clamp, damp, flame, kit, loadKit, many, rand, scanned, shaft, smooth, weather } from './engine.js'
+import { Prints, World, fetchRest, loading, type Quality, at, clamp, damp, flame, kit, loadKit, many, rand, scanned, shaft, smooth, weather } from './engine.js'
 import { Figure } from './figure.js'
 import { Walls } from './walls.js'
 import * as sets from './sets.js'
@@ -14,15 +14,21 @@ import type { RealmId } from '../shared/rules.js'
 type Mix = Parameters<import('./score.js').Score['only']>
 const music = (m: Mix[0], o?: Mix[1]) => sound.score?.only(m, o), hush = (s: number) => sound.score?.hush(s), sting = (c: 'hook' | 'wail', l?: number, k?: number) => void sound.score?.sting(c, l, k)
 const V = THREE.Vector3, Q = new URLSearchParams(location.search), TEST = Q.has('test')
+/** Without WebGL 2 there is nothing to show. Say so, and say what to do. */
+{ const g = document.createElement('canvas').getContext('webgl2'); if (!g) { document.body.classList.add('nogl'); document.getElementById('nogl')!.hidden = false; throw new Error('WebGL 2 is not available') } g.getExtension('WEBGL_lose_context')?.loseContext() }
 const sound = new Sound(), ui = new UI(), world = new World(document.getElementById('stage') as HTMLCanvasElement, sound, ui), input = world.input
 const $ = (id: string) => document.getElementById(id)!
 
 // ---------------------------------------------------------------- what the player likes. Kept in this browser
-const TASTE = 'the-sevenfold-settings', taste = { mouse: 1, volume: 1, text: 1, calm: world.reduced }
-try { const t = JSON.parse(localStorage.getItem(TASTE) ?? '{}') as Partial<typeof taste>; for (const k of ['mouse', 'volume', 'text'] as const) if (typeof t[k] === 'number' && isFinite(t[k])) taste[k] = t[k]; if (typeof t.calm === 'boolean') taste.calm = t.calm } catch { /* nothing kept yet */ }
+const TASTE = 'the-sevenfold-settings', taste = { mouse: 1, volume: 1, text: 1, calm: world.reduced, graphics: 'auto' as Quality }
+try { const t = JSON.parse(localStorage.getItem(TASTE) ?? '{}') as Partial<typeof taste>; for (const k of ['mouse', 'volume', 'text'] as const) if (typeof t[k] === 'number' && isFinite(t[k])) taste[k] = t[k]; if (typeof t.calm === 'boolean') taste.calm = t.calm; if (['auto', 'high', 'medium', 'low'].includes(t.graphics as string)) taste.graphics = t.graphics as Quality } catch { /* nothing kept yet */ }
 function liked(save = true) { sound.volume(taste.volume); world.reduced = taste.calm; document.documentElement.style.setProperty('--sub', String(taste.text)); document.body.classList.toggle('calm', taste.calm); if (save) try { localStorage.setItem(TASTE, JSON.stringify(taste)) } catch { /* a private window */ } }
 for (const [k, show] of [['mouse', (v: number) => `${v.toFixed(1)}×`], ['volume', (v: number) => `${Math.round(v * 100)}%`], ['text', (v: number) => `${Math.round(v * 100)}%`]] as const) { const e = document.getElementById(`s-${k}`) as HTMLInputElement, o = e.nextElementSibling as HTMLElement, put = () => { o.textContent = show(taste[k]); e.style.setProperty('--at', `${((taste[k] - Number(e.min)) / (Number(e.max) - Number(e.min))) * 100}%`) }; e.value = String(taste[k]); put(); e.oninput = () => { taste[k] = Number(e.value); put(); liked() } }
 { const e = document.getElementById('s-calm') as HTMLInputElement; e.checked = taste.calm; e.onchange = () => { taste.calm = e.checked; liked() } } liked(false)
+const LEVEL = ['High', 'High, fewer pixels', 'Medium', 'Medium, lighter', 'Low, richer', 'Low', 'Lowest']
+/** Graphics: the player decides, or the game does. The picture behind the menu changes at once, so the choice can be seen. */
+function graphics() { ($('gfxnow') as HTMLElement).textContent = taste.graphics === 'auto' ? `Now: ${LEVEL[world.level]}` : taste.graphics === 'low' ? 'Same light, fewer details' : '' }
+{ const e = document.getElementById('s-gfx') as HTMLSelectElement; e.value = taste.graphics; world.choose(taste.graphics); e.onchange = () => { taste.graphics = e.value as Quality; world.choose(taste.graphics); liked(); graphics(); stale = true } }
 
 // ---------------------------------------------------------------- the player
 let hero!: Figure
@@ -69,7 +75,7 @@ function camera(dt: number, snap = false) {
   const br = world.reduced ? 0 : 1, t = world.time; world.shake = Math.max(0, world.shake - dt * 1.8); const h = world.shake * world.shake * 0.22 * br
   world.cam.position.x += Math.sin(t * 0.7) * 0.02 * br + (Math.random() - 0.5) * h; world.cam.position.y += Math.sin(t * 1.1) * 0.014 * br + (Math.random() - 0.5) * h
   world.cam.lookAt(cam.look)
-  const o = world.film.mOut.uniforms, want = focus && world.film.useAO ? 1 : 0; o.dof.value = snap ? want * 1.1 : damp(o.dof.value, want * 1.1, 4, dt); if (o.dof.value < 0.01) o.dof.value = 0; if (focus) o.foc.value = world.cam.position.distanceTo(focus())
+  const o = world.film.mOut.uniforms, want = focus && world.film.useDof ? 1 : 0; o.dof.value = snap ? want * 1.1 : damp(o.dof.value, want * 1.1, 4, dt); if (o.dof.value < 0.01) o.dof.value = 0; if (focus) o.foc.value = world.cam.position.distanceTo(focus())
 }
 
 // ---------------------------------------------------------------- moving
@@ -172,7 +178,7 @@ async function enter(place: sets.Place, y: (x: number, z: number) => number, loo
 async function other(look: ConstructorParameters<typeof Figure>[0], x: number, z: number, yaw: number) { const f = await new Figure(look).build(); f.add(world.scene); f.place(x, groundY(x, z), z, yaw); others.push(f); return f }
 /** Compile and upload everything while the screen is still dark. */
 let loaded = false
-async function ready() { walls.build(world.scene, you, groundY); camera(0.016, true); world.follow(hero.pos); try { await world.renderer.compileAsync(world.scene, world.cam) } catch { /* the first frame will compile it */ } await secs(0.12); loaded = true }
+async function ready() { walls.build(world.scene, you, groundY); camera(0.016, true); world.follow(hero.pos); world.scene.updateMatrixWorld(); world.lamps(0); try { await world.renderer.compileAsync(world.scene, world.cam) } catch { /* the first frame will compile it */ } await secs(0.12); world.thin(); loaded = true }
 async function care<T>(f: () => Promise<T>, plain: T): Promise<T> { const my = life.n; try { const v = await f(); return my === life.n ? v : await new Promise<T>(() => {}) } catch (e) { if (!(e instanceof oracle.Care)) throw e; ui.thinking(false); input.enabled = false; await ui.care(); input.enabled = true; return plain } }
 async function ask(o: Parameters<UI['ask']>[0]) { input.enabled = false; input.free(); input.flush(); ui.hint(''); if (TEST && !Q.has('hands')) { await secs(1); input.enabled = true; const say = Q.get('say'); return say ? { text: say, i: -1 } : { text: o.options[0] ?? '', i: o.options.length ? 0 : -2 } } const a = await ui.ask(o); input.flush(); input.enabled = true; input.grab(); return a }
 /** The same card everywhere: where the player is in the story, in words anyone can follow. Any key moves on. */
@@ -835,7 +841,7 @@ function play<T>(f: () => Promise<T>) { return new Promise<T>((end) => { part = 
 function run() { const p = part!, my = life.n; void p.f().then((v) => { if (my === life.n) p.end(v) }, (e) => { console.error(e); $('line').textContent = 'Something broke. Press Esc and start this part again.'; $('line').classList.add('on'); loaded = true }) }
 function pause(on: boolean) {
   if (!playing || on === paused) return; paused = on; pausedAt = performance.now(); freeze(on); sound.hold(on); ui.show('pause', on); document.body.classList.toggle('paused', on); input.flush(); input.turn.x = input.turn.y = 0
-  if (on) { input.free(); $('pausewhere').textContent = given === oracle.NOTHING ? '' : `You keep putting off ${given.name}. ${soFar(done.size)}.`; ($('restart') as HTMLButtonElement).hidden = !part || !loaded; $('resume').focus({ preventScroll: true }) } else if (input.enabled) input.grab(); else if ($('ask').classList.contains('on')) $('answer').focus({ preventScroll: true })
+  if (on) { input.free(); $('pausewhere').textContent = given === oracle.NOTHING ? '' : `You keep putting off ${given.name}. ${soFar(done.size)}.`; ($('restart') as HTMLButtonElement).hidden = !part || !loaded; $('resume').focus({ preventScroll: true }); graphics() } else if (input.enabled) input.grab(); else if ($('ask').classList.contains('on')) $('answer').focus({ preventScroll: true })
 }
 /** The same part from its door, with everything it changed put back. */
 function restart() { if (!part || !loaded) return; life.n++; waits.length = 0; sound.voices.stop(); put(part.was); ui.reset(); auto = null; brake = null; slow = stop = punch = 0; solemn = false; poseHold = 0; tick = () => {}; you.locked = true; you.guard = 0; hero.release(0.01); hero.ready = hero.brace = 0; input.enabled = true; pause(false); void ui.fade(true, 250).then(run) }
@@ -846,10 +852,15 @@ addEventListener('beforeunload', (e) => { if (playing && !leaving && lost) e.pre
 
 // ================================================================ start
 let last = 0
+/** ?perf=1 shows how fast it runs, in a corner, for a screenshot. Nothing is sent anywhere. */
+const box = Q.has('perf') ? document.body.appendChild(Object.assign(document.createElement('pre'), { id: 'perf' })) : null; let since = 0, frames = 0, longest = 0; if (box) Object.assign(window, { PERF: world })
+function perf(gap: number) { since += gap; frames++; longest = Math.max(longest, gap); if (since < 1) return; box!.textContent = `${Math.round(frames / since)} fps\nslowest frame ${Math.round(longest * 1000)} ms\ngraphics ${taste.graphics}${taste.graphics === 'auto' ? `: ${LEVEL[world.level]}` : ''}\npicture ${world.size.join(' x ')} on ${innerWidth} x ${innerHeight} at ${devicePixelRatio}\n${world.card}`; since = frames = longest = 0 }
+let due = 0
 function frame(now: number) {
-  requestAnimationFrame(frame); const raw = Math.min(0.25, (now - last) / 1000 || 0.016); last = now
+  requestAnimationFrame(frame); if (now < due - 1.5) return; due = Math.max(due + 1000 / 60, now - 8) // 60 pictures a second are enough, also on a faster screen
+  const gap = (now - last) / 1000 || 0.016, raw = Math.min(0.25, gap); last = now
   if (paused) { if (stale) { stale = false; world.render(0) } return } // the world stands still, and stays on the screen
-  step(Math.min(raw, 0.05)); world.adapt(raw)
+  step(Math.min(raw, 0.05)); world.adapt(gap); if (box) perf(gap)
 }
 function step(real: number) {
   sound.ambient(real); bar(real); let dt = real; if (stop > 0) { stop -= real; dt = real * 0.06 } if (slow > 0) { slow -= real; dt *= 0.35 } if (brake) { if (brake(real)) dt = real * 0.05; else brake = null } punch = Math.max(0, punch - real * 4.5); const fov = (world.cam.aspect < 1 ? 60 : 46) - punch * punch * 5 * (world.reduced ? 0 : 1) + Math.min(1, Math.hypot(you.vx, you.vz) / 5) * 3; if (Math.abs(fov - world.cam.fov) > 0.02) { world.cam.fov = damp(world.cam.fov, fov, 14, real); world.cam.updateProjectionMatrix() } world.film.mOut.uniforms.warp.value = punch * 0.6
@@ -862,16 +873,17 @@ async function main() {
   if (TEST && Q.has('fast')) pace.k = 0.1
   ui.voice = (text, id) => { const k = id ?? LINES[text]; return k ? sound.speak(k, k[0] === 'o' ? 0.12 : k[0] === 'c' ? 0.7 : k[0] === 'n' ? 0.22 : k[0] === 's' ? 0.5 : 1.1) : 0 }
   const begin = $('begin') as HTMLButtonElement; $('mute').onclick = () => { $('mute').textContent = sound.toggle() ? 'Sound off' : 'Sound on' }; $('menu').onclick = () => pause(true); $('resume').onclick = () => pause(false); $('restart').onclick = restart; $('quit').onclick = () => { leaving = true; location.href = location.pathname }; $('ideas').onclick = () => { $('ideatext').hidden = !$('ideatext').hidden }
+  loading((k) => { if (begin.disabled) begin.textContent = `Lighting the lamp ${Math.round(k * 100)}%` })
   await Promise.all([loadKit(), document.fonts.ready])
   prints = new Prints(); bits = new Bits(260, scanned('worn_rock_natural_01', { tint: '#9aa0a8', macro: 0.4 })); dust = new Puff(420, '#c9d2dc', 0.34, false, 0.25); sparks = new Puff(420, '#ff9a3d', 0.03, true, 0.7)
   halo = new Halo(); glint = new Glint(); shatter = new Shatter(scanned('dark_rock_02', { tint: '#a9b0b8', cover: 0.5, coverCol: '#e8eef6', macro: 0.6, normal: 1.3, repeat: 0.6 })); hero = await new Figure({ cloak: '#37312d', lamp: 'lit', sword: true, armour: true }).build(); hero.onStep = () => { sound.play('step'); if (!soft) return; foot = -foot; const c = Math.cos(hero.yaw), q = Math.sin(hero.yaw), x = hero.pos.x + c * 0.1 * foot + q * 0.12, z = hero.pos.z - q * 0.1 * foot + c * 0.12, y = groundY(x, z); prints.add(x, y, z, hero.yaw, 0); dust.burst(new V(x, y + 0.04, z), world.mood === sets.MOODS.sloth ? 5 : 2, 0.32, 0.07, 0.5) }
   await enter('shore', sets.shoreY, {}); const set = await sets.buildShore(world); warp(0, -27); let idle = true; tick = (dt) => { set.kn.tick(dt); sets.burn(set.fires, dt, world.time) }; for (const q of set.fires) q.now = q.to = 0
-  shot([0.15, 0.95, -20.5], [0, 4.6, -60], 26, [-0.25, 1.35, -24.0], [0, 4.2, -60], 6); camera(0, true); world.follow(hero.pos); try { await world.renderer.compileAsync(world.scene, world.cam) } catch { /* compiled on first frame */ } last = performance.now(); requestAnimationFrame(frame)
-  void ui.fade(false, 1800); begin.disabled = false; begin.textContent = 'Carry the lamp'; document.title = 'The Sevenfold'; if (TEST) Object.assign(window, { READY: 1 })
+  shot([0.15, 0.95, -20.5], [0, 4.6, -60], 26, [-0.25, 1.35, -24.0], [0, 4.2, -60], 6); camera(0, true); world.follow(hero.pos); world.scene.updateMatrixWorld(); world.lamps(0); try { await world.renderer.compileAsync(world.scene, world.cam) } catch { /* compiled on first frame */ } last = performance.now(); requestAnimationFrame(frame)
+  if (!TEST) world.probe(); graphics(); last = performance.now(); void ui.fade(false, 1800); if (/swiftshader|llvmpipe|software|basic render/i.test(world.card)) $('soft').hidden = false; begin.disabled = false; begin.textContent = 'Carry the lamp'; document.title = 'The Sevenfold'; if (TEST) Object.assign(window, { READY: 1 })
   const from = Q.get('realm'), kept = from || (TEST && !Q.has('save')) ? null : saved(), cont = $('continue') as HTMLButtonElement
   if (kept) { $('where').textContent = `You stopped ${AT[kept.where]}. ${soFar(kept.done.length)}.`; $('where').hidden = cont.hidden = false; begin.textContent = 'Start again'; begin.className = 'quiet'; cont.focus({ preventScroll: true }) }
   const on = TEST ? !!kept : await new Promise<boolean>((r) => { begin.onclick = () => r(false); cont.onclick = () => r(true) }); playing = true; document.body.classList.add('playing')
-  sound.start(); sound.recorded = true; sound.setMood('shore'); for (const c of ['unlit', 'shore', 'hook', 'wail', 'face'] as const) void sound.score.load(c); sound.voices.preload(''); ui.show('title', false); ui.show('touch', true); idle = false; void idle
+  sound.start(); sound.recorded = true; sound.setMood('shore'); for (const c of ['unlit', 'shore', 'hook', 'wail', 'face'] as const) void sound.score.load(c); sound.voices.preload(''); fetchRest(); ui.show('title', false); ui.show('touch', true); idle = false; void idle
   await ui.fade(true, 700); input.grab()
   const order = ['shore', 'sloth', 'greed', 'wrath', 'self', 'dawn'], go = Math.max(0, order.indexOf(from ?? 'shore'))
   if (go > 1 && TEST) for (const [realm, did] of [['sloth', 'You left 2 of the 5 steps for later, and they came back bigger.'], ['greed', 'You carried 36 gold, and left the child behind.'], ['wrath', 'You hit back 9 times, and each one made one more. It ended when you stopped.']] as const) if (order.indexOf(realm) < go) ledger.push({ realm, did, facts: did, truth: '' })
