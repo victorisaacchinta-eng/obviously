@@ -41,6 +41,8 @@ export class UI {
   hint(html: string) { const h = $('hint'); if (h.dataset.v === html) return; h.dataset.v = html; if (html) h.innerHTML = this.words(html); h.classList.toggle('on', html !== '') }
   /** The prompt nobody can miss: low and central, where the eyes are in a fight. 'stop' also dims the world. */
   call(html: string, level: 'soft' | 'loud' | 'stop' = 'soft') { const c = $('call'); document.body.classList.toggle('stopped', level === 'stop' && html !== ''); if (c.dataset.v === html && c.dataset.l === level) return; c.dataset.v = html; c.dataset.l = level; if (html) c.innerHTML = this.words(html); c.className = html ? `on ${level}` : '' }
+  /** What the big line says now. */
+  get said() { return $('call').dataset.v ?? '' }
   /** Words that stand beside someone in the world, where the player is already looking. x and y are fractions of the screen. */
   mark(html: string, x = 0.5, y = 0.5, hot = false) { const m = $('mark'); if (m.dataset.v !== html) { m.dataset.v = html; if (html) m.innerHTML = this.words(html) } m.className = html ? (hot ? 'on hot' : 'on') : ''; if (html) { m.style.left = `${Math.max(0.16, Math.min(0.84, x)) * 100}%`; m.style.top = `${Math.max(0.24, Math.min(0.8, y)) * 100}%` } }
   /** The one line that says what to do now. */

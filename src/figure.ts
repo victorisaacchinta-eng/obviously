@@ -158,6 +158,8 @@ export class Figure {
     return (to - from) / sp
   }
   /** Let go of the current move and return to standing or walking. */
+  /** He lets the sword go. */
+  disarm() { if (this.blade) this.blade.visible = false; if (this.trail) this.trail.mesh.visible = false; this.blade = null }
   release(fade = 0.25) { for (const x of this.shots) { x.on = false; x.rate = 1 / fade } }
   /** The move being played now, and how far through it is, in seconds of the clip. */
   get move(): [string, number] { const q = this.shots.find((x) => x.on); return q ? [q.name, q.a.time] : ['', 0] }
