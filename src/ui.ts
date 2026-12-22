@@ -52,7 +52,7 @@ export class UI {
   hush() { this.token++; $('line').classList.remove('on') }
   hint(html: string) { const h = $('hint'); if (h.dataset.v === html) return; h.dataset.v = html; if (html) h.innerHTML = this.words(html); h.classList.toggle('on', html !== '') }
   /** The prompt nobody can miss: low and central, where the eyes are in a fight. 'stop' also dims the world. */
-  call(html: string, level: 'soft' | 'loud' | 'stop' = 'soft') { const c = $('call'); document.body.classList.toggle('stopped', level === 'stop' && html !== ''); if (c.dataset.v === html && c.dataset.l === level) return; c.dataset.v = html; c.dataset.l = level; if (html) c.innerHTML = this.words(html); c.className = html ? `on ${level}` : '' }
+  call(html: string, level: 'soft' | 'loud' | 'stop' = 'soft') { const c = $('call'); document.body.classList.toggle('stopped', level === 'stop' && html !== ''); if (c.dataset.v === html && c.dataset.l === level) return; c.dataset.v = html; c.dataset.l = level; if (html) this.show('realm', false); if (html) c.innerHTML = this.words(html); c.className = html ? `on ${level}` : '' }
   /** What the big line says now. */
   get said() { return $('call').dataset.v ?? '' }
   /** Words that stand beside someone in the world, where the player is already looking. x and y are fractions of the screen. */
