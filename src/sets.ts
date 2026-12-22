@@ -25,7 +25,7 @@ async function rock(name: string, tint: string, s: Parameters<typeof weather>[1]
 }
 function ground(w: number, L: number, nx: number, nz: number, h: (x: number, z: number) => number, uvk: number) {
   const g = new THREE.PlaneGeometry(w, L, nx, nz); g.rotateX(-Math.PI / 2); g.translate(0, 0, -L / 2 + 16); const P = g.attributes.position, uv = g.attributes.uv
-  for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i); P.setY(i, h(x, z)); uv.setXY(i, x / uvk, z / uvk) } g.computeVertexNormals(); return g
+  for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i); P.setY(i, h(x, z)); uv.setXY(i, x / uvk, z / uvk) } g.computeVertexNormals(); g.userData.ground = true; return g
 }
 
 // ------------------------------------------------------------------ those who said tomorrow

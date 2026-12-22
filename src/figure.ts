@@ -149,7 +149,7 @@ export class Figure {
   ready = 0; glow = 1; private hot: { m: THREE.MeshStandardMaterial; k: number }[] = []; private soft: THREE.Material[] = []; private tunic: THREE.Mesh | null = null; private trail: Trail | null = null
   /** brace: the lamp held out against a blow. */
   brace = 0; private shots: Shot[] = []; private mo = 0
-  constructor(public look: Look) {}
+  constructor(public look: Look) { this.root.userData.moves = this.world.userData.moves = true } // people are not walls
   /** Play a captured move over whatever the legs are doing. Returns how long it runs. */
   play(name: string, o: { fade?: number; speed?: number; from?: number; to?: number; hold?: boolean; back?: boolean } = {}) {
     const m = MOVES[name]; if (!m || !this.mixer) return 0; const a = (this.acts[name] ??= this.mixer.clipAction(m)), sp = o.speed ?? 1, from = o.from ?? 0, to = Math.min(o.to ?? m.duration, m.duration), fade = o.fade ?? 0.1

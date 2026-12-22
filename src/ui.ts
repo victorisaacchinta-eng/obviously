@@ -4,7 +4,8 @@ export const pace = { k: 1 }
 export const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms * pace.k))
 
 /** What each control is called. Hints are written with {names} in them, so a key is only ever named here. */
-const KEYS: Record<string, string> = { hold: '<kbd>E</kbd>', hit: '<kbd class="click"><svg viewBox="0 0 20 28" aria-label="Left click"><path d="M9.4 1.5A8 8 0 0 0 2 9.5V12h7.4z" fill="currentColor"/><rect x="1.5" y="1.5" width="17" height="25" rx="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M2 12.6h16M10 2v10.6" stroke="currentColor" stroke-width="1.4"/></svg></kbd>' }
+const KEYS: Record<string, string> = { hold: '<kbd>E</kbd>', hit: '<kbd class="click"><svg viewBox="0 0 20 28" aria-label="Left click"><path d="M9.4 1.5A8 8 0 0 0 2 9.5V12h7.4z" fill="currentColor"/><rect x="1.5" y="1.5" width="17" height="25" rx="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M2 12.6h16M10 2v10.6" stroke="currentColor" stroke-width="1.4"/></svg></kbd>', rmb: '<kbd class="click"><svg viewBox="0 0 20 28" aria-label="Right click"><path d="M10.6 1.5A8 8 0 0 1 18 9.5V12h-7.4z" fill="currentColor"/><rect x="1.5" y="1.5" width="17" height="25" rx="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M2 12.6h16M10 2v10.6" stroke="currentColor" stroke-width="1.4"/></svg></kbd>' }
+KEYS.block = `${KEYS.rmb}right click`
 
 /** What each meter means, beside the meter, every time. */
 const NOTE: Record<string, string> = { Warmth: 'Break stones and share your light to stay warm', Gold: 'It is heavy, and it breaks the bridge behind you', 'Your strength': 'It falls when you are hit' }

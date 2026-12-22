@@ -27,7 +27,7 @@ A full run asks four questions: one at the start, and one for each excuse at the
 
 Envy, Pride, Gluttony, Lust and one who "only obeyed" are keepers you can find and talk to off the main path. They ask you questions, and what you answer comes back at the end.
 
-**Controls:** WASD or arrows to walk, Shift to run, mouse to look, left click to hit, right click to block, E to talk, help and block. When E does something, the game says what, right where you are looking. Any key skips a scene. The game is made for a laptop or desktop.
+**Controls:** WASD or arrows to walk, Shift to run, mouse to look, left click to hit, right click to block, E to talk and help. When E does something, the game says what, right where you are looking. Any key skips a scene. The game is made for a laptop or desktop.
 
 ## The twist
 

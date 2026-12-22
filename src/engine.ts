@@ -284,6 +284,8 @@ export type Act = 'left' | 'right' | 'up' | 'down' | 'jump' | 'strike' | 'hold' 
 const KEYS: Record<string, Act> = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', Space: 'jump', KeyJ: 'strike', KeyX: 'strike', KeyE: 'hold', ShiftLeft: 'run', ShiftRight: 'run', KeyL: 'later', KeyQ: 'later' }
 export class Input {
   held = new Set<Act>(); private taps = new Set<Act>(); look = { x: 0, y: 0 }; fresh = false; stick = { x: 0, y: 0 }; enabled = true; turn = { x: 0, y: 0 }; get locked() { return document.pointerLockElement !== null }
+  /** Whether this browser can hold the mouse and let it turn the view without edges. If not, the edges of the screen turn it. */
+  can = matchMedia('(pointer: fine)').matches && 'requestPointerLock' in Element.prototype
   /** Take the mouse, so looking around has no edges. Fine if the browser says no. */
   grab() { const s = document.getElementById('stage')!; if (matchMedia('(pointer: fine)').matches && !this.locked) try { void (s.requestPointerLock() as unknown as Promise<void> | undefined)?.catch?.(() => {}) } catch { /* edge turning still works */ } }
   free() { if (this.locked) document.exitPointerLock() }
