@@ -10,8 +10,8 @@ export const MOODS: Record<Place, Mood> = {
   shore: { sky: 'shore', turn: 0.28, skyTint: '#b3bcc9', skyGain: 0.95, sat: 0.9, horizon: 5, fog: '#5d6872', fogSun: '#a9a79e', density: 0.0046, fall: 0.016, base: 0, tight: 6, sun: '#e2dccf', sunPower: 1.9, sunDir: [0.3, 0.3, -1], env: 0.75, exposure: 1.0, lift: '#05080d', gain: '#fff8ec', bloom: 0.11, rays: 0.2, contrast: 1.16, final: 0.95 },
   sloth: { sky: 'sloth', turn: 0.1, skyTint: '#c3d4ea', skyGain: 1.5, sat: 0.7, horizon: 3, fog: '#5d7288', fogSun: '#b9cbdd', density: 0.011, fall: 0.012, base: 0, tight: 5, sun: '#dce9ff', sunPower: 4.2, sunDir: [-0.62, 0.95, -0.55], env: 0.42, exposure: 1.02, lift: '#050a14', gain: '#f4f9ff', bloom: 0.15, rays: 0.22, contrast: 1.13, final: 0.88 },
   greed: { sky: 'ember', turn: 0.02, skyTint: '#ffc36b', skyGain: 0.7, sat: 0.75, horizon: 2.5, fog: '#33261a', fogSun: '#c78f45', density: 0.0105, fall: 0.02, base: -14, tight: 5, sun: '#ffc26a', sunPower: 4.6, sunDir: [0.55, 0.62, -0.75], env: 0.42, exposure: 1.02, lift: '#03070c', gain: '#fff5e2', bloom: 0.17, rays: 0.3, contrast: 1.15, final: 1.02 },
-  wrath: { sky: 'ember', turn: 0.02, skyTint: '#e08a66', skyGain: 0.42, sat: 0.7, horizon: 5, fog: '#241512', fogSun: '#a84a2a', density: 0.0085, fall: 0.03, base: 0, tight: 4, sun: '#ff7b45', sunPower: 4.4, sunDir: [-0.28, 0.2, -1], env: 0.4, exposure: 1.02, lift: '#0b0305', gain: '#ffefe2', bloom: 0.17, rays: 0.5, contrast: 1.18, final: 1.0 },
-  self: { sky: 'self', turn: 0.35, skyTint: '#93a5c4', skyGain: 0.3, sat: 0.45, horizon: 7, fog: '#151c26', fogSun: '#5f7690', density: 0.006, fall: 0.03, base: 0, tight: 3, sun: '#a9c2f0', sunPower: 1.6, sunDir: [0.1, 0.4, -1], env: 0.35, exposure: 1.15, lift: '#02040a', gain: '#f3f6ff', bloom: 0.15, rays: 0.15, contrast: 1.12, final: 0.9 },
+  wrath: { sky: 'ember', turn: 0.02, skyTint: '#c9907c', skyGain: 0.36, sat: 0.55, horizon: 5, fog: '#1c1716', fogSun: '#9a5a3c', density: 0.0085, fall: 0.03, base: 0, tight: 5, sun: '#ff9d6e', sunPower: 4.2, sunDir: [-0.28, 0.24, -1], env: 0.5, exposure: 1.08, lift: '#03060b', gain: '#fff3ea', bloom: 0.16, rays: 0.5, contrast: 1.18, final: 0.88 },
+  self: { sky: 'self', turn: 0.35, skyTint: '#a9b4c8', skyGain: 0.34, sat: 0.35, horizon: 8, fog: '#12161c', fogSun: '#6f7f90', density: 0.0052, fall: 0.03, base: 0, tight: 3, sun: '#c3d2ee', sunPower: 1.5, sunDir: [0.1, 0.4, -1], env: 0.3, exposure: 1.18, lift: '#02040a', gain: '#f6f7ff', bloom: 0.15, rays: 0.15, contrast: 1.16, final: 0.72 },
   dawn: { sky: 'dawn', turn: 0.145, skyTint: '#ffdcb8', skyGain: 1.25, sat: 1.05, horizon: 6, fog: '#a87f72', fogSun: '#ffc88a', density: 0.0035, fall: 0.03, base: 0, tight: 5, sun: '#ffd09a', sunPower: 3.6, sunDir: [0.02, 0.1, -1], env: 0.8, exposure: 1.08, lift: '#0a0608', gain: '#fff6ea', bloom: 0.18, rays: 0.55, contrast: 1.08, final: 1.06 },
 }
 const list = (n: number, f: (i: number) => [number, number, number, number, number]) => Array.from({ length: n }, (_, i) => f(i))
@@ -65,11 +65,11 @@ function cages(s: THREE.Scene, spots: [number, number, number, number, number][]
 export const shoreY = (x: number, z: number) => { const f = Math.max(0, Math.min(1, (-z - 22) / 14)), w = 6.2 + f * 5 + Math.sin(z * 0.045) * 1.6 + Math.sin(z * 0.13 + 2) * 0.7; const d = Math.abs(x - Math.sin(z * 0.03) * 1.5 * (1 - f)) / w; return 0.62 * (1 - Math.pow(d, 2 + f * 2) * 0.9) - 0.1 }
 const roadY = shoreY
 const SHORE = 'float f=clamp((-p.y-22.)/14.,0.,1.); float w=6.2+f*5.+sin(p.y*.045)*1.6+sin(p.y*.13+2.)*.7; float d=abs(p.x-sin(p.y*.03)*1.5*(1.-f))/w; return .62*(1.-pow(d,2.+f*2.)*.9)-.1;'
-export async function buildShore(w: World) {
-  const s = w.scene, r = seeded(11); await w.setMood(MOODS.shore)
+export async function buildShore(w: World, dawn = false) {
+  const s = w.scene, r = seeded(11); await w.setMood(dawn ? MOODS.dawn : MOODS.shore)
   const g = ground(34, 210, 110, 700, (x, z) => shoreY(x, z) + Math.sin(x * 2.1 + z * 0.7) * Math.sin(z * 1.3 - x) * 0.018, 3.4)
   const sand = new THREE.Mesh(g, scanned('damp_beach_sand', { tint: '#77716b', normal: 1.5, wet: 0.85, macro: 0.8 })); sand.receiveShadow = true; s.add(sand)
-  s.add(water(w.sky.u, { deep: '#0a1317', shore: SHORE }))
+  s.add(water(w.sky.u, dawn ? { deep: '#1d3f4c', shore: SHORE, calm: 0.45 } : { deep: '#0a1317', shore: SHORE }))
   const tower = new THREE.Mesh(kit.tower, scanned('stone_tile_wall', { tint: '#25282d', macro: 0.6, air: 0.62 })); tower.position.set(6, 10, -560); tower.rotation.y = 0.2; s.add(tower)
   const [a, am] = await rock('moon_rock_01', '#4b4e52', { wet: 0.7, macro: 0.8 }), [b, bm] = await rock('moon_rock_03', '#4b4e52', { wet: 0.7, macro: 0.8 }), A: M4[] = [], Bm: M4[] = []
   for (let i = 0; i < 120; i++) { const z = 10 - r() * 190, side = r() < 0.5 ? -1 : 1, x = side * ((z < -20 ? 9.5 : 5.2) + r() * 10), k = 0.3 + r() * r() * 5.5; (r() < 0.5 ? A : Bm).push(at(x + Math.sin(z * 0.03) * 1.5, shoreY(x, z) * 0.5 - k * 0.09, z, r() * 6.3, k)) }
@@ -155,7 +155,7 @@ export async function buildWrath(w: World) {
   const L = await prop('lion_head', { tint: '#5a4b46', metal: 0.8, macro: 0.6 }); L.scale.setScalar(34); L.position.set(-20, -4.5, -122); L.rotation.set(0.15, 0.5, 0.18); s.add(L)
   const [a, am] = await rock('moon_rock_03', '#4b3b37', { macro: 0.8 }), A: M4[] = []; for (let i = 0; i < 80; i++) { const q = r() < 0.5 ? -1 : 1, x = q * (5.5 + r() * 28), z = 6 - r() * 130, k = 0.3 + r() * r() * 4; A.push(at(x, fieldY(x, z) - k * 0.1, z, r() * 6, k)) } s.add(many(a, am, A))
   const fires: THREE.PointLight[] = []; for (const [x, z, k] of [[-6.5, -12, 2.2], [7.2, -34, 2.8], [-8, -56, 3.4], [8.5, -78, 2.6], [-7, -100, 3], [12, -108, 5], [-16, -48, 5]]) { for (let i = 0; i < 3; i++) { const q = flame(k * (0.7 + r() * 0.6), 3.2, '#ff6a22'); q.position.set(x + (r() - 0.5) * k * 0.7, fieldY(x, z) + k * 0.35, z + (r() - 0.5) * k * 0.4); s.add(q) } if (fires.length < 4) { const l = new THREE.PointLight('#ff6a2a', 60, 22, 1.7); l.position.set(x, 1.6, z); s.add(l); fires.push(l) } }
-  s.add(mist(list(34, () => [(r() - 0.5) * 80, 1 + r() * 5, -6 - r() * 140, 26 + r() * 40, 5 + r() * 12]), '#5a261a', 0.5), new Drift(1300, { color: '#ff7a2e', size: 0.026, box: [28, 14, 30], fall: -0.55, sway: 0.7, bright: 3.4, glow: true }).points, new Drift(700, { color: '#2a201d', size: 0.04, box: [28, 14, 30], fall: 0.3, sway: 0.8 }).points, crows(20, [0, 30, -80], 40))
+  s.add(mist(list(34, () => [(r() - 0.5) * 80, 1 + r() * 5, -6 - r() * 140, 26 + r() * 40, 5 + r() * 12]), '#4a332b', 0.5), new Drift(1300, { color: '#ff7a2e', size: 0.026, box: [28, 14, 30], fall: -0.55, sway: 0.7, bright: 3.4, glow: true }).points, new Drift(700, { color: '#2a201d', size: 0.04, box: [28, 14, 30], fall: 0.3, sway: 0.8 }).points, crows(20, [0, 30, -80], 40))
   return { fires }
 }
 
@@ -166,9 +166,10 @@ export async function buildSelf(w: World) {
   const m = new Reflector(g, { textureWidth: hi ? 1280 : 640, textureHeight: hi ? 720 : 360, multisample: 0, clipBias: 0.002, shader: { name: 'still', uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, ...air, w: { value: tex('water') }, rip: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, -99, 0)) }, deep: { value: new THREE.Color('#03060c') }, still: { value: 1 } },
     vertexShader: 'uniform mat4 textureMatrix; varying vec4 vU; varying vec3 vWP; void main(){ vU=textureMatrix*vec4(position,1.); vWP=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
     fragmentShader: `uniform sampler2D tDiffuse,w; uniform vec4 rip[6]; uniform vec3 deep; uniform float still; varying vec4 vU; varying vec3 vWP; ${FOG}
-      void main(){ vec3 v=vWP-cameraPosition; float L=length(v); v/=L; vec2 p=vWP.xz; vec2 n=((texture2D(w,p*.05+time*.006).xy-.5)*.5+(texture2D(w,p*.21-time*.009).xy-.5)*.25)*still; float h=0.;
+      void main(){ vec3 v=vWP-cameraPosition; float L=length(v); v/=L; vec2 p=vWP.xz; vec2 n=((texture2D(w,p*.035+time*.004).xy-.5)*.13+(texture2D(w,p*.16-time*.006).xy-.5)*.07)*still; float h=0.;
        for(int i=0;i<6;i++){ float t=time-rip[i].z; vec2 d=p-rip[i].xy; float l=length(d)+1e-3; float k=sin(l*7.-t*9.)*exp(-abs(l-t*1.35)*2.1)*exp(-t*1.1)*rip[i].w; n+=d/l*k*.7; h+=k; }
-       vec4 u=vU; u.xy+=n*.55*u.w/(1.+L*.06); vec3 r=texture2DProj(tDiffuse,u).rgb; float F=.1+.9*pow(1.-max(-v.y,0.),3.); vec3 c=mix(deep,r*vec3(.82,.88,1.),F); gl_FragColor=vec4(breathe(c,vWP),1.); }` } })
+       n=clamp(n,-.3,.3); vec4 u=vU; u.xy+=n*.55*u.w/(1.+L*.06); vec3 r=texture2DProj(tDiffuse,u).rgb; float F=.34+.66*pow(1.-max(-v.y,0.),2.5); vec3 c=mix(deep,r*vec3(.82,.88,1.),F); gl_FragColor=vec4(breathe(c,vWP),1.); }` } })
+  Object.assign((m.material as THREE.ShaderMaterial).uniforms, air) // Reflector clones its uniforms; the air and the clock must stay shared
   m.rotation.x = -Math.PI / 2; s.add(m)
   const st = scanned('stone_tile_wall', { tint: '#4a5568', macro: 0.8 }), pr: M4[] = [], ar: M4[] = []; for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2 + 0.26, x = Math.cos(a) * 34, z = Math.sin(a) * 34 - 6; pr.push(at(x, -1.2 - (i % 3), z, -a, 1, 0.02 * (i % 3), 0.03)); if (i % 3 !== 1) { const b = a + Math.PI / 12; ar.push(at(Math.cos(b) * 33, 14.2, Math.sin(b) * 33 - 6, -b + Math.PI / 2, [1.75, 1.2, 1])) } } s.add(many(kit.pier, st, pr), many(kit.arcade, st, ar))
   const tower = new THREE.Mesh(kit.tower, scanned('stone_tile_wall', { tint: '#1b2230', macro: 0.5, air: 0.75 })); tower.position.set(-10, -6, -520); s.add(tower)

@@ -20,7 +20,7 @@ export class UI {
     await wait(ms); if (my === this.token) el.classList.remove('on')
   }
   hush() { this.token++; $('line').classList.remove('on') }
-  hint(html: string) { const h = $('hint'); if (h.dataset.v === html) return; h.dataset.v = html; h.innerHTML = html; h.classList.toggle('on', html !== '') }
+  hint(html: string) { const h = $('hint'); if (h.dataset.v === html) return; h.dataset.v = html; if (html) h.innerHTML = html; h.classList.toggle('on', html !== '') }
   meter(label: string, v: number | null, text = '') {
     const m = $('meter'); m.classList.toggle('on', v !== null); if (v === null) return
     if (label !== this.meterLabel) { this.meterLabel = label; $('mlabel').textContent = label }

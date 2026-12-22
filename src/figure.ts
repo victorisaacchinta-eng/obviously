@@ -19,6 +19,7 @@ class Cloak {
       const i = r * COLS + c, s = S(r, c)
       if (c < COLS - 1) link(i, i + 1, 1, s, S(r, c + 1)); if (r < ROWS - 1) link(i, i + COLS, 1, s, S(r + 1, c))
       if (c < COLS - 1 && r < ROWS - 1) { link(i, i + COLS + 1, 0.5, s, S(r + 1, c + 1)); link(i + 1, i + COLS, 0.5, S(r, c + 1), S(r + 1, c)) }
+      if (c === 0 && r > 2 && r < 13) this.rest.push([i, i + COLS - 1, 0.03, 0.9])
       if (c < COLS - 2) link(i, i + 2, 0.7, s, S(r, c + 2)); if (r < ROWS - 2) link(i, i + COLS * 2, 0.22, s, S(r + 2, c))
     }
   }
@@ -89,7 +90,7 @@ export class Figure {
     body.traverse((o) => { const n = o.name.replace('mixamorig', '').replace(':', '') as Bone; if ((B as readonly string[]).includes(n)) this.bones[n] = o; const m = o as THREE.SkinnedMesh; if (m.isSkinnedMesh) { m.material = under; m.castShadow = m.receiveShadow = true; m.frustumCulled = false } })
     this.mixer = new THREE.AnimationMixer(body); for (const c of src.animations) { const a = this.mixer.clipAction(c); this.acts[c.name] = a; if (['idle', 'walk', 'run'].includes(c.name)) { a.play(); a.setEffectiveWeight(c.name === 'idle' ? 1 : 0) } }
     this.cloak = new Cloak(cloth, L.pose === 'kneel' ? 0.05 : 0.42, L.pose === 'kneel' ? 0.4 : 0.2); this.world.add(this.cloak.mesh)
-    this.hood = new THREE.Group(); const h = new THREE.Mesh(kit.hood, cloth); h.castShadow = h.receiveShadow = true; this.hood.add(h); this.world.add(this.hood)
+    this.hood = new THREE.Group(); const h = new THREE.Mesh(L.mask || L.lamp === 'lit' ? kit.hood : kit.hoodfar, cloth); h.castShadow = h.receiveShadow = true; this.hood.add(h); this.world.add(this.hood)
     const dark = new THREE.Mesh(new THREE.SphereGeometry(0.118, 16, 12), new THREE.MeshBasicMaterial({ color: L.mask ? '#120a05' : '#020202' })); dark.position.set(0, 0.2, L.mask ? -0.045 : -0.02); dark.scale.set(1.0, 1.25, 0.95); this.hood.add(dark)
     if (L.mask) {
       const parts = await maskGeometry(), mm = (await prop('marble_bust_01', { macro: 0.25 })), mat = ((mm.children[0] as THREE.Mesh).material ?? null) as THREE.MeshStandardMaterial | null; let mt = mat; mm.traverse((o) => { if ((o as THREE.Mesh).isMesh) mt = (o as THREE.Mesh).material as THREE.MeshStandardMaterial })
@@ -172,7 +173,7 @@ export class Figure {
     const inv = new THREE.Matrix4().makeTranslation(-this.pos.x, -this.pos.y, -this.pos.z), M = (o: THREE.Object3D) => { o.updateWorldMatrix(true, false); return inv.clone().multiply(o.matrixWorld) }
     const c = this.cloak.mesh.geometry, cm = M(this.cloak.mesh); push(c, (i, a, b) => { a.fromBufferAttribute(c.attributes.position, i).applyMatrix4(cm); b.fromBufferAttribute(c.attributes.normal, i) }, 1)
     const h = this.hood.children[0] as THREE.Mesh, hm = M(h), nm = new THREE.Matrix3().getNormalMatrix(hm); push(h.geometry, (i, a, b) => { a.fromBufferAttribute(h.geometry.attributes.position, i).applyMatrix4(hm); b.fromBufferAttribute(h.geometry.attributes.normal, i).applyMatrix3(nm).normalize() }, 1)
-    this.root.traverse((o) => { const m = o as THREE.SkinnedMesh; if (!m.isSkinnedMesh) return; push(m.geometry, (i, a, b) => { m.getVertexPosition(i, a); a.applyMatrix4(m.matrixWorld).applyMatrix4(inv); b.set(0, 1, 0) }, 3) })
+    this.root.traverse((o) => { const m = o as THREE.SkinnedMesh; if (!m.isSkinnedMesh) return; const keep = m.skeleton.bones.map((b) => /Hand|LeftForeArm/.test(b.name)), si = m.geometry.attributes.skinIndex, ix = m.geometry.index!, out: number[] = []; for (let i = 0; i < ix.count; i += 6) if (keep[si.getX(ix.getX(i))] && keep[si.getX(ix.getX(i + 1))]) for (let k = 0; k < 6 && i + k < ix.count; k++) out.push(ix.getX(i + k)); const sub = m.geometry.clone(); sub.setIndex(out); push(sub, (i, a, b) => { m.getVertexPosition(i, a); a.applyMatrix4(m.matrixWorld).applyMatrix4(inv); b.set(0, 1, 0) }, 3) })
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); return g
   }
   remove() { this.root.removeFromParent(); this.world.removeFromParent(); this.cloak.dispose() }

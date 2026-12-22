@@ -284,8 +284,8 @@ def cage():
     return join('cage', P, uv=2)
 park(cage())
 # ---------- hood and mantle. Origin at the base of the neck, facing -Y in Blender (+Z in three)
-def hood():
-    v, f = [], []; nu, nv = 44, 26
+def hood(name='hood', nu=44, nv=26, sub=1):
+    v, f = [], []
     # rows from the shoulder edge up to the crown: z, half width, back depth, front depth, opening half angle, centre y
     rows = [(-.27,.3,.235,.2,.0,.02),(-.17,.285,.22,.18,.02,.02),(-.08,.245,.2,.15,.06,.02),(.0,.195,.18,.12,.34,.015),(.06,.17,.175,.115,.62,.005),(.13,.162,.185,.135,.84,.0),(.21,.166,.2,.165,.9,-.005),(.285,.158,.205,.18,.88,-.012),(.345,.128,.2,.18,.78,-.02),(.385,.08,.165,.155,.5,-.028),(.405,.034,.09,.09,.2,-.034),(.41,.001,.002,.002,.0,-.05)]
     def S(t):
@@ -309,9 +309,9 @@ def hood():
         for i in range(nu): a = j*(nu+1)+i; f.append((a, a+1, a+nu+2, a+nu+1))
     o = mesh('hood', v, f)
     m = o.modifiers.new('s', 'SOLIDIFY'); m.thickness = .012; m.offset = -1
-    m = o.modifiers.new('u', 'SUBSURF'); m.levels = 1
-    return join('hood', [o], uv=.5, angle=80)
-park(hood())
+    if sub: m = o.modifiers.new('u', 'SUBSURF'); m.levels = 1
+    return join(name, [o], uv=.5, angle=80)
+park(hood()); park(hood('hoodfar', 24, 15, 0))
 for o in OUT:
     bpy.context.collection.objects.link(o)
     print(o.name, len(o.data.vertices), sum(len(p.vertices)-2 for p in o.data.polygons), [round(x, 2) for x in o.dimensions])
