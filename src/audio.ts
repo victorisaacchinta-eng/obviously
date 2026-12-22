@@ -105,11 +105,35 @@ export class Sound {
     o.type = type; o.frequency.value = f; a.gain.setValueAtTime(0.0001, t); a.gain.exponentialRampToValueAtTime(g, t + 0.008); a.gain.exponentialRampToValueAtTime(0.0001, t + len)
     o.connect(a); a.connect(this.out); a.connect(this.wet); o.start(t); o.stop(t + len + 0.05)
   }
+  /** What is under his feet, and what the place sounds like behind the music. */
+  floor: 'stone' | 'snow' | 'marble' | 'earth' | 'water' | 'hall' = 'stone'; private rest = 3
+  private foot() {
+    const r = Math.random()
+    if (this.floor === 'snow') { this.burst(1100 + r * 500, 0.16, 0.045, 0.7); this.burst(420, 0.1, 0.035, 0.8) }
+    else if (this.floor === 'marble') { this.burst(620 + r * 160, 0.05, 0.05); this.burst(2900, 0.022, 0.02) }
+    else if (this.floor === 'earth') { this.burst(170 + r * 60, 0.1, 0.075); this.burst(900, 0.06, 0.012, 0.6) }
+    else if (this.floor === 'water') { this.burst(800 + r * 600, 0.2, 0.04, 0.8); this.burst(260, 0.09, 0.04) }
+    else { this.burst(280 + r * 130, 0.07, 0.05); this.burst(1900, 0.025, 0.012) }
+  }
+  private swell(f: number, len: number, g: number, q = 0.6) {
+    const c = this.ctx!, t = c.currentTime, s = c.createBufferSource(), b = c.createBiquadFilter(), a = c.createGain(); s.buffer = this.noise; s.loop = true; b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q
+    a.gain.setValueAtTime(0.0001, t); a.gain.linearRampToValueAtTime(g, t + len * 0.45); a.gain.linearRampToValueAtTime(0.0001, t + len); s.connect(b).connect(a); a.connect(this.out); a.connect(this.wet); s.start(t, Math.random()); s.stop(t + len)
+  }
+  /** Surf on the shore, sleepers in the snow, coins somewhere in the gold, embers in the field, drops over still water. */
+  ambient(dt: number) {
+    this.rest -= dt; if (this.rest > 0 || !this.ctx || this.ctx.state !== 'running') return; const r = Math.random
+    if (this.floor === 'snow') { this.rest = 2.6 + r() * 3.4; if (r() < 0.6) { this.swell(340 + r() * 120, 2.2, 0.03, 1.4) } else this.ring(74 + r() * 26, 0.7, 0.014, 'sawtooth') }
+    else if (this.floor === 'marble') { this.rest = 1.6 + r() * 3.6; for (let i = 0, n = 2 + r() * 4; i < n; i++) this.ring(2300 + r() * 1900, 0.2, 0.0055, 'sine', i * (0.06 + r() * 0.06)) }
+    else if (this.floor === 'earth') { this.rest = 0.1 + r() * 0.55; this.burst(1500 + r() * 2600, 0.03, 0.01 + r() * 0.02, 2) }
+    else if (this.floor === 'water') { this.rest = 0.9 + r() * 2.8; this.ring(820 + r() * 760, 0.16, 0.02); this.ring(1500 + r() * 500, 0.1, 0.006, 'sine', 0.05) }
+    else if (this.floor === 'hall') { this.rest = 5 + r() * 6; if (r() < 0.5) this.ring(110, 5, 0.014); else this.ring(62 + r() * 14, 0.9, 0.016, 'sawtooth') }
+    else { this.rest = 4 + r() * 3; this.swell(300 + r() * 160, 4.2, 0.045, 0.5) }
+  }
   play(name: 'step' | 'swing' | 'stone' | 'break' | 'later' | 'coin' | 'drop' | 'crack' | 'guard' | 'hurt' | 'split' | 'fade' | 'bell' | 'plate' | 'light' | 'jump' | 'thunder' | 'rise' | 'warn', n = 0) {
     if (!this.ctx || this.ctx.state !== 'running') return
     const t = this.ctx.currentTime
     switch (name) {
-      case 'step': this.burst(260 + Math.random() * 120, 0.07, 0.05); break
+      case 'step': this.foot(); break
       case 'thunder': this.burst(90, 3.2, 0.5, 0.4, 'lowpass'); this.thump(t, 34, 0.5); break
       case 'rise': this.burst(180, 1.3, 0.3, 0.6); this.thump(t, 44, 0.5); break
       case 'warn': this.burst(520, 0.5, 0.1, 4); this.ring(98, 0.7, 0.12, 'sawtooth'); break

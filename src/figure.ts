@@ -34,7 +34,7 @@ class Cloak {
   private v = new V()
   step(m: THREE.Matrix4, caps: Cap[], dt: number, floor: number, time: number) {
     if (!this.ready) this.reset(m)
-    const p = this.p, q = this.q, n = COLS * ROWS, v = this.v, pinned = COLS * 3
+    const p = this.p, q = this.q, n = COLS * ROWS, v = this.v, pinned = COLS * 3; v.copy(this.shape(0, 0)).applyMatrix4(m); if (Math.hypot(v.x - p[0], v.y - p[1], v.z - p[2]) > 0.6) this.reset(m) // a jump, not a step: hang it again instead of dragging it through the air
     for (let r = 0; r < 3; r++) for (let c = 0; c < COLS; c++) { v.copy(this.shape(r / (ROWS - 1), c / (COLS - 1))).applyMatrix4(m); const i = (r * COLS + c) * 3; p[i] = q[i] = v.x; p[i + 1] = q[i + 1] = v.y; p[i + 2] = q[i + 2] = v.z }
     const g = -9.5 * dt * dt, wx = this.wind.x * dt * dt, wz = this.wind.z * dt * dt
     for (let i = pinned; i < n; i++) {
@@ -144,6 +144,8 @@ export class Figure {
   private mixer!: THREE.AnimationMixer; private acts: Record<string, THREE.AnimationAction> = {}; private bones = {} as Record<Bone, THREE.Object3D>; private cloak!: Cloak; private hood!: THREE.Group
   private caps: Cap[] = []; private acc = 0; lantern: THREE.Group | null = null; light: THREE.PointLight | null = null; fire: THREE.Mesh | null = null; private lv = new V(); private lp = new V(); plates: THREE.Mesh[] = []; inner: THREE.Mesh | null = null
   hold = 0; swing = 0; lamp = 1; private swingT = 9; kneel = 0; bow = 0; frozen = false; floor = 0; ground = 0; vy = 0; mats: THREE.MeshStandardMaterial[] = []; private phase = 0; onStep?: () => void; private fall: { m: THREE.Mesh; v: THREE.Vector3; w: THREE.Vector3; t: number }[] = []; offYaw = 0; headTurn = 0
+  /** How much further his lamp reaches than it did at the start. */
+  power = 1
   private center = new V(); blade: THREE.Group | null = null; private bd = new V(0.15, -0.75, -0.65)
   /** ready: standing to fight. glow: how hot an angry man burns. */
   ready = 0; glow = 1; private hot: { m: THREE.MeshStandardMaterial; k: number }[] = []; private soft: THREE.Material[] = []; private tunic: THREE.Mesh | null = null; private trail: Trail | null = null
@@ -288,7 +290,7 @@ export class Figure {
       const hand = g('RightHand', new V()).addScaledVector(fwd, 0.07 * sc); if (this.lp.y < -8) { this.lp.copy(hand); this.lp.y -= 0.3; this.lv.set(0, 0, 0) }
       this.lv.y -= 9.8 * dt; this.lv.multiplyScalar(Math.exp(-1.6 * dt)); const o = this.lp.clone(); this.lp.addScaledVector(this.lv, dt); const d = this.lp.clone().sub(hand).setLength(0.3 * sc); this.lp.copy(hand).add(d); if (dt > 0) this.lv.copy(this.lp).sub(o).divideScalar(dt).clampLength(0, 4)
       this.lantern.position.copy(hand); this.lantern.quaternion.setFromUnitVectors(new V(0, -1, 0), d.normalize()).multiply(this.qa.setFromAxisAngle(new V(0, 1, 0), this.yaw)); this.lantern.scale.setScalar(sc)
-      const fl = (0.86 + 0.1 * Math.sin(time * 11) + 0.07 * Math.sin(time * 23.7)) * this.lamp; this.light!.intensity = damp(this.light!.intensity, fl * 46, 12, dt || 0.016); (this.fire!.material as THREE.ShaderMaterial).uniforms.p.value = 7 * this.lamp
+      const fl = (0.86 + 0.1 * Math.sin(time * 11) + 0.07 * Math.sin(time * 23.7)) * this.lamp; this.light!.intensity = damp(this.light!.intensity, fl * 46 * this.power, 12, dt || 0.016); (this.fire!.material as THREE.ShaderMaterial).uniforms.p.value = 7 * this.lamp
     }
     for (const x of this.fall) { x.t += dt; x.v.y -= 6 * dt; x.m.position.addScaledVector(x.v, dt); x.m.rotation.x += x.w.x * dt; x.m.rotation.y += x.w.y * dt; if (x.m.position.y < this.floor + 0.02) { x.m.position.y = this.floor + 0.02; x.v.set(0, 0, 0); x.w.set(0, 0, 0) } }
     if (this.inner) { const u = (this.inner.material as THREE.ShaderMaterial).uniforms, n = this.plates.filter((p) => p.parent === this.hood).length; u.p.value = damp(u.p.value, [5, 2.2, 0.9, 0][n] ?? 0, 2, dt) }

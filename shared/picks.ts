@@ -24,9 +24,9 @@ export const PLAIN_PICKS: AllPicks = {
 
 /** Things people put off, ready to pick, each already cut into five small steps. */
 export const THINGS: { say: string; name: string; steps: string[] }[] = [
-  { say: 'Homework or work', name: 'your work', steps: ['Open the file', 'Read the first page', 'Write one bad line', 'Fix that line', 'Send it'] },
-  { say: 'A message I need to answer', name: 'answering a message', steps: ['Open the chat', 'Read it again', 'Write one line', 'Say sorry', 'Press send'] },
-  { say: 'Exercise or sleep', name: 'taking care of yourself', steps: ['Put the phone away', 'Stand up', 'Do two minutes', 'Drink some water', 'Go to bed'] },
+  { say: 'Homework or work', name: 'your work', steps: ['Read the first page', 'Write one bad line', 'Mend that line', 'Finish the smallest part', 'Hand it in'] },
+  { say: 'A message I need to answer', name: 'answering a message', steps: ['Read it once more', 'Write one true line', 'Say you are sorry', 'Read it aloud', 'Send it'] },
+  { say: 'Taking care of my body', name: 'taking care of yourself', steps: ['Stand up', 'Drink some water', 'Walk for ten minutes', 'Put out the light', 'Lie down and sleep'] },
 ]
 
 const words = (s: string) => s.trim().split(/\s+/).filter(Boolean)

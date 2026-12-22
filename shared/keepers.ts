@@ -25,7 +25,7 @@ export const KEEPERS: Record<'invara' | 'superba' | 'gulan' | 'luxen' | 'corvan'
     { say: 'Further than I would admit', reply: 'Then you know where the door is. Most men never see it.', told: 'admitted they would go further than they like if ordered to hurt someone' }], clue: 'The calm voice was my own. It always was.' },
 }
 export const VESPER = {
-  first: ['You are late. You are always late.', 'Eight hooks. Seven lamps. I have stopped asking.', 'Three doors. They divided the city between them. Start with the excuse you like best. It will be the hardest.'],
+  first: ['You are late. You are always late.', 'Eight hooks. Seven lamps. I have stopped asking.', 'He went down the well, and pulled it shut behind him.', 'Three doors keep it shut. Behind each one is an excuse he made that night.', 'Which one do you use most? Start there.'],
   ask: 'Why are you here?',
   choices: [
     { say: 'To bring back the sun', reply: 'Brave. That is what he said, on his way out.', told: 'told the bell ringer they came to bring back the sun' },

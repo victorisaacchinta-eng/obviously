@@ -12,14 +12,14 @@ This week I was in a holiday mood. I got lazy, I kept putting my college work of
 
 ## What it does
 
-The first question is "What is one thing you keep putting off?". You pick an answer or type your own, and the game turns it into small steps cut into stone. Then you walk. A line at the top always says what to do now and how many excuses are beaten, and every place that matters carries its name. After each door the game says in one line what you did in there and what it means.
+A stone blocks the road, and it asks "What is one thing you keep putting off?". You pick an answer or type your own, the words burn themselves into the stone, and it breaks only one small step at a time. Somebody was shut in behind it. Then you walk. A line at the top always says what to do now and how many excuses are beaten, and every place that matters carries its name. After each door the game says in one line what you did in there and what it means.
 
 A full run asks four questions: one at the start, and one for each excuse at the last guard. Each one says why it is asked.
 
 | Place | What you do | What it is about |
 |---|---|---|
-| The shore | Break your first small step, or walk past it and meet it again, bigger. People hold out a hand. You can stop, or walk past. | The first step |
-| The Crossing | A hub. Three doors, any order. | Where the realms connect |
+| The shore | Break the stone with your own words on it, or walk past it and meet it again, bigger. Light the lamps of the people who sat down to wait. At the gate a man in a mask puts out every light, and you learn to stop his sword. | The first step |
+| The Crossing | The masked man goes down the well and pulls it shut. Three doors keep it shut, in any order. | The three excuses he made that night |
 | The Unrisen Nave (Sloth) | Break your five stones. The ones you leave for later come back bigger. | "Later" |
 | The Counting House (Greed) | Carry gold and get slower. A child follows you. | "I wanted something else more" |
 | The Won Field (Wrath) | Hit the angry men and they split. Hold up your lamp and they burn out. | "It is their fault" |
@@ -27,7 +27,7 @@ A full run asks four questions: one at the start, and one for each excuse at the
 
 Envy, Pride, Gluttony, Lust and one who "only obeyed" are keepers you can find and talk to off the main path. They ask you questions, and what you answer comes back at the end.
 
-**Controls:** WASD or arrows to walk, Shift to run, mouse to look, left click to hit, right click to block, E to talk and help. When E does something, the game says what, right where you are looking. Any key skips a scene. The game is made for a laptop or desktop.
+**Controls:** WASD or arrows to walk, Shift to run, mouse to look, left click to hit, right click to block, E to talk and help. When E does something, the game says what, right where you are looking. Any key skips a scene. Esc opens the menu: mouse speed, volume, subtitle size, less motion. The game saves by itself in your browser, so you can close the tab and continue later. It is made for a laptop or desktop.
 
 ## The twist
 

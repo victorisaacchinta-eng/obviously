@@ -14,7 +14,7 @@ async function post<T>(body: Record<string, unknown>, ms: number): Promise<T | n
   } catch (e) { if (e instanceof Care) throw e; return null }
 }
 export interface Stones { name: string; steps: string[]; picks: AllPicks }
-export const NOTHING: Stones = { name: 'the thing you put off', steps: ['Look at it', 'Open it', 'Do two minutes', 'Do the hard part', 'Tell someone'], picks: PLAIN_PICKS }
+export const NOTHING: Stones = { name: 'the thing you put off', steps: ['Look at it', 'Do two minutes', 'Do the hard part', 'Do the last part', 'Tell someone'], picks: PLAIN_PICKS }
 /** Everything the game needs to know about the thing: what to call it, five steps, and the options for later. */
 export async function stones(text: string | null, plain: Stones = NOTHING): Promise<Stones> {
   const d = text ? await post<Omit<Stones, 'picks'> & { picks?: Partial<AllPicks> }>({ job: 'stones', text }, 14000) : null

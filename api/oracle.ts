@@ -106,7 +106,7 @@ export async function POST(request: Request): Promise<Response> {
         `A player was asked "What is one thing you keep putting off?" and wrote:\n<player>${text}</player>\n
 Use very simple English that a second-language speaker understands at once.
 "name": their thing, 1 to 5 words, lower case, so that it fits "You keep putting off ___." Say "your" for what is theirs, for example "your history essay" or "calling your mother". If the text is random or empty of meaning, use "the thing you put off".
-"steps": exactly five small, concrete first steps for it, in order. Each starts with a verb and has 2 to 5 words.
+"steps": exactly five small, concrete steps for it, in order, from the easiest to the last. Each starts with a verb and has 2 to 5 words. They are cut into old stones in a world without machines, so use words that fit there and still tell this person exactly what to do: "Read the first page", "Write one bad line", "Hand it in". Never: file, app, phone, laptop, screen, tab, click, email, online, download.
 Later in the game this person is asked three questions about that thing. Write answers they could really pick, about their actual thing, at most 9 words each, no names.
 ${(['sloth', 'greed', 'wrath'] as const).map((k) => `"${k}": the excuse is "${PLAIN[k].excuse}". The question is "${PLAIN[k].truth}"`).join('\n')}
 For each of the three:
