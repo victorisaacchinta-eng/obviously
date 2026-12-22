@@ -29,7 +29,7 @@ Envy, Pride, Gluttony, Lust and one who "only obeyed" are keepers you can find a
 
 ## The twist
 
-You cannot win the last fight by fighting. The Other wears a white mask, and a piece of it only breaks when you say plainly what *you* did, without handing it to anyone else. Your own face is underneath. You do not kill him. You give him your lamp.
+You cannot win the last fight by fighting. The Other wears a white mask, and a piece of it only breaks when you say plainly what *you* did, without handing it to anyone else. Underneath is the same iron face you have been wearing. You do not kill him. You give him your lamp.
 
 ## The AI mode
 
@@ -73,6 +73,7 @@ The AI jobs run as a Vercel function and need `ANTHROPIC_API_KEY` and/or `GROQ_A
 - **Code:** TypeScript, Three.js, Vite, Vercel. Written today with Claude as the coding partner.
 - **Text AI in the game:** Claude Sonnet 5.6, Claude Haiku 5.5, `openai/gpt-oss-120b` on Groq (free)
 - **Voices:** generated with Gemini TTS. **Score:** generated in Google Flow Music, prompted for acoustic instruments.
+- **Trailer:** the first 21 seconds are an animated prologue made with Google Flow (Nano Banana stills, Veo motion) and are not in the game. Everything after the "Real gameplay from here on" label was recorded from the running build.
 - **Hero armour:** concept image from Gemini, shape from Hunyuan3D-2, rigged during the build. **Skeleton and walk cycles:** Mixamo's Xbot from the three.js examples.
 - **Textures, statues and props:** Poly Haven (CC0). **Architecture:** modelled with Blender scripts.
 
