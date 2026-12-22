@@ -44,7 +44,7 @@ export class UI {
   /** What the big line says now. */
   get said() { return $('call').dataset.v ?? '' }
   /** Words that stand beside someone in the world, where the player is already looking. x and y are fractions of the screen. */
-  mark(html: string, x = 0.5, y = 0.5, hot = false) { const m = $('mark'); if (m.dataset.v !== html) { m.dataset.v = html; if (html) m.innerHTML = this.words(html) } m.className = html ? (hot ? 'on hot' : 'on') : ''; if (html) { m.style.left = `${Math.max(0.16, Math.min(0.84, x)) * 100}%`; m.style.top = `${Math.max(0.24, Math.min(0.8, y)) * 100}%` } }
+  mark(html: string, x = 0.5, y = 0.5, hot = false, tiny = false) { const m = $('mark'); if (m.dataset.v !== html) { m.dataset.v = html; if (html) m.innerHTML = this.words(html) } m.className = html ? (hot ? 'on hot' : tiny ? 'on tiny' : 'on') : ''; if (html) { m.style.left = `${Math.max(0.16, Math.min(0.84, x)) * 100}%`; m.style.top = `${Math.max(0.24, Math.min(0.8, y)) * 100}%` } }
   /** The one line that says what to do now. */
   goal(text: string) { const g = $('goal'); if (g.dataset.v === text) return; g.dataset.v = text; g.classList.toggle('on', text !== ''); if (!text) return; $('goaltext').textContent = text; g.classList.remove('new'); void g.offsetWidth; g.classList.add('new') }
   /** How far along the whole story is, always under the goal. */
@@ -55,7 +55,7 @@ export class UI {
   /** A small mark that rises from where something happened. x and y are fractions of the screen. */
   pop(text: string, x: number, y: number, cls = '') { const p = document.createElement('p'); p.className = `pop ${cls}`; p.textContent = text; p.style.left = `${x * 100}%`; p.style.top = `${y * 100}%`; document.body.append(p); setTimeout(() => p.remove(), 1500) }
   /** What the last guard has left. It only falls when a blow of his is stopped, and it shakes its head at a sword. */
-  foe(label: string, left: number | null, total = 1, note = '') { const f = $('foe'); f.classList.toggle('on', left !== null); if (left === null) return; $('foename').textContent = label; $('foenote').textContent = note; const bar = $('foebar'); if (bar.children.length !== total) bar.replaceChildren(...Array.from({ length: total }, () => document.createElement('i'))); [...bar.children].forEach((e, i) => e.classList.toggle('gone', i >= left)) }
+  foe(label: string, left: number | null, total = 1, note = '') { const f = $('foe'); f.classList.toggle('on', left !== null); if (left === null) return; if ($('foename').textContent !== label) { $('foename').textContent = label; const n = $('foenote'); n.textContent = note; n.style.animation = 'none'; void n.offsetWidth; n.style.animation = '' } const bar = $('foebar'); if (bar.children.length !== total) bar.replaceChildren(...Array.from({ length: total }, () => document.createElement('i'))); [...bar.children].forEach((e, i) => e.classList.toggle('gone', i >= left)) }
   foeNo() { const f = $('foe'); f.classList.remove('no'); void f.offsetWidth; f.classList.add('no') }
   /** The player's own bar, when something is taken from it. */
   ouch() { const m = $('meter'); m.classList.remove('ouch'); void m.offsetWidth; m.classList.add('ouch') }
