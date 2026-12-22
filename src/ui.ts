@@ -3,6 +3,9 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 export const pace = { k: 1 }
 export const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms * pace.k))
 
+/** What each control is called. Hints are written with {names} in them, so a key is only ever named here. */
+const KEYS: Record<string, string> = { hold: '<kbd>E</kbd>', strike: '<kbd>J</kbd> or click to strike', later: '<kbd>L</kbd> for later', speak: '<kbd>E</kbd> to speak', walk: '<kbd>W</kbd> to walk', look: 'Move the mouse to look', menu: '<kbd>Esc</kbd>' }
+
 export interface AskOptions { kicker?: string; question: string; prefix?: string; placeholder?: string; skip?: string | null; button?: string }
 
 export class UI {
@@ -11,6 +14,7 @@ export class UI {
   /** Plays the recording for a line and returns how long it runs, in seconds. */
   voice: (text: string, id?: string) => number = () => 0
   private meterLabel = ''
+  words(t: string) { return t.replace(/\{(\w+)\}/g, (_, k: string) => KEYS[k] ?? k) }
   show(id: string, on: boolean) { $(id).classList.toggle('on', on) }
 
   /** One line of narration. Later lines replace earlier ones. */
@@ -24,7 +28,13 @@ export class UI {
     await wait(ms); if (my === this.token) el.classList.remove('on')
   }
   hush() { this.token++; $('line').classList.remove('on') }
-  hint(html: string) { const h = $('hint'); if (h.dataset.v === html) return; h.dataset.v = html; if (html) h.innerHTML = html; h.classList.toggle('on', html !== '') }
+  hint(html: string) { const h = $('hint'); if (h.dataset.v === html) return; h.dataset.v = html; if (html) h.innerHTML = this.words(html); h.classList.toggle('on', html !== '') }
+  /** The prompt nobody can miss: low and central, where the eyes are in a fight. 'stop' also dims the world. */
+  call(html: string, level: 'soft' | 'loud' | 'stop' = 'soft') { const c = $('call'); document.body.classList.toggle('stopped', level === 'stop' && html !== ''); if (c.dataset.v === html && c.dataset.l === level) return; c.dataset.v = html; c.dataset.l = level; if (html) c.innerHTML = this.words(html); c.className = html ? `on ${level}` : '' }
+  /** A small mark that rises from where something happened. x and y are fractions of the screen. */
+  pop(text: string, x: number, y: number) { const p = document.createElement('p'); p.className = 'pop'; p.textContent = text; p.style.left = `${x * 100}%`; p.style.top = `${y * 100}%`; document.body.append(p); setTimeout(() => p.remove(), 1500) }
+  /** How many are left, as flames. */
+  count(label: string, n: number | null) { const c = $('count'), was = Number(c.dataset.n ?? 0); c.classList.toggle('on', n !== null); if (n === null) { c.dataset.n = '0'; return } if (was === n && c.dataset.t === label) return; c.dataset.n = String(n); c.dataset.t = label; c.innerHTML = `<span>${label}</span>` + Array.from({ length: n }, (_, i) => `<i class="${i >= was && was > 0 ? 'new' : ''}"></i>`).join('') + `<b>${n}</b>` }
   meter(label: string, v: number | null, text = '') {
     const m = $('meter'); m.classList.toggle('on', v !== null); if (v === null) return
     if (label !== this.meterLabel) { this.meterLabel = label; $('mlabel').textContent = label }

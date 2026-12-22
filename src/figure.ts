@@ -60,16 +60,28 @@ class Cloak {
 }
 
 // ---------------------------------------------------------------- a person
-export interface Look { cloak: string; lamp?: 'lit' | 'dark' | null; mask?: boolean; pose?: 'walk' | 'kneel'; heat?: number; scale?: number; cover?: number; coverCol?: string; sword?: boolean; armour?: boolean }
+export interface Look { cloak: string; lamp?: 'lit' | 'dark' | null; mask?: boolean; pose?: 'walk' | 'kneel'; heat?: number; scale?: number; cover?: number; coverCol?: string; sword?: boolean; armour?: boolean; angry?: boolean }
 const B = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'LeftArm', 'LeftForeArm', 'LeftHand', 'RightArm', 'RightForeArm', 'RightHand', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'RightUpLeg', 'RightLeg', 'RightFoot', 'LeftShoulder', 'RightShoulder'] as const
 type V3 = [number, number, number]
 type Bone = (typeof B)[number]
-let maskParts: THREE.BufferGeometry[] | null = null
+let maskParts: THREE.BufferGeometry[] | null = null, rageParts: { skin: THREE.BufferGeometry; eyes: THREE.BufferGeometry; mouth: THREE.BufferGeometry } | null = null
+const bell = (d: number, w: number) => Math.exp(-(d * d) / (w * w))
+/** The same face, but he is shouting. Brows pulled down and in, jaw dropped, and the fire shows through the eyes and the mouth. */
+async function rageGeometry() {
+  if (rageParts) return rageParts
+  const b = await bust(), P = b.attributes.position, I = b.index!, v = new V(), c = new V(), lip = (x: number) => 0.3165 - 3 * (x + 0.001) ** 2, eye = [[-0.0288, 0.392], [0.0384, 0.385]], sets: number[][] = [[], [], []]
+  for (let i = 0; i < I.count; i += 3) { c.set(0, 0, 0); let up = 0; for (let k = 0; k < 3; k++) { v.fromBufferAttribute(P, I.getX(i + k)); c.add(v); if (v.y >= lip(v.x)) up++ } c.divideScalar(3); if (c.y < 0.272 || c.z < 0.02) continue
+    const e = eye.some(([x, y]) => ((c.x - x) / 0.0135) ** 2 + ((c.y - y) / 0.0068) ** 2 < 1), m = up > 0 && up < 3 && Math.abs(c.x + 0.001) < 0.0245 && c.z > 0.08; sets[e ? 1 : m ? 2 : 0].push(I.getX(i), I.getX(i + 1), I.getX(i + 2)) }
+  for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i); if (v.z < 0) continue; const x = v.x - 0.006, y = v.y, a = Math.abs(x), front = smooth(0.0, 0.05, v.z)
+    const inner = bell(a - 0.013, 0.015) * bell(y - 0.408, 0.013) * front, outer = bell(a - 0.046, 0.016) * bell(y - 0.412, 0.014) * front, low = y < lip(v.x) ? smooth(0.036, 0.012, Math.abs(v.x + 0.001)) * front : 0, high = y >= lip(v.x) ? bell(v.x + 0.001, 0.02) * bell(y - 0.3165, 0.012) * front : 0, jaw = smooth(0.318, 0.285, y) * front, nose = bell(a - 0.013, 0.007) * bell(y - 0.345, 0.01) * front
+    v.y += -0.0125 * inner + 0.007 * outer - 0.0165 * low + 0.0045 * high - 0.007 * jaw * (1 - low) + 0.003 * nose; v.z += 0.0075 * inner - 0.004 * low; v.x += -Math.sign(x) * 0.0045 * inner + Math.sign(x) * 0.003 * nose; P.setXYZ(i, v.x, v.y, v.z) }
+  b.computeVertexNormals(); const [skin, eyes, mouth] = sets.map((ix) => { const q = new THREE.BufferGeometry(); for (const k in b.attributes) q.setAttribute(k, b.attributes[k]); q.setIndex(ix); return q }); return (rageParts = { skin, eyes, mouth })
+}
+async function bust() { const g = (await model('marble_bust_01')).scene; let src!: THREE.Mesh; g.traverse((o) => { if ((o as THREE.Mesh).isMesh) src = o as THREE.Mesh }); const b = bake(src); b.translate(0.007, 0, -0.03); b.rotateY(0.27); return b }
 /** Cut the face out of the scanned marble bust and break it into plates. */
 async function maskGeometry() {
   if (maskParts) return maskParts
-  const g = (await model('marble_bust_01')).scene; let src!: THREE.Mesh; g.traverse((o) => { if ((o as THREE.Mesh).isMesh) src = o as THREE.Mesh })
-  const b = bake(src); b.translate(0.007, 0, -0.03); b.rotateY(0.27); const P = b.attributes.position, I = b.index!, seeds = [new V(-0.055, 0.42, 0.09), new V(0.06, 0.385, 0.09), new V(-0.01, 0.305, 0.12)], out: number[][] = [[], [], []]
+  const b = await bust(), P = b.attributes.position, I = b.index!, seeds = [new V(-0.055, 0.42, 0.09), new V(0.06, 0.385, 0.09), new V(-0.01, 0.305, 0.12)], out: number[][] = [[], [], []]
   const c = new V(), v = new V()
   for (let i = 0; i < I.count; i += 3) { c.set(0, 0, 0); for (let k = 0; k < 3; k++) c.add(v.fromBufferAttribute(P, I.getX(i + k))); c.divideScalar(3); if (c.y < 0.272 || c.z < 0.02) continue
     let best = 0, bd = 9; seeds.forEach((s, k) => { const d = s.distanceTo(c) + Math.sin(c.y * 90 + c.x * 60) * 0.006; if (d < bd) { bd = d; best = k } }); out[best].push(I.getX(i), I.getX(i + 1), I.getX(i + 2)) }
@@ -90,18 +102,35 @@ async function armour(): Promise<Part[]> {
     const P = p.geo.attributes.position, N = p.geo.attributes.normal, K = new Float32Array(P.count), q = new V(), n = new V(), c = new V(-0.012, 1.655, -0.045); for (let i = 0; i < P.count; i++) { q.fromBufferAttribute(P, i); const h = smooth(1.545, 1.585, q.y) * (Math.abs(q.x + 0.012) < 0.13 ? 1 : 0); K[i] = h * smooth(-0.03, 0.02, q.z); if (h > 0) { n.fromBufferAttribute(N, i); q.sub(c).multiply(new V(1, 0.6, 1)).normalize(); n.lerp(q, 0.72 * h).normalize(); N.setXYZ(i, n.x, n.y, n.z) } } p.geo.setAttribute('skin', new THREE.BufferAttribute(K, 1)) }
   return (suit = out)
 }
+/** The path of the blade, left hanging in the air for a moment. */
+class Trail {
+  mesh: THREE.Mesh; private n = 40; private h0 = new V(); private d0 = new V(0, 1, 0); private p: Float32Array; private a: Float32Array; private g = new THREE.BufferGeometry(); private live = 0
+  constructor(color: string) {
+    this.p = new Float32Array(this.n * 6); this.a = new Float32Array(this.n * 2); const ix: number[] = []; for (let i = 0; i < this.n - 1; i++) { const j = i * 2; ix.push(j, j + 1, j + 2, j + 1, j + 3, j + 2) }
+    this.g.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); this.g.setAttribute('a', new THREE.BufferAttribute(this.a, 1)); this.g.setIndex(ix)
+    this.mesh = new THREE.Mesh(this.g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { c: { value: new THREE.Color(color).multiplyScalar(1.6) } }, vertexShader: 'attribute float a; varying float k; void main(){ k=a; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }', fragmentShader: 'uniform vec3 c; varying float k; void main(){ gl_FragColor=vec4(c,k); }' })); this.mesh.frustumCulled = false; this.mesh.visible = false
+  }
+  tick(hand: THREE.Vector3, dir: THREE.Vector3, len: number, on: boolean, dt: number) {
+    if (!on && this.live <= 0) { this.h0.copy(hand); this.d0.copy(dir); return } const p = this.p, n = this.n, put = (h: THREE.Vector3, d: THREE.Vector3, i: number) => p.set([h.x + d.x * len * 0.5, h.y + d.y * len * 0.5, h.z + d.z * len * 0.5, h.x + d.x * len, h.y + d.y * len, h.z + d.z * len], i * 6)
+    if (on && this.live <= 0) for (let i = 0; i < n; i++) put(hand, dir, i)
+    this.live = on ? 1 : Math.max(0, this.live - dt * 5); const S = 5, h = new V(), d = new V(); for (let k = 1; k <= S; k++) { p.copyWithin(6, 0, (n - 1) * 6); put(h.copy(this.h0).lerp(hand, k / S), d.copy(this.d0).lerp(dir, k / S).normalize(), 0) } this.h0.copy(hand); this.d0.copy(dir)
+    for (let i = 0; i < n; i++) { this.a[i * 2] = 0; this.a[i * 2 + 1] = (1 - i / (n - 1)) ** 2 * this.live * 0.34 } this.g.attributes.position.needsUpdate = true; this.g.attributes.a.needsUpdate = true; this.mesh.visible = this.live > 0
+  }
+}
 export class Figure {
   root = new THREE.Group(); world = new THREE.Group(); pos = this.root.position; vel = new V(); yaw = Math.PI; yawTo = Math.PI
   private mixer!: THREE.AnimationMixer; private acts: Record<string, THREE.AnimationAction> = {}; private bones = {} as Record<Bone, THREE.Object3D>; private cloak!: Cloak; private hood!: THREE.Group
   private caps: Cap[] = []; private acc = 0; lantern: THREE.Group | null = null; light: THREE.PointLight | null = null; fire: THREE.Mesh | null = null; private lv = new V(); private lp = new V(); plates: THREE.Mesh[] = []; inner: THREE.Mesh | null = null
   hold = 0; swing = 0; lamp = 1; private swingT = 9; kneel = 0; bow = 0; frozen = false; floor = 0; ground = 0; vy = 0; mats: THREE.MeshStandardMaterial[] = []; private phase = 0; onStep?: () => void; private fall: { m: THREE.Mesh; v: THREE.Vector3; w: THREE.Vector3; t: number }[] = []; offYaw = 0; headTurn = 0
   private center = new V(); blade: THREE.Group | null = null; private bd = new V(0.15, -0.75, -0.65)
+  /** ready: blade up in front. cock: arm drawn back to swing. glow: how hot an angry man burns. */
+  ready = 0; cock = 0; glow = 1; private hot: { m: THREE.MeshStandardMaterial; k: number }[] = []; private soft: THREE.Material[] = []; private tunic: THREE.Mesh | null = null; private trail: Trail | null = null
   constructor(public look: Look) {}
   async build() {
     const L = this.look, src = await model('body'), body = clone(src.scene) as THREE.Group; this.root.add(body); this.root.scale.setScalar(L.scale ?? 1)
     const S = { cover: L.cover ?? 0, coverCol: L.coverCol, macro: 0.35 }
     const cloth = scanned('rough_linen', { tint: L.cloak, normal: 1.5, side: THREE.DoubleSide, body: this.center, ...S }), under = scanned('rough_linen', { tint: '#1b1714', repeat: 3, ...S }); cloth.aoMap = null; under.aoMap = null
-    if (L.heat) { cloth.emissive.set('#ff3b12'); cloth.emissiveIntensity = L.heat * 0.12; cloth.emissiveMap = tex('noise') }
+    if (L.heat) { cloth.emissive.set('#ff3b12'); cloth.emissiveIntensity = L.heat * 0.34; cloth.emissiveMap = tex('embers'); this.hot.push({ m: cloth, k: L.heat * 0.34 }) }
     this.mats.push(cloth, under)
     body.traverse((o) => { const n = o.name.replace('mixamorig', '').replace(':', '') as Bone; if ((B as readonly string[]).includes(n)) this.bones[n] = o; const m = o as THREE.SkinnedMesh; if (m.isSkinnedMesh) { m.material = under; m.castShadow = m.receiveShadow = true; m.frustumCulled = false } })
     if (L.armour) {
@@ -109,17 +138,19 @@ export class Figure {
       for (const p of parts) { const k = weather(new THREE.MeshStandardMaterial({ map: p.map, color: '#6f7074', roughness: 0.46, metalness: 0.45, normalMap: tex('rough_linen_n'), normalScale: new THREE.Vector2(0.25, 0.25) }), { ...S, macro: 0.3, skin: true, body: this.center }), m = new THREE.SkinnedMesh(p.geo, k); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; body.add(m); m.updateMatrixWorld(true); m.bind(new THREE.Skeleton(p.names.map((n) => bones[n])), new THREE.Matrix4()); this.mats.push(k) }
     }
     this.mixer = new THREE.AnimationMixer(body); for (const c of src.animations) { const a = this.mixer.clipAction(c); this.acts[c.name] = a; if (['idle', 'walk', 'run'].includes(c.name)) { a.play(); a.setEffectiveWeight(c.name === 'idle' ? 1 : 0) } }
-    const torn = L.pose === 'kneel' ? cloth : scanned('rough_linen', { tint: L.cloak, normal: 2.2, side: THREE.DoubleSide, body: this.center, rag: true, ...S, macro: 0.6 }); if (torn !== cloth) { torn.aoMap = null; if (L.heat) { torn.emissive.copy(cloth.emissive); torn.emissiveIntensity = cloth.emissiveIntensity; torn.emissiveMap = cloth.emissiveMap } this.mats.push(torn) }
+    const torn = L.pose === 'kneel' ? cloth : scanned('rough_linen', { tint: L.cloak, normal: 2.2, side: THREE.DoubleSide, body: this.center, rag: true, ...S, macro: 0.6 }); if (torn !== cloth) { torn.aoMap = null; if (L.heat) { torn.emissive.copy(cloth.emissive); torn.emissiveIntensity = cloth.emissiveIntensity; torn.emissiveMap = cloth.emissiveMap; this.hot.push({ m: torn, k: cloth.emissiveIntensity }) } this.mats.push(torn) }
     this.cloak = new Cloak(torn, L.pose === 'kneel' ? 0.05 : L.armour ? 0.62 : L.mask ? 0.12 : 0.3, L.pose === 'kneel' ? 0.4 : 0.2, !!L.armour, L.armour ? 1.2 : 1); this.world.add(this.cloak.mesh)
-    this.hood = new THREE.Group(); const h = new THREE.Mesh(L.mask || L.lamp === 'lit' ? kit.hood : kit.hoodfar, cloth); h.castShadow = h.receiveShadow = true; this.hood.add(h); this.world.add(this.hood)
-    const dark = new THREE.Mesh(new THREE.SphereGeometry(0.118, 16, 12), new THREE.MeshBasicMaterial({ color: L.armour ? '#020202' : L.mask ? '#120a05' : '#020202' })); dark.position.set(0, 0.2, L.mask || L.armour ? -0.045 : -0.02); dark.scale.set(1.0, 1.25, 0.95); this.hood.add(dark)
-    if (L.mask || L.armour) { // wrapped at the throat
+    this.hood = new THREE.Group(); const h = new THREE.Mesh(L.mask || L.angry || L.lamp === 'lit' ? kit.hood : kit.hoodfar, cloth); h.castShadow = h.receiveShadow = true; this.hood.add(h); this.world.add(this.hood)
+    const dark = new THREE.Mesh(new THREE.SphereGeometry(0.118, 16, 12), new THREE.MeshBasicMaterial({ color: L.armour ? '#020202' : L.mask ? '#120a05' : '#020202' })); dark.position.set(0, 0.2, L.mask || L.armour || L.angry ? -0.045 : -0.02); dark.scale.set(1.0, 1.25, 0.95); this.hood.add(dark); this.soft.push(dark.material)
+    if (L.angry) await this.enrage(S)
+    if (L.mask || L.armour || L.angry) { // wrapped at the throat
       const g = new THREE.LatheGeometry([...(L.armour ? [[0.125, -0.06]] : [[0.2, -0.13], [0.185, -0.08]]), [L.armour ? 0.135 : 0.15, -0.045], [0.158, -0.02], [0.128, 0.012], [0.135, 0.035], [0.1, 0.062], [0.075, 0.05]].map(([a, b]) => new THREE.Vector2(a, b)), 40), p = g.attributes.position
       for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getX(i), p.getZ(i)), k = 1 + 0.05 * Math.sin(a * 5 + p.getY(i) * 40) + 0.03 * Math.sin(a * 11); p.setXYZ(i, p.getX(i) * k, p.getY(i) + 0.012 * Math.sin(a * 2 + 1) - 0.01 * Math.cos(a), p.getZ(i) * k * 0.86 - 0.012) } g.computeVertexNormals()
       const w = new THREE.Mesh(g, scanned('rough_linen', { tint: '#4a3d33', normal: 2, repeat: 2, side: THREE.DoubleSide, macro: 0.7 })); w.castShadow = w.receiveShadow = true; this.hood.add(w)
     }
     if (L.sword) {
-      this.blade = new THREE.Group(); const m = new THREE.Mesh(kit.sword, scanned('metal_plate_02', { tint: '#b9b6b2', metal: 1, rough: 0.8, repeat: 1, macro: 0.9 })); m.position.y = -12.5; m.castShadow = true; this.blade.add(m); this.world.add(this.blade)
+      this.blade = new THREE.Group(); const m = new THREE.Mesh(kit.sword, scanned('metal_plate_02', { tint: '#b9b6b2', metal: 1, rough: 0.8, repeat: 1, macro: 0.9 })); m.position.y = -12.5; m.castShadow = true; this.blade.add(m); this.world.add(this.blade); this.trail = new Trail(L.angry ? '#ff6a2a' : '#ffe2b8'); this.world.add(this.trail.mesh)
+      if (L.angry) { const k = m.material as THREE.MeshStandardMaterial; k.color.set('#3a1a10'); k.emissive.set('#ff4a14'); k.emissiveIntensity = 1.5; k.emissiveMap = tex('noise'); this.hot.push({ m: k, k: 1.5 }); this.mats.push(k) } else this.mats.push(m.material as THREE.MeshStandardMaterial)
     }
     if (L.mask || L.armour) {
       const parts = await maskGeometry(), mm = (await prop('marble_bust_01', { macro: 0.25 })), mat = ((mm.children[0] as THREE.Mesh).material ?? null) as THREE.MeshStandardMaterial | null; let mt = mat; mm.traverse((o) => { if ((o as THREE.Mesh).isMesh) mt = (o as THREE.Mesh).material as THREE.MeshStandardMaterial })
@@ -136,9 +167,23 @@ export class Figure {
       this.fire = flame(0.42, L.lamp === 'lit' ? 7 : 0); this.fire.position.y = -0.255; this.lantern.add(this.fire)
       this.light = new THREE.PointLight('#ffb573', 0, 24, 1.6); this.light.position.y = -0.22; this.lantern.add(this.light); this.lamp = L.lamp === 'lit' ? 1 : 0; this.world.add(this.lantern)
     }
+    for (const h of this.hot) h.k = h.m.emissiveIntensity
     const cap = (r: number) => { const c = { a: new V(), b: new V(), r }; this.caps.push(c); return c }
     for (const r of [0.205, 0.17, 0.095, 0.08, 0.095, 0.085, 0.135, 0.11, 0.135, 0.11, 0.19, 0.16]) cap((r + (L.armour ? 0.04 : 0)) * (L.scale ?? 1))
     this.kneel = L.pose === 'kneel' ? 1 : 0; return this
+  }
+  /** Gives him a face that is shouting, and something to wear over the rig. */
+  private async enrage(S: object) {
+    const g = await rageGeometry(), skin = scanned('worn_rock_natural_01', { tint: '#8a5440', normal: 0.7, repeat: 2, ...S }); skin.roughness = 0.85; skin.aoMap = null; skin.emissive.set('#ff3b12'); skin.emissiveIntensity = 1.3; skin.emissiveMap = tex('embers'); this.hot.push({ m: skin, k: 1.3 }); this.mats.push(skin)
+    const lit = (body: string) => new THREE.ShaderMaterial({ transparent: true, uniforms: { o: { value: 1 } }, vertexShader: 'varying vec3 q; void main(){ q=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: `varying vec3 q; uniform float o; void main(){ vec3 c; ${body} gl_FragColor=vec4(c,o); }` })
+    // the eye is a coal: a dark rim, a bright ring, a pinhole. The mouth is dark, with a furnace somewhere behind the teeth
+    const fire = lit('vec2 e=q.x<0.005?vec2(-.0288,.3895):vec2(.0384,.3825); float r=length((q.xy-e)/vec2(.0135,.0075)); c=mix(vec3(2.6,1.15,.32),vec3(.55,.08,.01),smoothstep(.35,1.,r)); c=mix(vec3(.12,.02,.0),c,smoothstep(.16,.32,length((q.xy-e)/vec2(.0085)))); '), pit = lit('float y=(q.y-.302)/.018; float t=step(.28,abs(fract(q.x*150.)-.5)*2.)*smoothstep(.62,.8,y)*(1.-smoothstep(.96,1.05,y)); c=mix(vec3(1.5,.32,.05),vec3(.05,.008,.0),smoothstep(-.1,.75,y)); c=mix(c,vec3(.55,.42,.3),t*.8); '); this.soft.push(fire, pit)
+    for (const [geo, m] of [[g.skin, skin], [g.eyes, fire], [g.mouth, pit]] as const) { const q = new THREE.Mesh(geo, m); q.position.set(0, -0.2, 0.03); q.castShadow = m === skin; this.hood.add(q) }
+    // a long tunic, belted, so nobody ever sees the rig
+    const N = 36, P: THREE.Vector2[] = [[0.17, 0.3], [0.185, 0.16], [0.168, 0.06], [0.176, 0.02], [0.2, -0.08], [0.235, -0.26], [0.265, -0.44], [0.285, -0.56]].map(([a, b]) => new THREE.Vector2(a, b)), t = new THREE.LatheGeometry(P, N), p = t.attributes.position
+    for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getX(i), p.getZ(i)), y = p.getY(i), k = 1 + (0.09 * Math.sin(a * 7) + 0.05 * Math.sin(a * 11 + 1)) * smooth(0.02, -0.4, y); p.setXYZ(i, p.getX(i) * k * 1.06, y + (y < -0.5 ? 0.05 * Math.sin(a * 13) + 0.04 * Math.sin(a * 5) : 0), p.getZ(i) * k * 0.86) } t.computeVertexNormals()
+    const wool = scanned('rough_linen', { tint: '#5a1d16', normal: 2, repeat: 2, side: THREE.DoubleSide, macro: 0.7, ...S }); wool.aoMap = null; wool.emissive.set('#ff3b12'); wool.emissiveIntensity = 1.4; wool.emissiveMap = tex('embers'); this.hot.push({ m: wool, k: 1.4 }); this.mats.push(wool); this.tunic = new THREE.Mesh(t, wool); this.tunic.castShadow = this.tunic.receiveShadow = true; this.tunic.frustumCulled = false; this.world.add(this.tunic)
+    const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.182, 0.184, 0.05, 28, 1, true), new THREE.MeshStandardMaterial({ color: '#1a100b', roughness: 0.6, side: THREE.DoubleSide })); belt.scale.z = 0.84; belt.position.y = 0.035; this.tunic.add(belt); this.mats.push(belt.material as THREE.MeshStandardMaterial)
   }
   add(s: THREE.Scene) { s.add(this.root, this.world) }
   place(x: number, y: number, z: number, yaw: number) { this.pos.set(x, y, z); this.yaw = this.yawTo = yaw; this.floor = this.ground = y; if (this.cloak) this.cloak.ready = false; this.lp.set(0, -9, 0); return this }
@@ -162,10 +207,12 @@ export class Figure {
       this.root.children[0].position.y = -0.53 * this.kneel; this.root.updateMatrixWorld(true); this.aim(b.LeftUpLeg, b.LeftLeg, new V(0.12, -0.82, 0.62), this.kneel); this.aim(b.LeftLeg, b.LeftFoot, new V(0, -0.06, -1), this.kneel); this.aim(b.RightUpLeg, b.RightLeg, new V(-0.12, -0.82, 0.62), this.kneel); this.aim(b.RightLeg, b.RightFoot, new V(0, -0.06, -1), this.kneel)
       this.aim(b.Spine, b.Spine2, new V(0, 1, 0.34), this.kneel); this.aim(b.Neck, b.Head, new V(0, 0.6, 0.9), this.kneel); this.aim(b.LeftArm, b.LeftForeArm, new V(0.35, -1, 0.35), this.kneel); this.aim(b.LeftForeArm, b.LeftHand, new V(-0.3, -0.35, 1), this.kneel)
     } else {
+      if (this.look.pose !== 'kneel') this.root.children[0].position.y = 0
       this.aim(b.Spine, b.Spine2, new V(0, 1, 0.05 + wk * 0.05 + rn * 0.14 + this.bow * 0.5 - wind1 * 0.05), 0.75); if (this.bow > 0) this.aim(b.Neck, b.Head, new V(0, 1, 0.3 + this.bow * 0.7), 1)
       if (this.blade) { // the free hand carries iron: trailing low, then up, across and through
         const K: [number, V3, V3][] = [[0, [0.3, -1, -0.05], [0.12, -0.62, -0.78]], [0.09, [0.75, 0.55, -0.25], [0.35, 0.75, -0.75]], [0.2, [-0.05, 0.1, 1], [-0.35, -0.05, 1]], [0.3, [-0.45, -0.55, 0.75], [-1, -0.45, 0.35]], [0.62, [0.3, -1, -0.05], [0.12, -0.62, -0.78]]]
-        let i = 0; while (i < K.length - 2 && s > K[i + 1][0]) i++; const u = s > 0.62 ? 1 : clamp((s - K[i][0]) / (K[i + 1][0] - K[i][0])), e = u * u * (3 - 2 * u), A2 = new V(...K[i][1]).lerp(new V(...K[i + 1][1]), e); this.bd.set(...K[i][2]).lerp(new V(...K[i + 1][2]), e).normalize()
+        let i = 0; while (i < K.length - 2 && s > K[i + 1][0]) i++; const u = s > 0.62 ? 1 : clamp((s - K[i][0]) / (K[i + 1][0] - K[i][0])), e = u * u * (3 - 2 * u), A2 = new V(...K[i][1]).lerp(new V(...K[i + 1][1]), e); this.bd.set(...K[i][2]).lerp(new V(...K[i + 1][2]), e)
+        const rest = s >= 0.62 ? 1 : 0; if (rest && this.ready > 0) { A2.lerp(new V(0.42, -0.62, 0.62), this.ready); this.bd.lerp(new V(0.34, 0.92, 0.34), this.ready) } if (rest && this.cock > 0) { A2.lerp(new V(0.55, 0.85, -0.2), this.cock); this.bd.lerp(new V(0.2, 0.7, -0.7), this.cock) } this.bd.normalize()
         if (s >= 0.62) A2.z += Math.sin(ph * Math.PI * 2) * 0.12 * wk; this.aim(b.LeftArm, b.LeftForeArm, A2, 0.95); this.aim(b.LeftForeArm, b.LeftHand, A2.clone().add(new V(-0.12, 0.05, 0.22)), 0.95)
       } else this.aim(b.LeftArm, b.LeftForeArm, new V(0.28, -1, 0.1 + this.hold), 0.55)
     }
@@ -186,7 +233,9 @@ export class Figure {
     this.acc = Math.min(this.acc + dt, 0.05); const h = 1 / 90; let did = false; while (this.acc >= h) { this.cloak.step(this.m4, C, h, this.floor, time); this.acc -= h; did = true } if (did) this.cloak.publish()
     b.Head.scale.setScalar(0.001); const head = g('Head', new V()), hu = head.clone().sub(neck); if (this.headTurn) f2.applyAxisAngle(upv, this.headTurn)
     const hv = upv.clone().lerp(hu.clone().normalize(), 0.55).normalize(), hx = new V().crossVectors(hv, f2).normalize(), hz = new V().crossVectors(hx, hv), hq = this.q.setFromRotationMatrix(new THREE.Matrix4().makeBasis(hx, hv, hz)); this.hood.position.copy(neck).addScaledVector(hu, 0.15).addScaledVector(upv, this.look.armour ? -0.035 : 0); this.hood.quaternion.slerp(hq, this.lp.y < -8 ? 1 : 1 - Math.exp(-14 * dt)); this.hood.scale.setScalar(sc)
-    if (this.blade) { const h = g('LeftHand', new V()).addScaledVector(this.bd.clone().applyQuaternion(this.root.quaternion), 0.03 * sc), d = this.bd.clone().applyQuaternion(this.root.quaternion); this.blade.position.copy(h); this.blade.quaternion.setFromUnitVectors(new V(0, -1, 0), d); this.blade.rotateY(this.yaw + 1.2); this.blade.scale.setScalar(0.082 * sc) }
+    if (this.blade) { const h = g('LeftHand', new V()).addScaledVector(this.bd.clone().applyQuaternion(this.root.quaternion), 0.03 * sc), d = this.bd.clone().applyQuaternion(this.root.quaternion); this.blade.position.copy(h); this.blade.quaternion.setFromUnitVectors(new V(0, -1, 0), d); this.blade.rotateY(this.yaw + 1.2); this.blade.scale.setScalar(0.082 * sc); this.trail?.tick(h, d, 1.15 * sc, s > 0.07 && s < 0.36, dt) }
+    if (this.tunic) { const hp = g('Hips', new V()); this.tunic.position.set(hp.x, hp.y + 0.03 * sc, hp.z); this.tunic.rotation.set(Math.sin(ph * Math.PI * 2) * 0.05 * wk + rn * 0.12, this.yaw + this.offYaw, Math.sin(ph * Math.PI * 4) * 0.02 * wk, 'YXZ'); this.tunic.scale.setScalar(sc) }
+    for (const { m, k } of this.hot) m.emissiveIntensity = k * this.glow
     if (this.lantern) { // a pendulum on the hand
       const hand = g('RightHand', new V()).addScaledVector(fwd, 0.07 * sc); if (this.lp.y < -8) { this.lp.copy(hand); this.lp.y -= 0.3; this.lv.set(0, 0, 0) }
       this.lv.y -= 9.8 * dt; this.lv.multiplyScalar(Math.exp(-1.6 * dt)); const o = this.lp.clone(); this.lp.addScaledVector(this.lv, dt); const d = this.lp.clone().sub(hand).setLength(0.3 * sc); this.lp.copy(hand).add(d); if (dt > 0) this.lv.copy(this.lp).sub(o).divideScalar(dt).clampLength(0, 4)
@@ -200,7 +249,7 @@ export class Figure {
   crack() { const p = this.plates.find((x) => x.parent === this.hood); if (!p) return null; this.world.attach(p); const c = new V(); p.geometry.computeBoundingSphere(); const f = new V(0, 0, 1).applyAxisAngle(new V(0, 1, 0), this.yaw); this.fall.push({ m: p, v: f.multiplyScalar(0.7).add(new V((Math.random() - 0.5) * 0.8, 1.2, 0)), w: new V(Math.random() * 3 + 1, Math.random() * 3 - 1.5, 0), t: 0 }); return p.localToWorld(c.copy(p.geometry.boundingSphere!.center)) }
   get chest() { return this.bones.Spine2.getWorldPosition(new V()) }
   get face() { return this.hood.localToWorld(new V(0, 0.19, 0.1)) }
-  opacity(o: number) { for (const m of this.mats) { m.transparent = o < 1; m.opacity = o } this.root.visible = this.world.visible = o > 0.01 }
+  opacity(o: number) { for (const m of this.mats) { m.transparent = o < 1; m.opacity = o } for (const m of this.soft) { m.transparent = true; m.opacity = o; const u = (m as THREE.ShaderMaterial).uniforms?.o; if (u) u.value = o } this.root.visible = this.world.visible = o > 0.01 }
   /** Let the cloth settle, then stop simulating it. */
   freeze(n = 90) { for (let i = 0; i < n; i++) this.update(1 / 45, i / 45, new V()); this.frozen = true }
   /** Bake the settled pose into one static mesh, so a whole crowd costs one draw call. */
