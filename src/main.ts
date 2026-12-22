@@ -279,7 +279,7 @@ const yours = (t: string) => (/\b(i|i'm|i've|me|mine|myself|we|our)\b/i.test(t) 
 /** Has he come in through the city gate? Not when a test starts further on. */
 const cameIn = () => story.first !== ''
 /** What has happened on the way, for everyone who remembers it later. */
-const story = { first: '' as '' | 'broken' | 'left' | 'freed', chose: '', lights: [] as string[] }
+const story = { first: '' as '' | 'broken' | 'left' | 'freed', chose: '', lights: [] as string[], gate: false }
 /** The lights that people gave away. They stay with you, and circle you, so you can always see what you have done. */
 class Halo {
   g = new THREE.Group(); private s = Array.from({ length: 7 }, () => { const f = flame(0.26, 0, '#ffc27a'); f.visible = false; this.g.add(f); return f }); private from: THREE.Vector3 | null = null; private fly = 1
@@ -300,7 +300,7 @@ class Glint {
   private f: Figure | null = null; private t = 9
   constructor() { this.m.renderOrder = 9; this.m.frustumCulled = false }
   on(f: Figure) { this.f = f; this.t = 0 }
-  tick(dt: number) { this.t += dt; const e = this.t / 0.5, b = this.f?.blade; this.m.visible = e < 1 && !!b; if (!this.m.visible) return; b!.updateWorldMatrix(true, false); this.m.position.copy(b!.localToWorld(new V(0, -0.15 - 0.75 * Math.min(1, e * 1.6), 0))); this.u.k.value = Math.sin(Math.PI * e); this.u.s.value = 0.5 + 1.3 * Math.sin(Math.PI * e) }
+  tick(dt: number) { this.t += dt; const e = this.t / 0.5, b = this.f?.blade; this.m.visible = e < 1 && !!b; if (!this.m.visible) return; b!.updateWorldMatrix(true, false); this.m.position.copy(b!.localToWorld(new V(0, -0.15 - 0.75 * Math.min(1, e * 1.6), 0))); this.u.k.value = Math.sin(Math.PI * e); this.u.s.value = 0.3 + 0.65 * Math.sin(Math.PI * e) }
 }
 let glint!: Glint
 /** The smallest beginning of anything, in words an old stone could carry. */
@@ -315,12 +315,13 @@ async function prologue() {
 }
 async function shore(set: Awaited<ReturnType<typeof sets.buildShore>>) {
   const again = story.first !== '' // picked up again after the stone
-  you.minX = -2.9; you.maxX = 2.9; warp(0, again ? -22 : 3); for (const q of set.fires) q.now = q.to = 0
+  you.minX = -2.9; you.maxX = 2.9; warp(0, story.gate ? -83 : again ? -22 : 3); for (const q of set.fires) q.now = q.to = 0
   const sela = await other({ cloak: '#8d6b4c', pose: 'kneel', lamp: 'dark' }, 1.3, -17.7, 0.25), he = await other({ cloak: '#b9b3aa', lamp: 'dark', mask: true, armour: true, sword: true, fighter: true }, 0, -55, 0), child = await other({ cloak: '#8a5a3c', scale: 0.64, pose: 'kneel' }, 2.0, -82.4, -0.5)
   he.opacity(0); he.frozen = true; const lit = (i: number) => { const z = set.kn.lamps[i].z; for (const q of set.fires) if (!q.to && Math.abs(q.at.z - z) < 9) catchFire(q) }, catchFire = (q: sets.Fire) => { q.to = 1; sound.play('light'); sparks.burst(q.at, 40, 2.2, 0.3, 0.8); world.shake = Math.max(world.shake, 0.25) }
-  const pl = pleaders(set.kn, { on: lit }); let part: 'sealed' | 'ask' | 'thing' | 'step' | 'done' | 'left' = again ? 'done' : 'sealed', tFlash = 4, one: Stone | null = null, big: Stone | null = null, spoke = 0, seen = false, gated = false, through = false, rising: Figure | null = null, extra: null | ((dt: number) => void) = null; const beams: { m: THREE.Group; t: number }[] = []
+  const pl = pleaders(set.kn, { on: lit }); let part: 'sealed' | 'ask' | 'thing' | 'step' | 'done' | 'left' = again ? 'done' : 'sealed', tFlash = 4, one: Stone | null = null, big: Stone | null = null, spoke = story.gate ? 2 : 0, seen = story.gate, gated = story.gate, through = story.gate, rising: Figure | null = null, extra: null | ((dt: number) => void) = null; const beams: { m: THREE.Group; t: number }[] = []
   if (again) { sela.kneel = 1e-4; sela.lamp = 1 }
-  const road = () => setGoal(seen ? 'Follow the man in the mask' : 'Walk to the city gate', () => [{ x: 0, y: 7, z: -95, label: 'The gate' }])
+  const onward = () => setGoal('Go through the gate, and take his three excuses away', () => [{ x: 0, y: 7, z: -95, label: 'The gate' }])
+  const road = () => story.gate ? onward() : setGoal(seen ? 'Follow the man in the mask' : 'Walk to the city gate', () => [{ x: 0, y: 7, z: -95, label: 'The gate' }])
   /** Walking past it was also an answer. It waits further on, and it has grown. */
   const leave = (s: Stone) => { story.first = 'left'; part = 'left'; s.dead = true; shatter.hide(); weight.later++; sound.play('later'); ui.call('You walked past it. It will wait for you, and it will be bigger.', 'loud'); unsay(4.5); sela.place(1.5, groundY(1.5, -71), -71, 0.25); big = mkStone('Later', 0, -68, 1.45); blocks.push({ z: -68, r: 1.2, on: () => wide(big!) }); road() }
   /** The stone has to know whose it is. The words are burned into it while you watch. */
@@ -360,6 +361,8 @@ async function shore(set: Awaited<ReturnType<typeof sets.buildShore>>) {
     dust.burst(he.chest, 60, 1.2, 0.8, 0.6); extra = null; he.vel.set(0, 0, 0); he.opacity(0); he.frozen = true; stage(false); road(); music({ shore: 0.55 }, { from: 40, fade: 6 })
   }
   /** The gate: a child who waits, and the man who will not let anyone in. */
+  const follow = (dt: number) => { const dx = you.x + 0.9 - child.pos.x, dz = you.z + 1.7 - child.pos.z, d = Math.hypot(dx, dz), v = d > 0.7 ? Math.min(6, d * 2) : 0; child.vel.set((dx / (d || 1)) * v, 0, (dz / (d || 1)) * v); child.pos.x += child.vel.x * dt; child.pos.z += child.vel.z * dt; child.pos.y = child.floor = child.ground = groundY(child.pos.x, child.pos.z); if (v > 0.3) child.yawTo = Math.atan2(child.vel.x, child.vel.z) }
+  if (story.gate) { child.place(1.4, groundY(1.4, -81), -81, Math.PI); child.kneel = 1e-4; extra = follow }
   const atGate = async () => {
     gated = true; stage(true); setGoal(''); ui.hush(); rising = child; apart(child.pos.x, child.pos.z, 1.9); hero.yawTo = Math.atan2(child.pos.x - you.x, child.pos.z - you.z); child.yawTo = hero.yawTo + Math.PI; both(child, 1); await beat(0.8)
     await ui.say('Are you him? No. He had a light like that.', 3800, 'The child', 'c5'); both(child, -1, true); await ui.say('He is a keeper, and it was his night. He told me to wait here. Five minutes, he said.', 5800, 'The child', 'c6')
@@ -372,8 +375,7 @@ async function shore(set: Awaited<ReturnType<typeof sets.buildShore>>) {
     for (const [k, w] of (['Later.', 'I wanted something else more.', 'It is their fault.'] as const).entries()) { shown = k + 1; sound.play('plate'); world.shake = 0.35; await ui.say(w, 1900, 'The Other', `o2${k + 2}`) } face(he, 1, 1.7); await ui.say('As long as you need those, you need me.', 4200, 'The Other', 'o25'); shot([1.5, base + 1.6, -81.4], [0, base + 1.5, -88], 3, [1.2, base + 1.6, -82.4], [0, base + 1.4, -92], 5); camera(0, true)
     shown = 0; he.yawTo = Math.PI; const t0 = world.time, was = extra; extra = (dt) => { was(dt); if (world.time - t0 > 0.35) { he.vel.set(0, 0, -5); he.pos.z -= 5 * dt; he.pos.y = he.floor = he.ground = groundY(0, he.pos.z) } }; await beat(1.9); extra = null; W.forEach((m) => world.scene.remove(m)); he.opacity(0); he.frozen = true; ui.flash('warm'); sound.play('bell'); child.place(1.7, groundY(1.7, -81.9), -81.9, 0)
     apart(child.pos.x, child.pos.z, 1.9); hero.yawTo = Math.atan2(child.pos.x - you.x, child.pos.z - you.z); child.yawTo = hero.yawTo + Math.PI; both(child, 1); await ui.say('Can I walk with you? It is dark behind.', 3800, 'The child'); stage(false); bound = null; through = true
-    extra = (dt) => { const dx = you.x + 0.9 - child.pos.x, dz = you.z + 1.7 - child.pos.z, d = Math.hypot(dx, dz), v = d > 0.7 ? Math.min(6, d * 2) : 0; child.vel.set((dx / (d || 1)) * v, 0, (dz / (d || 1)) * v); child.pos.x += child.vel.x * dt; child.pos.z += child.vel.z * dt; child.pos.y = child.floor = child.ground = groundY(child.pos.x, child.pos.z); if (v > 0.3) child.yawTo = Math.atan2(child.vel.x, child.vel.z) }
-    setGoal('Go through the gate, and take his three excuses away', () => [{ x: 0, y: 7, z: -95, label: 'The gate' }])
+    extra = follow; story.gate = true; onward(); keep('shore')
   }
   tick = (dt) => { if (watch) set.kn.tick(dt); else pl.tick(dt); sets.burn(set.fires, dt, world.time); tFlash -= dt; if (tFlash < 0) { tFlash = rand(9, 17); flicker = 1; if (Math.random() < 0.8) after(rand(0.7, 2.2), () => sound.play('thunder')) }
     for (const b of beams) { b.t += dt; const k = b.t < 0.4 ? b.t / 0.4 : Math.max(0.14, 1 - (b.t - 0.4) / 5); b.m.traverse((o) => { const u = ((o as THREE.Mesh).material as THREE.ShaderMaterial)?.uniforms; if (u?.col) { o.userData.c ??= u.col.value.clone(); u.col.value.copy(o.userData.c).multiplyScalar(k) } }) }
@@ -407,7 +409,7 @@ function duel(he: Figure, MID: number, R: number) {
       if (t < 0) { mode = 'hit'; t = 0.8; he.tempo = 1.1; sound.play('swing'); if (dist() < 3.3) { if (you.guard > 0.5 || world.time - lastHold < 0.4 || misses > 2) stopped(); else late = 0.2 } } }
     else if (t < 0) { mode = 'near'; t = rand(0.5, 0.9); side = -side }
     if (input.tapped('strike') && !you.locked && !hero.striking && you.stun <= 0) { hero.strike(); sound.play('swing'); sound.effort('swing'); if (d < 3.1) { hero.yawTo = Math.atan2(-dx, -dz); after(0.18, land) } }
-    kx *= Math.exp(-5 * dt); kz *= Math.exp(-5 * dt); ox += (vx + kx) * dt; oz += (vz + kz) * dt; const od = Math.hypot(ox, oz - MID), lim = R - 0.8; if (od > lim) { ox = (ox / od) * lim; oz = ((oz - MID) / od) * lim + MID } if (!you.locked) shove(ox, oz, 1.3)
+    kx *= Math.exp(-5 * dt); kz *= Math.exp(-5 * dt); ox += (vx + kx) * dt; oz += (vz + kz) * dt; const od = Math.hypot(ox, oz - MID), lim = Math.max(R - 0.8, ring - 1); if (od > lim) { ox = (ox / od) * lim; oz = ((oz - MID) / od) * lim + MID } if (!you.locked) shove(ox, oz, 1.3)
     if (mode === 'wind' && shown && (stops < 1 || misses > 1)) beside(he, you.guard > 0.4 ? 'Keep holding' : '{rmb}hold to stop him', you.guard < 0.4)
     he.vel.set(vx, 0, vz); he.pos.set(ox, groundY(ox, oz), oz); he.floor = he.ground = he.pos.y; he.yawTo = Math.atan2(dx, dz) } }
 }
@@ -553,7 +555,7 @@ async function wrath() {
     let waited = 0; hush(1.4); ui.call('You hit him. Now there are two.', 'stop')
     brake = (real) => { const was = waited; waited += real; if (waited < 1.6) return true; if (was < 1.6) ui.call('Anger grows every time you hit it.', 'stop'); if (waited < 3.5) return true
       ui.call('Stand still, or hold {block}, and it fades.', 'loud'); calm = true; const list = alive().sort((a, b) => far(a) - far(b)), q = list[list.length - 1]; if (!q) return false
-      list.forEach((e) => { e.mode = 'wait'; e.t = 99; e.f.release(0.2) }); you.locked = true; poseHold = 1; hero.yawTo = Math.atan2(q.x - you.x, q.z - you.z); both(q.f, 1, true)
+      list.forEach((e) => { e.mode = 'wait'; e.t = 99; e.f.release(0.2) }); you.locked = true; poseHold = 1; hero.yawTo = Math.atan2(q.x - you.x, q.z - you.z); { const d = far(q) || 1, uz = (you.z - q.z) / d, ux = (you.x - q.x) / d, o = list.find((e) => e !== q); both(q.f, o && (o.x - (you.x + q.x) / 2) * uz - (o.z - (you.z + q.z) / 2) * ux > 0 ? -1 : 1, true) } // from the side where nobody else stands in the way
       after(1.5, () => { sound.play('light'); burnOut(q, 0.5) }); after(4, () => { poseHold = 0; calm = false; you.locked = false; cam.shot = null; alive().forEach((e, i) => { e.t = 0.9 + i * 0.5 }); ui.call('You stopped, and he faded. Now the other one.', 'loud'); since = 0 }); return false }
   }
   const land = (q: Foe) => {
@@ -608,7 +610,7 @@ async function wrath() {
     for (let i = foes.length - 1; i >= 0; i--) if (foes[i].mode === 'fade' && foes[i].op < 0.03) { foes[i].f.opacity(0); foes[i].f.frozen = true; foes.splice(i, 1) }
     if (active && !foes.length) { active = false; road(); gi++; since = 9; ui.call(''); if (fallen) rise(); else { resolve = Math.min(1, resolve + 0.4); if (gi < 3) void ui.say(['The field is quieter.', 'You can hear your own breath.'][gi - 1], 2800) } }
   }
-  watch = () => { const l = active && !fallen ? alive().sort((a, b) => far(a) - far(b)) : [], q = l[0] ?? null; if (!q || !mark1 || !l.includes(mark1) || far(q) < far(mark1) - 1.1) mark1 = q; return mark1 ? { x: mark1.x, z: mark1.z, slack: 0.12, side: 0.6, lock: false } : null } // the eye stays with one man until another is clearly closer
+  watch = () => { const l = active && !fallen ? alive().sort((a, b) => far(a) - far(b)) : [], q = l[0] ?? null; if (!q || !mark1 || !l.includes(mark1) || far(q) < far(mark1) - 1.1) mark1 = q; return mark1 ? { x: mark1.x, z: mark1.z, slack: 0.1, side: 0.78, lock: false } : null } // the eye stays with one man until another is clearly closer
   const road = () => setGoal('Walk to the lion gate', () => [{ x: 0, y: 7, z: -100, label: 'The lion gate' }]); road()
   const strikeYou = (q: Foe) => {
     if (q.mode === 'fade' || fallen) return; const d = far(q); if (d > 2.8) return
@@ -813,7 +815,7 @@ async function dawn() {
 const SAVE = 'the-sevenfold'
 /** Everything a realm can change. Kept in this browser only, so a closed tab is not the end of the game. */
 const state = () => JSON.parse(JSON.stringify({ done: [...done], ledger, weight, told, met: [...met], seen: [...seenMarks], faced, story })) as { done: string[]; ledger: Row[]; weight: typeof weight; told: typeof told; met: string[]; seen: string[]; faced: number; story: typeof story }
-function put(s: ReturnType<typeof state>) { for (const [set, list] of [[done, s.done], [met, s.met], [seenMarks, s.seen]] as const) { set.clear(); for (const x of list) set.add(x) } ledger.splice(0, ledger.length, ...s.ledger); told.splice(0, told.length, ...s.told); Object.assign(weight, s.weight); faced = s.faced ?? 0; Object.assign(story, { first: 'broken', chose: '', lights: [] }, s.story) }
+function put(s: ReturnType<typeof state>) { for (const [set, list] of [[done, s.done], [met, s.met], [seenMarks, s.seen]] as const) { set.clear(); for (const x of list) set.add(x) } ledger.splice(0, ledger.length, ...s.ledger); told.splice(0, told.length, ...s.told); Object.assign(weight, s.weight); faced = s.faced ?? 0; Object.assign(story, { first: 'broken', chose: '', lights: [], gate: false }, s.story) }
 type Where = 'shore' | Way | 'crossing' | 'dawn'
 type Saved = ReturnType<typeof state> & { v: number; at: number; given: oracle.Stones; where: Where }
 let where: Where = 'shore', keeps = false, lost = false
