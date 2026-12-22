@@ -6,17 +6,19 @@ export interface AskOptions { kicker?: string; question: string; prefix?: string
 export class UI {
   private token = 0
   owner = ''
+  /** Plays the recording for a line and returns how long it runs, in seconds. */
+  voice: (text: string, id?: string) => number = () => 0
   private meterLabel = ''
   show(id: string, on: boolean) { $(id).classList.toggle('on', on) }
 
   /** One line of narration. Later lines replace earlier ones. */
-  async say(text: string, ms = 3600, who = '') {
+  async say(text: string, ms = 3600, who = '', id?: string) {
     const my = ++this.token, el = $('line')
     el.classList.remove('on'); await wait(180)
     if (my !== this.token) return
     el.replaceChildren()
     if (who) { const b = document.createElement('b'); b.textContent = who; el.append(b) }
-    el.append(document.createTextNode(text)); el.classList.add('on')
+    el.append(document.createTextNode(text)); el.classList.add('on'); ms = Math.max(ms, this.voice(text, id) * 1000 + 700)
     await wait(ms); if (my === this.token) el.classList.remove('on')
   }
   hush() { this.token++; $('line').classList.remove('on') }
@@ -24,11 +26,11 @@ export class UI {
   meter(label: string, v: number | null, text = '') {
     const m = $('meter'); m.classList.toggle('on', v !== null); if (v === null) return
     if (label !== this.meterLabel) { this.meterLabel = label; $('mlabel').textContent = label }
-    $('mfill').style.transform = `scaleX(${Math.max(0, Math.min(1, v))})`; $('mtext').textContent = text; m.classList.toggle('low', v < 0.28)
+    $('mfill').style.transform = `scaleX(${Math.max(0, Math.min(1, v))})`; $('mtext').textContent = text; m.classList.toggle('low', v < 0.28 && label !== 'Gold')
   }
   async fade(on: boolean, ms = 900, white = false) { const f = $('fade'); f.style.background = white ? '#ffe9cb' : '#05070a'; f.style.transitionDuration = `${ms}ms`; f.classList.toggle('on', on); await wait(ms) }
   async title(name: string, line: string) {
-    $('rname').textContent = name; $('rline').textContent = line; this.show('realm', true); await wait(3400); this.show('realm', false)
+    $('rname').textContent = name; $('rline').textContent = line; this.show('realm', true); setTimeout(() => this.voice(line), 900); await wait(5000); this.show('realm', false)
   }
   flash(kind: 'hurt' | 'light' | 'warm') { const f = $('flash'); f.className = ''; void f.offsetWidth; f.className = kind }
 

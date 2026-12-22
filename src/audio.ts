@@ -1,4 +1,5 @@
-// All sound is generated here. No samples, no licences.
+// Impacts, bells and wind are generated here. The score and the voices are recorded, see score.ts.
+import { Score, Voices } from './score.js'
 
 type Mood = 'shore' | 'sloth' | 'greed' | 'wrath' | 'self' | 'dawn'
 
@@ -21,8 +22,10 @@ export class Sound {
   private noise!: AudioBuffer
   private mood: Mood = 'shore'
   private step = 0
+  recorded = false
   private next = 0
   muted = false
+  score!: Score; voices!: Voices; private duck!: GainNode
 
   start() {
     if (this.ctx) { void this.ctx.resume(); return }
@@ -40,6 +43,7 @@ export class Sound {
     }
     this.wet = c.createConvolver(); this.wet.buffer = ir
     const w = c.createGain(); w.gain.value = 0.55; this.wet.connect(w).connect(this.out)
+    this.duck = c.createGain(); this.duck.gain.value = 1; this.duck.connect(this.out); this.score = new Score(c, this.duck); this.voices = new Voices(c, this.out, this.wet)
     const n = c.createBufferSource(); n.buffer = this.noise; n.loop = true
     this.windTone = c.createBiquadFilter(); this.windTone.type = 'bandpass'; this.windTone.frequency.value = 420; this.windTone.Q.value = 0.8
     this.windGain = c.createGain(); this.windGain.gain.value = 0.05
@@ -49,6 +53,9 @@ export class Sound {
     this.next = c.currentTime + 0.1
     setInterval(() => this.tick(), 400)
   }
+  /** Lean the music back while someone speaks. */
+  speak(id: string, room?: number, level?: number) { if (!this.ctx || !this.voices.has(id)) return 0; const n = this.voices.length(id), t = this.ctx.currentTime; this.duck.gain.cancelScheduledValues(t); this.duck.gain.setTargetAtTime(0.5, t, 0.25); this.duck.gain.setTargetAtTime(1, t + n, 0.9); void this.voices.say(id, room, level); return n }
+  effort(kind: string, level?: number) { if (this.ctx) void this.voices.effort(kind, level) }
   toggle() { this.muted = !this.muted; if (this.ctx) this.out.gain.setTargetAtTime(this.muted ? 0 : 0.8, this.ctx.currentTime, 0.1); return this.muted }
   setMood(m: Mood) {
     this.mood = m; this.step = 0
@@ -57,7 +64,7 @@ export class Sound {
     this.windGain.gain.setTargetAtTime(wind, this.ctx.currentTime, 2)
   }
   private tick() {
-    const c = this.ctx!
+    const c = this.ctx!; if (this.recorded) return
     if (c.state !== 'running') { this.next = c.currentTime + 0.1; return }
     if (this.next < c.currentTime) this.next = c.currentTime + 0.05
     while (this.next < c.currentTime + 1) {

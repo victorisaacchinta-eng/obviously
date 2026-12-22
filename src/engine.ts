@@ -29,13 +29,13 @@ vec3 breathe(vec3 c,vec3 wp){
   od*=mix(1.,.55+n*.9,smoothstep(0.,30.,L)*smoothstep(160.,40.,L));
   return mix(c,airCol(v),1.-exp(-od));
 }`
-export interface Surf { cover?: number; coverCol?: string; wet?: number; macro?: number; low?: number; air?: number }
+export interface Surf { cover?: number; coverCol?: string; wet?: number; macro?: number; low?: number; air?: number; body?: THREE.Vector3 }
 /** Teach a standard material about the air, snow or ash settling on it, damp and large scale staining. */
 export function weather<T extends THREE.MeshStandardMaterial>(m: T, s: Surf = {}): T {
   const u = { ...air, sCover: { value: s.cover ?? 0 }, sCol: { value: new THREE.Color(s.coverCol ?? '#dfe6ee') }, sWet: { value: s.wet ?? 0 }, sMacro: { value: s.macro ?? 0.5 }, sLow: { value: s.low ?? 0 }, sAir: { value: s.air ?? 1 } }
-  m.userData.u = u
+  m.userData.u = u; const bu = s.body ? { cBody: { value: s.body } } : null
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u)
+    Object.assign(sh.uniforms, u, bu)
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
       .replace('#include <fog_vertex>', `vec4 wp_=vec4(transformed,1.);
 #ifdef USE_INSTANCING
@@ -55,8 +55,10 @@ varying vec3 vWP; uniform float sCover,sWet,sMacro,sLow,sAir; uniform vec3 sCol;
  vec3 ct=texture2D(tCover,vWP.xz*.22).rgb; diffuseColor.rgb=mix(diffuseColor.rgb,sCol*(.75+ct*.35),cv);
  roughnessFactor=mix(roughnessFactor,.85,cv); metalnessFactor*=1.-cv;`)
       .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n gl_FragColor.rgb=mix(gl_FragColor.rgb,breathe(gl_FragColor.rgb,vWP),sAir);')
+    // cloth is thin and lamps cast no shadow maps, so a body has to shade its own far side
+    if (bu) sh.fragmentShader = sh.fragmentShader.replace('uniform vec3 sCol;', 'uniform vec3 sCol,cBody;').replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(/getPointLightInfo\([^;]*;/, (q) => q + ' { vec3 uv_=(viewMatrix*vec4(0.,1.,0.,0.)).xyz, cv_=(viewMatrix*vec4(cBody,1.)).xyz, a_=geometryPosition-cv_, b_=pointLight.position-cv_; a_-=uv_*dot(a_,uv_); b_-=uv_*dot(b_,uv_); directLight.color*=smoothstep(-.12,.32,dot(normalize(a_),normalize(b_))); }'))
   }
-  m.customProgramCacheKey = () => 'w' + m.type
+  m.customProgramCacheKey = () => 'w' + m.type + (bu ? 'b' : '')
   return m
 }
 
