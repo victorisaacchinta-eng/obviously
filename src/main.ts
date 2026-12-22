@@ -209,17 +209,20 @@ function around(dt: number) {
   if (near) { beside(near.f, `{hold}talk to ${near.k.name}`); if (input.tapped('hold')) void converse(near) }
 }
 // ------------------------------------------------------------------ the stones: one small step each, with its words cut into it
-interface Stone { g: THREE.Group; x: number; z: number; hp: number; up: number; to: number; dead: boolean; text: string; big: number; shake: number; hit: number; glow: THREE.Group }
+interface Stone { g: THREE.Group; x: number; z: number; hp: number; up: number; to: number; dead: boolean; text: string; big: number; shake: number; hit: number; glow: THREE.Group; ink: number }
 let slab: THREE.Material | null = null
 const wide = (s: Stone) => !s.dead && s.up > 0.4
 function mkStone(text: string, x: number, z: number, big = 1): Stone {
   slab ??= scanned('dark_rock_02', { tint: '#a9b0b8', cover: 0.85, coverCol: '#e8eef6', macro: 0.6, normal: 1.3 }); const g = new THREE.Group(), m = new THREE.Mesh(kit.slab, slab); m.castShadow = m.receiveShadow = true; const t = carved(text, 2.3, 1.35); t.position.set(0, 2.32, 0.36); g.add(m, t); g.scale.setScalar(1.3 * big); g.position.set(x, -9, z); g.userData.moves = true
-  const glow = shaft(new V(x, 26, z), new V(0, -1, 0), 1.6, 27, '#ffb468', big > 1 ? 0 : 0.13); world.scene.add(g, glow); return { g, x, z, hp: big > 1 ? 4 : 3, up: 0, to: 0, dead: false, text, big, shake: 0, hit: 0, glow }
+  const glow = shaft(new V(x, 26, z), new V(0, -1, 0), 1.6, 27, '#ffb468', big > 1 ? 0 : 0.13); world.scene.add(g, glow); return { g, x, z, hp: big > 1 ? 4 : 3, up: 0, to: 0, dead: false, text, big, shake: 0, hit: 0, glow, ink: 1 }
 }
+/** New words burn their way into a stone. */
+function recarve(s: Stone, text: string) { s.g.children[1].removeFromParent(); const t = carved(text, 2.3, 1.35), m = t.material as THREE.MeshStandardMaterial; t.position.set(0, 2.32, 0.36); m.opacity = 0; m.emissiveIntensity = 0; s.g.add(t); s.text = text; s.ink = 0 }
 /** It rises when you come near and shakes when it is hit. True when you are close enough to hit it. */
 function stand(s: Stone, dt: number): boolean {
   const d = Math.hypot(you.x - s.x, you.z - s.z), gy = groundY(s.x, s.z); if (!s.dead && s.to === 0 && d < 13 && s.big === 1) { s.to = 1; sound.play('rise'); world.shake = Math.max(world.shake, 0.45) }
   s.up = damp(s.up, s.dead ? 0 : s.to, 3.2, dt); s.shake = Math.max(0, s.shake - dt * 4); s.g.position.set(s.x + Math.sin(world.time * 60) * s.shake * 0.06, gy - 0.25 - (1 - s.up) * 4.6 * s.big, s.z); s.g.visible = s.up > 0.02 && !s.dead; s.glow.visible = !s.dead
+  if (s.ink < 1) { s.ink = Math.min(1, s.ink + dt / 1.5); const m = (s.g.children[1] as THREE.Mesh).material as THREE.MeshStandardMaterial; m.opacity = smooth(0, 0.35, s.ink); m.emissiveIntensity = 2.2 + 11 * Math.sin(Math.PI * Math.min(1, s.ink * 1.05)); if (Math.random() < dt * 70) sparks.burst(new V(s.x + rand(-1.1, 1.1) * s.big, gy + rand(2.2, 3.7) * s.big, s.z + 0.5), 2, 0.7, 0.05, 0.3) }
   if (s.to && s.up < 0.9 && !s.dead && Math.random() < dt * 60) { dust.burst(new V(s.x + rand(-1.4, 1.4), gy + 0.3, s.z + 0.3), 3, 0.9, 0.2, 0.8); bits.burst(new V(s.x + rand(-1.4, 1.4), gy + 0.2, s.z + 0.4), 1, 0.12, 2) }
   return !s.dead && s.up > 0.5 && d < 3.8 * (s.big > 1 ? 1.15 : 1)
 }

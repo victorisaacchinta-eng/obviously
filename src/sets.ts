@@ -30,14 +30,29 @@ function ground(w: number, L: number, nx: number, nz: number, h: (x: number, z: 
 
 // ------------------------------------------------------------------ those who said tomorrow
 /** A crowd of kneeling lampbearers. Their lamps are dead until light(i) is called. */
+/** Cloth on someone who is alive: a breath, a slow sway, a head that turns, each at its own time. a runs from 0, on the knees, to 1, standing. */
+function alive(m: THREE.MeshStandardMaterial) {
+  const was = m.onBeforeCompile, key = m.customProgramCacheKey; m.customProgramCacheKey = () => key.call(m) + 'alive'
+  m.onBeforeCompile = (sh, r) => { was.call(m, sh, r); sh.uniforms.time = air.time
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 stand,standN; attribute float a; uniform float time; float up_,ph_,hd_;')
+      .replace('#include <beginnormal_vertex>', `up_=smoothstep(.2,.95,a); ph_=instanceMatrix[3].x*1.7+instanceMatrix[3].z*.93; vec3 objectNormal=normalize(mix(normal,standN,up_)+vec3(0.,1e-4,0.));
+ { float y_=mix(position.y,stand.y,up_); hd_=smoothstep(mix(.66,1.36,up_),mix(.86,1.52,up_),y_)*(sin(time*.23+ph_*3.)*.2+sin(time*.61+ph_)*.07); float c_=cos(hd_),s_=sin(hd_); objectNormal.xz=mat2(c_,-s_,s_,c_)*objectNormal.xz; }
+#ifdef USE_TANGENT
+ vec3 objectTangent = vec3( tangent.xyz );
+#endif`)
+      .replace('#include <begin_vertex>', `vec3 transformed=mix(position,stand,up_); { float h_=clamp(transformed.y,0.,1.8),c_=cos(hd_),s_=sin(hd_),z_=mix(.27,.02,up_); transformed.z-=z_; transformed.xz=mat2(c_,-s_,s_,c_)*transformed.xz; transformed.z+=z_;
+ transformed.y+=sin(time*(1.25+.25*sin(ph_*1.3))+ph_*2.)*.008*h_; transformed.x+=sin(time*.41+ph_*2.)*.012*h_*h_; transformed.z+=sin(time*.33+ph_)*.012*h_*h_; }`) }
+}
 export class Kneelers {
   group = new THREE.Group(); lit: number[] = []; private glow: THREE.InstancedMesh; private gm: THREE.ShaderMaterial; private at: THREE.InstancedBufferAttribute
   private constructor(public spots: [number, number, number, number, number?][], geo: THREE.BufferGeometry, lampGeo: [THREE.BufferGeometry, THREE.Material][], tint: string, cover: number, coverCol: string) {
     const cloth = scanned('rough_linen', { tint, normal: 1.4, side: THREE.DoubleSide, cover, coverCol, macro: 0.6 }); cloth.aoMap = null
-    this.group.add(many(geo, cloth, spots.map(([x, y, z, ry, k]) => at(x, y, z, ry, k ?? 1))))
+    // Each of them breathes and looks round in his own time, and stands up when his lamp is lit. One draw call for the whole crowd.
+    this.at = new THREE.InstancedBufferAttribute(new Float32Array(spots.length), 1); const own = new THREE.BufferGeometry(); for (const k in geo.attributes) own.setAttribute(k, geo.attributes[k]); own.setAttribute('a', this.at); alive(cloth)
+    const crowd = many(own, cloth, spots.map(([x, y, z, ry, k]) => at(x, y, z, ry, k ?? 1))), dm = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); dm.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 stand; attribute float a;').replace('#include <begin_vertex>', 'vec3 transformed=mix(position,stand,smoothstep(.2,.95,a));') }; crowd.customDepthMaterial = dm; this.group.add(crowd)
     const L = spots.map(([x, y, z, ry, k = 1]) => new V(x + Math.sin(ry) * 0.85 * k - Math.cos(ry) * 0.18 * k, y, z + Math.cos(ry) * 0.85 * k + Math.sin(ry) * 0.18 * k)); this.lamps = L
     for (const [g, m] of lampGeo) this.group.add(many(g, m, L.map((p, i) => at(p.x, p.y, p.z, i * 1.7, 2.1))))
-    const q = new THREE.PlaneGeometry(1, 1); this.at = new THREE.InstancedBufferAttribute(new Float32Array(spots.length), 1); q.setAttribute('a', this.at); this.lit = spots.map(() => 0)
+    const q = new THREE.PlaneGeometry(1, 1); q.setAttribute('a', this.at); this.lit = spots.map(() => 0)
     this.gm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { ...air }, vertexShader: 'attribute float a; varying vec2 vU; varying float vA; varying float vS; void main(){ vU=uv; vA=a; vS=instanceMatrix[3].x*3.1+instanceMatrix[3].z; vec4 p=modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.); float s=length(instanceMatrix[0].xyz); vec4 v=viewMatrix*p; v.xy+=position.xy*s*2.6; v.z+=.25; gl_Position=projectionMatrix*v; }', fragmentShader: `varying vec2 vU; varying float vA,vS; ${FOG} void main(){ float r=length(vU-.5)*2.; float f=.85+.15*sin(time*9.+vS*5.); float c=smoothstep(.13,.0,r)*9.+pow(max(1.-r,0.),3.)*.85; gl_FragColor=vec4(vec3(1.,.58,.24)*c*vA*f,1.); }` })
     this.glow = new THREE.InstancedMesh(q, this.gm, spots.length); L.forEach((p, i) => this.glow.setMatrixAt(i, at(p.x, p.y + 0.2, p.z))); this.glow.frustumCulled = false; this.glow.renderOrder = 7; this.group.add(this.glow)
     // warm pools on the ground
@@ -50,7 +65,7 @@ export class Kneelers {
   tick(dt: number) { for (let i = 0; i < this.lit.length; i++) this.at.setX(i, this.at.getX(i) + (this.lit[i] - this.at.getX(i)) * (1 - Math.exp(-2.2 * dt))); this.at.needsUpdate = true }
   static geo: THREE.BufferGeometry | null = null
   static async make(spots: [number, number, number, number, number?][], tint = '#5d5148', cover = 0, coverCol = '#e8eef6') {
-    if (!Kneelers.geo) { const f = await new Figure({ cloak: '#fff', pose: 'kneel' }).build(); f.place(0, 0, 0, 0); f.freeze(150); Kneelers.geo = f.static(); f.remove() }
+    if (!Kneelers.geo) { const f = await new Figure({ cloak: '#fff', pose: 'kneel' }).build(); f.place(0, 0, 0, 0); f.freeze(150); const g = f.static(); f.frozen = false; f.kneel = 1e-4; f.freeze(170); const up = f.static(); f.remove(); if (up.attributes.position.count === g.attributes.position.count) { g.setAttribute('stand', up.attributes.position); g.setAttribute('standN', up.attributes.normal) } else { g.setAttribute('stand', g.attributes.position); g.setAttribute('standN', g.attributes.normal) } Kneelers.geo = g }
     const lg = await prop('brass_diya_lantern', { macro: 0.4, cover: cover * 0.8, coverCol }), parts: [THREE.BufferGeometry, THREE.Material][] = []; lg.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !o.name.includes('chain') && !(m.material as THREE.Material).name.includes('glass')) parts.push([bake(m), m.material as THREE.Material]) })
     return new Kneelers(spots, Kneelers.geo, parts, tint, cover, coverCol)
   }
@@ -60,10 +75,19 @@ export function fogDoor(w: number, h: number, color: string, power = 1) {
   const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { ...air, col: { value: new THREE.Color(color) }, p: { value: power }, sz: { value: new THREE.Vector2(w, h) } }, vertexShader: 'varying vec2 vU; varying vec3 vWP; void main(){ vU=uv; vec4 p=modelMatrix*vec4(position,1.); vWP=p.xyz; gl_Position=projectionMatrix*viewMatrix*p; }', fragmentShader: `varying vec2 vU; varying vec3 vWP; uniform vec3 col; uniform float p; uniform vec2 sz; ${FOG} void main(){ vec2 e=vec2(abs(vU.x-.5)*sz.x,vU.y*sz.y-sz.y*.56); float R=sz.x*.98; if(e.y>0.&&length(e+vec2(R-sz.x*.5,0.))>R) discard; float a=texture2D(tNoise,vU*vec2(.5,.9)+vec2(time*.02,-time*.05)).r,b=texture2D(tNoise,vU*vec2(.9,1.3)-vec2(time*.035,time*.03)+a*.3).g; float k=smoothstep(.2,.8,a*.6+b*.6); gl_FragColor=vec4(breathe(col*(.55+k*1.5)*p,vWP),smoothstep(0.,.02,vU.y)*.96); }` })
   const g = new THREE.PlaneGeometry(w, h); g.translate(0, h / 2, 0); return new THREE.Mesh(g, m)
 }
-function cages(s: THREE.Scene, spots: [number, number, number, number, number][], tint: string) {
+/** Fire in an iron cage by the road. power runs from 0, dark, to 1. */
+export interface Fire { at: THREE.Vector3; to: number; now: number; f: THREE.Mesh; pool: THREE.Mesh; k: number }
+function cages(s: THREE.Scene, spots: [number, number, number, number, number][], tint: string): Fire[] {
   s.add(many(kit.cage, scanned('metal_plate_02', { tint, metal: 0.55, macro: 0.9 }), spots.map(([x, y, z, ry, k]) => at(x, y, z, ry, k))))
-  for (const [x, y, z, ry, k] of spots) { const f = flame(0.9 * k, 5); f.position.set(x + Math.cos(ry) * 2.9 * k, y + 3.75 * k, z - Math.sin(ry) * 2.9 * k); s.add(f) }
+  return spots.map(([x, y, z, ry, k]) => { const f = flame(0.9 * k, 5), at = new V(x + Math.cos(ry) * 2.9 * k, y + 3.75 * k, z - Math.sin(ry) * 2.9 * k); f.position.copy(at); s.add(f); const pool = glowPool(9 * k, '#ff9a48'); pool.position.set(at.x, 0.62, at.z); s.add(pool); return { at, to: 1, now: 1, f, pool, k } })
 }
+/** Warm light lying on the ground. Added to what is there, so it costs next to nothing. */
+export function glowPool(size: number, color: string) {
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, uniforms: { ...air, p: { value: 0 }, col: { value: new THREE.Color(color) } }, vertexShader: 'varying vec2 vU; varying vec3 vWP; void main(){ vU=uv; vec4 p=modelMatrix*vec4(position,1.); vWP=p.xyz; gl_Position=projectionMatrix*viewMatrix*p; }', fragmentShader: `varying vec2 vU; varying vec3 vWP; uniform float p; uniform vec3 col; ${FOG} void main(){ float r=length(vU-.5)*2.; float n=.55+.9*texture2D(tNoise,vWP.xz*.3).b; gl_FragColor=vec4(col*pow(max(1.-r,0.),1.9)*p*n*(.9+.1*sin(time*8.)),1.); }` })
+  const g = new THREE.PlaneGeometry(size, size); g.rotateX(-Math.PI / 2); const o = new THREE.Mesh(g, m); o.renderOrder = 3; return o
+}
+/** Every fire goes to where it was told to go. */
+export function burn(fires: Fire[], dt: number, time: number) { for (const q of fires) { q.now += (q.to - q.now) * (1 - Math.exp(-(q.to > q.now ? 7 : 5) * dt)); const over = q.to > 0 ? 1 + Math.max(0, q.to - q.now) * 2.2 : 1; (q.f.material as THREE.ShaderMaterial).uniforms.p.value = 5 * q.now * over; (q.pool.material as THREE.ShaderMaterial).uniforms.p.value = 0.5 * q.now * over * (0.93 + 0.07 * Math.sin(time * 13 + q.at.z)) } }
 
 // ------------------------------------------------------------------ The Ash Shore
 export const shoreY = (x: number, z: number) => { const f = Math.max(0, Math.min(1, (-z - 22) / 14)), w = 6.2 + f * 5 + Math.sin(z * 0.045) * 1.6 + Math.sin(z * 0.13 + 2) * 0.7; const d = Math.abs(x - Math.sin(z * 0.03) * 1.5 * (1 - f)) / w; return 0.62 * (1 - Math.pow(d, 2 + f * 2) * 0.9) - 0.1 }
@@ -93,10 +117,10 @@ export async function buildShore(w: World, dawn = false) {
   const gs = scanned('stone_tile_wall', { tint: '#77746f', macro: 0.95, wet: 0.2, cover: 0.5, coverCol: '#6e7274' }), gate = new THREE.Mesh(kit.rose, gs); gate.position.set(0, 16.1, -96); gate.castShadow = gate.receiveShadow = true; s.add(gate)
   s.add(many(kit.pier, gs, [-11.8, 11.8, -17, 17].map((x) => at(x, -1.6, -96, 0, [1.15, 1.9, 1.15]))), many(kit.pinnacle, gs, [-11.8, 11.8, -17, 17].map((x) => at(x, Math.abs(x) > 12 ? 27.6 : 27.6, -96, 0, 1.7))), many(kit.clere, broken(gs, 13.2, 5), [-22.4, 22.4].map((x) => at(x, -1, -96, 0, [1.05, 1.5, 1]))))
   const door = fogDoor(5.2, 8, '#ffc27a', 1.5); door.position.set(0, 0.3, -96.2); s.add(door); const dl = new THREE.PointLight('#ffb066', 260, 34, 1.6); dl.position.set(0, 4, -92.5); s.add(dl)
-  cages(s, [[-7.6, -0.4, -36, 0, 1], [7.8, -0.4, -50, Math.PI, 1.05], [-7.8, -0.4, -66, 0, 1.1], [7.6, -0.4, -80, Math.PI, 1]], '#5b5754')
+  const fires = cages(s, [[-7.6, -0.4, -36, 0, 1], [7.8, -0.4, -50, Math.PI, 1.05], [-7.8, -0.4, -66, 0, 1.1], [7.6, -0.4, -80, Math.PI, 1]], '#5b5754')
   const t = await prop('dead_tree_trunk_02', { tint: '#77716c', wet: 0.4, macro: 0.6 }); for (const [x, z, ry, k] of [[4.4, -9, 0.5, 1], [-5.2, -17, 2.2, 1.1]]) { const q = t.clone(); q.position.set(x, shoreY(x, z) + 0.18, z); q.rotation.y = ry; q.scale.setScalar(k); s.add(q) }
   s.add(mist(list(30, () => [(r() - 0.5) * 130, 1.5 + r() * 4, -18 - r() * 220, 40 + r() * 60, 6 + r() * 10]), '#8d989f', 0.42), new Drift(900, { color: '#cfd3d6', size: 0.028, box: [30, 14, 30], fall: 0.35, sway: 0.5, bright: 0.7 }).points, crows(26, [10, 40, -90], 46))
-  return { kn, door, dl }
+  return { kn, door, dl, fires }
 }
 
 // ------------------------------------------------------------------ the nave, used by Sloth
