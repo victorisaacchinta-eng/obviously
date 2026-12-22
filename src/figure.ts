@@ -114,7 +114,7 @@ export class Figure {
     this.hood = new THREE.Group(); const h = new THREE.Mesh(L.mask || L.lamp === 'lit' ? kit.hood : kit.hoodfar, cloth); h.castShadow = h.receiveShadow = true; this.hood.add(h); this.world.add(this.hood)
     const dark = new THREE.Mesh(new THREE.SphereGeometry(0.118, 16, 12), new THREE.MeshBasicMaterial({ color: L.armour ? '#020202' : L.mask ? '#120a05' : '#020202' })); dark.position.set(0, 0.2, L.mask || L.armour ? -0.045 : -0.02); dark.scale.set(1.0, 1.25, 0.95); this.hood.add(dark)
     if (L.mask || L.armour) { // wrapped at the throat
-      const g = new THREE.LatheGeometry([[0.2, -0.13], [0.185, -0.08], [0.15, -0.045], [0.158, -0.02], [0.128, 0.012], [0.135, 0.035], [0.1, 0.062], [0.075, 0.05]].map(([a, b]) => new THREE.Vector2(a, b)), 40), p = g.attributes.position
+      const g = new THREE.LatheGeometry([...(L.armour ? [[0.125, -0.06]] : [[0.2, -0.13], [0.185, -0.08]]), [L.armour ? 0.135 : 0.15, -0.045], [0.158, -0.02], [0.128, 0.012], [0.135, 0.035], [0.1, 0.062], [0.075, 0.05]].map(([a, b]) => new THREE.Vector2(a, b)), 40), p = g.attributes.position
       for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getX(i), p.getZ(i)), k = 1 + 0.05 * Math.sin(a * 5 + p.getY(i) * 40) + 0.03 * Math.sin(a * 11); p.setXYZ(i, p.getX(i) * k, p.getY(i) + 0.012 * Math.sin(a * 2 + 1) - 0.01 * Math.cos(a), p.getZ(i) * k * 0.86 - 0.012) } g.computeVertexNormals()
       const w = new THREE.Mesh(g, scanned('rough_linen', { tint: '#4a3d33', normal: 2, repeat: 2, side: THREE.DoubleSide, macro: 0.7 })); w.castShadow = w.receiveShadow = true; this.hood.add(w)
     }
