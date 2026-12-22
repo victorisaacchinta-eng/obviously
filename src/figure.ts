@@ -123,7 +123,7 @@ export class Figure {
     }
     if (L.mask || L.armour) {
       const parts = await maskGeometry(), mm = (await prop('marble_bust_01', { macro: 0.25 })), mat = ((mm.children[0] as THREE.Mesh).material ?? null) as THREE.MeshStandardMaterial | null; let mt = mat; mm.traverse((o) => { if ((o as THREE.Mesh).isMesh) mt = (o as THREE.Mesh).material as THREE.MeshStandardMaterial })
-      const k = copyMat(mt!); k.side = THREE.DoubleSide; k.roughness = 0.6; weather(k, { macro: 0.4 })
+      const k = copyMat(mt!); k.side = THREE.DoubleSide; k.roughness = 0.6; if (L.lamp === 'lit') k.color.multiplyScalar(0.5); weather(k, { macro: 0.4 })
       // The same face, cast in iron. Every keeper wears it in white. So do you, underneath.
       if (L.armour) { const iron = copyMat(mt!); iron.side = THREE.DoubleSide; iron.color.set('#4a4644'); iron.metalness = 0.88; iron.roughness = 0.62; iron.normalScale.setScalar(1.5); weather(iron, { macro: 0.8 }); for (const p of parts) { const q = new THREE.Mesh(p, iron); q.scale.setScalar(L.mask ? 0.965 : 1); q.position.set(0, L.mask ? -0.188 : -0.2, L.mask ? 0.026 : 0.03); q.castShadow = true; this.hood.add(q) } }
       if (L.mask) for (const p of parts) { const q = new THREE.Mesh(p, k); q.scale.setScalar(1.0); q.position.set(0, -0.2, 0.03); q.castShadow = true; this.hood.add(q); this.plates.push(q) }
