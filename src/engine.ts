@@ -371,7 +371,7 @@ export class World {
   /** A lamp costs something on every pixel it could reach, so only the five that matter most right now really shine. Always five, on every step: another number would mean building every material again. The others wait and take over when you come closer. */
   lamps(dt: number) {
     const all: { l: THREE.PointLight; w: number }[] = []
-    this.scene.traverseVisible((o) => { for (const c of o.children) { const l = c as THREE.PointLight; if (!l.isPointLight || l.userData.pool) continue; l.visible = false; if (l.intensity < 0.4) continue; const d = this.lp.setFromMatrixPosition(l.matrixWorld).distanceToSquared(this.eye); all.push({ l, w: (l.intensity / (2 + d)) * (this.pool.some((q) => q.of === l) ? 1.4 : 1) }) } })
+    this.scene.traverseVisible((o) => { for (const c of o.children) { const l = c as THREE.PointLight; if (!l.isPointLight || l.userData.pool) continue; l.visible = false; if (l.intensity < 0.4) continue; l.updateWorldMatrix(true, false); const d = this.lp.setFromMatrixPosition(l.matrixWorld).distanceToSquared(this.eye); all.push({ l, w: (l.intensity / (2 + d)) * (this.pool.some((q) => q.of === l) ? 1.4 : 1) }) } })
     const best = all.sort((a, b) => b.w - a.w).slice(0, this.pool.length).map((q) => q.l)
     this.pool.forEach((q) => {
       if (q.l.parent !== this.scene) { this.scene.add(q.l); q.of = null; q.k = 0 }
@@ -381,7 +381,7 @@ export class World {
   }
   // ---- how rich the picture is, and who decides
   card = ''; told: string[] = []; level = 0; size = [0, 0]; quality: Quality = 'auto'; fps = 60; slowest = 0; private f = 0
-  private acc = 0; private n = 0; private worst = 0; private settle = 2; private low = 0; private good = 0; private roof = 0; private trial = 0
+  private acc = 0; private n = 0; private worst = 0; private settle = 2; private low = 0; private good = 0; private roof = 0; private trial = 0; private hold = 0; private tried: { from: number; fps: number } | null = null
   private to(n: number) {
     n = Math.max(0, Math.min(STEPS.length - 1, n)); const q = STEPS[n], F = this.film, sh = this.sun.shadow; this.level = n; F.useAO = q.ao; F.msaa = q.msaa; F.useDof = q.dof; F.useRays = q.rays; view.near = q.near
     if (sh.mapSize.x !== q.shadow) { sh.mapSize.setScalar(q.shadow); sh.map?.dispose(); (sh as { map: unknown }).map = null } this.f = 0; this.resize(); this.thin(); this.settle = 2; this.low = this.good = 0
@@ -393,14 +393,16 @@ export class World {
   private cost(k: number) { const g = this.renderer.getContext(), px = new Uint8Array(4), t = performance.now(); for (let i = 0; i < k; i++) this.render(0); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); return (performance.now() - t) / k }
   /** While the title is on the screen: draw a few pictures, and start on the richest step this machine can hold. */
   probe() {
-    if (this.quality !== 'auto') return; const time = (n: number) => { this.to(n); const first = this.cost(3), t = first > 60 ? first : this.cost(8); this.told.push(`${n}: ${t.toFixed(1)}`); return t }
+    if (this.quality !== 'auto') return; this.to(2); this.cost(2); const time = (n: number) => { this.to(n); this.cost(2); const first = this.cost(3), t = first > 60 ? first : this.cost(8); this.told.push(`${n}: ${t.toFixed(1)}`); return t }
     const mid = time(2); if (mid < 9) { if (time(0) > 12 && time(1) > 12) this.to(2) } else if (mid > 12.5) for (let n = 3; n < STEPS.length && time(n) > (n === 5 ? 27 : 14); n++);
   }
-  /** Once a second: a step down when it is not smooth, and slowly a step up when there is room. A step that turned out too heavy is not tried again. When the picture itself is quick to draw, something else holds the speed down, like a browser that saves battery, and a poorer picture would not help. */
+  /** Once a second: a step down when it is not smooth, and slowly a step up when there is room. A step that turned out too heavy is not tried again. When a poorer picture did not make it faster, something else holds it down, like a laptop that saves battery, so the better picture comes back. */
   adapt(dt: number) {
     if (document.hidden || dt > 0.6) { this.acc = this.n = this.worst = 0; return } this.acc += dt; this.n++; this.worst = Math.max(this.worst, dt); if (this.acc < 1) return
     const fps = (this.fps = this.n / this.acc); this.slowest = this.worst * 1000; this.acc = this.n = this.worst = 0; if (this.quality !== 'auto') return; if (this.trial > 0) this.trial--; if (this.settle > 0) { this.settle--; return }
-    if (fps < (this.level === STEPS.length - 2 ? 33 : 46)) { this.good = 0; if (++this.low < (fps < 27 ? 1 : 2)) return; this.low = 0; if (this.cost(3) < 9) { this.settle = 6; return } if (this.trial) this.roof = this.level + 1; if (this.level < STEPS.length - 1) this.to(this.level + (fps < 22 ? 2 : 1)); return }
+    if (this.hold > 0) this.hold--; const bad = fps < (this.level === STEPS.length - 2 ? 33 : 46), q = this.tried; this.tried = null
+    if (q && bad && fps < q.fps * 1.08 + 1) { this.to(q.from); this.hold = 45; return }
+    if (bad) { this.good = 0; if (this.hold || ++this.low < (fps < 27 ? 1 : 2) || this.level === STEPS.length - 1) return; if (this.trial) this.roof = this.level + 1; this.tried = { from: this.level, fps }; this.to(this.level + (fps < 22 ? 2 : 1)); return }
     this.low = 0; if (fps < 57 || this.level <= this.roof) { this.good = 0; return }
     if (++this.good >= 15) { this.good = 0; if (this.cost(3) < 7) { this.to(this.level - 1); this.trial = 12 } }
   }
