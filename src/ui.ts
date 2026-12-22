@@ -1,3 +1,4 @@
+import ROLL from '../shared/credits.json'
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 /** The test robot reads faster than people do. */
 export const pace = { k: 1 }
@@ -117,6 +118,14 @@ export class UI {
   care(): Promise<void> {
     this.hush(); this.show('ask', false); this.show('care', true)
     return new Promise((r) => { $('careback').onclick = () => { this.show('care', false); r() } })
+  }
+  /** The plain list, for anyone who wants to read it or skipped it. met is who the player talked to, and is only given once the game is over. */
+  credits(met: string[] | null) {
+    const box = $('creditlist'), add = (tag: string, cls: string, text: string, to: HTMLElement = box) => { const e = document.createElement(tag); if (cls) e.className = cls; e.textContent = text; to.append(e); return e }, was = document.activeElement as HTMLElement | null
+    box.replaceChildren(); add('p', 'big', ROLL.by); add('p', 'role', `${ROLL.byline}. ${ROLL.studio} presents.`)
+    for (const r of [...ROLL.rows, ROLL.leans] as { role: string; names: string[]; note?: string; terms?: string; links?: string[]; hidden?: boolean }[]) { if (r.hidden) continue; const d = add('div', 'one', ''); add('h3', '', r.role, d); const p = add('div', '', '', d); add('b', '', r.names.join(', '), p); if (r.note) add('p', '', r.note, p); if (r.terms) add('p', 'terms', r.terms, p); if (r.links) { const l = add('p', 'links', '', p); for (const u of r.links) { const a = add('a', '', u.replace(/^https:\/\/(www\.)?/, ''), l) as HTMLAnchorElement; a.href = u; a.target = '_blank'; a.rel = 'noopener' } } }
+    if (met) { const d = add('div', 'one', ''); add('h3', '', 'You met', d); const p = add('div', '', '', d); if (met.length) add('b', '', met.join(', '), p); add('b', '', 'The Other: you', p); add('p', '', 'The lamp was carried by you.', p) }
+    add('p', 'made', ROLL.made); this.show('creditpage', true); box.scrollTop = 0; const shut = () => { this.show('creditpage', false); removeEventListener('keydown', key, true); was?.focus({ preventScroll: true }) }, key = (e: KeyboardEvent) => { if (e.code === 'Escape') { e.preventDefault(); e.stopPropagation(); shut() } }; addEventListener('keydown', key, true); $('creditback').onclick = shut; $('creditback').focus({ preventScroll: true })
   }
   end(o: { thing: string; rows: { excuse: string; did: string; truth: string }[]; all: boolean; note: string; step: string }, again: () => void) {
     $('lead').textContent = `You kept putting off ${o.thing}.`; $('sub').textContent = o.all ? 'These were your excuses, and this is what you finally admitted.' : 'These were your excuses. You have not told the truth about all of them yet.'

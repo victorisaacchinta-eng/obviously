@@ -366,6 +366,8 @@ export class World {
     const s = this.shadowSpan, c = this.sun.shadow.camera, t = this.sun.target.position, k = (s * 2) / this.sun.shadow.mapSize.x * 4
     t.set(Math.round(p.x / k) * k, 0, Math.round((p.z - s * 0.55) / k) * k); this.sun.position.copy(t).addScaledVector(this.sunDir, 90); if (c.right !== s) { c.left = c.bottom = -s; c.right = c.top = s; c.near = 5; c.far = 200; c.updateProjectionMatrix() }
   }
+  /** A second, much smaller world. While it is set, the camera looks at that one, and the big one waits. */
+  stage: THREE.Scene | null = null
   // ---- lamps
   private pool: { l: THREE.PointLight; of: THREE.PointLight | null; k: number }[] = Array.from({ length: 5 }, () => { const l = new THREE.PointLight('#fff', 0); l.userData.pool = true; return { l, of: null, k: 0 } }); private eye = new THREE.Vector3(); private lp = new THREE.Vector3()
   /** A lamp costs something on every pixel it could reach, so only the five that matter most right now really shine. Always five, on every step: another number would mean building every material again. The others wait and take over when you come closer. */
@@ -406,5 +408,5 @@ export class World {
     this.low = 0; if (fps < 57 || this.level <= this.roof) { this.good = 0; return }
     if (++this.good >= 15) { this.good = 0; if (this.cost(3) < 7) { this.to(this.level - 1); this.trial = 12 } }
   }
-  render(dt: number) { this.time += dt; view.eye.copy(this.cam.position); air.time.value = this.time; this.film.mOut.uniforms.time.value = this.time % 97; this.lamps(dt); this.renderer.shadowMap.needsUpdate = this.f++ % STEPS[this.level].every === 0; this.film.render(this.scene, this.cam, this.sunDir) }
+  render(dt: number) { this.time += dt; view.eye.copy(this.cam.position); air.time.value = this.time; this.film.mOut.uniforms.time.value = this.time % 97; if (this.stage) { this.film.render(this.stage, this.cam, this.sunDir); return } this.lamps(dt); this.renderer.shadowMap.needsUpdate = this.f++ % STEPS[this.level].every === 0; this.film.render(this.scene, this.cam, this.sunDir) }
 }

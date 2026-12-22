@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js'
 import { Figure } from './figure.js'
+import ROLL from '../shared/credits.json'
 import { view, air, at, bake, copyMat, crows, Drift, flame, FOG, kit, many, mist, model, prop, scanned, seeded, shaft, tex, water, weather, type Mood, type Surf, type World } from './engine.js'
 
 type M4 = THREE.Matrix4
@@ -52,7 +53,9 @@ function few(g: THREE.BufferGeometry, cell: number) {
   return new THREE.BufferAttribute(new Uint32Array(out), 1)
 }
 export class Kneelers {
-  group = new THREE.Group(); lit: number[] = []; private glow: THREE.InstancedMesh; private gm: THREE.ShaderMaterial; private at: THREE.InstancedBufferAttribute
+  group = new THREE.Group(); lit: number[] = []; private glow: THREE.InstancedMesh; private pools: THREE.InstancedMesh; private gm: THREE.ShaderMaterial; private at: THREE.InstancedBufferAttribute; private burn: THREE.InstancedBufferAttribute; private brass: THREE.InstancedMesh[]
+  /** Whose lamp burns, and who has picked it up from the ground. */
+  flame: number[]; private up: number[]; private upTo: number[]
   private constructor(public spots: [number, number, number, number, number?][], geo: THREE.BufferGeometry, lampGeo: [THREE.BufferGeometry, THREE.Material][], tint: string, cover: number, coverCol: string) {
     const cloth = scanned('rough_linen', { tint, normal: 1.4, side: THREE.DoubleSide, cover, coverCol, macro: 0.6 }); cloth.aoMap = null
     // Each of them breathes and looks round in his own time, and stands up when his lamp is lit. One draw call for the whole crowd.
@@ -60,20 +63,26 @@ export class Kneelers {
     // Those who are near get all their folds. From further away nobody can tell, so they are drawn with fewer triangles.
     const crowd = [few(geo, 0), few(geo, 0.075)].map((ix) => { const own = new THREE.BufferGeometry(); for (const k in geo.attributes) own.setAttribute(k, geo.attributes[k]); own.setIndex(ix); own.setAttribute('a', new THREE.InstancedBufferAttribute(new Float32Array(spots.length), 1)); const m = many(own, cloth, this.where); m.frustumCulled = false; return m }), dm = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); dm.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 stand; attribute float a;').replace('#include <begin_vertex>', 'vec3 transformed=mix(position,stand,smoothstep(.2,.95,a));') }; for (const m of crowd) m.customDepthMaterial = dm; this.crowd = crowd; this.group.add(...crowd); this.sort()
     const L = spots.map(([x, y, z, ry, k = 1]) => new V(x + Math.sin(ry) * 0.85 * k - Math.cos(ry) * 0.18 * k, y, z + Math.cos(ry) * 0.85 * k + Math.sin(ry) * 0.18 * k)); this.lamps = L
-    for (const [g, m] of lampGeo) this.group.add(many(g, m, L.map((p, i) => at(p.x, p.y, p.z, i * 1.7, 2.1))))
-    const q = new THREE.PlaneGeometry(1, 1); q.setAttribute('a', this.at); this.lit = spots.map(() => 0)
-    this.gm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { ...air }, vertexShader: 'attribute float a; varying vec2 vU; varying float vA; varying float vS; void main(){ vU=uv; vA=a; vS=instanceMatrix[3].x*3.1+instanceMatrix[3].z; vec4 p=modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.); float s=length(instanceMatrix[0].xyz); vec4 v=viewMatrix*p; v.xy+=position.xy*s*2.6; v.z+=.25; gl_Position=projectionMatrix*v; }', fragmentShader: `varying vec2 vU; varying float vA,vS; ${FOG} void main(){ float r=length(vU-.5)*2.; float f=.85+.15*sin(time*9.+vS*5.); float c=smoothstep(.13,.0,r)*9.+pow(max(1.-r,0.),3.)*.85; gl_FragColor=vec4(vec3(1.,.58,.24)*c*vA*f,1.); }` })
+    this.brass = lampGeo.map(([g, m]) => many(g, m, L.map((p, i) => at(p.x, p.y, p.z, i * 1.7, 2.1)))); this.group.add(...this.brass); this.burn = new THREE.InstancedBufferAttribute(new Float32Array(spots.length), 1); this.flame = spots.map(() => 0); this.up = spots.map(() => 0); this.upTo = spots.map(() => 0)
+    const q = new THREE.PlaneGeometry(1, 1); q.setAttribute('a', this.burn); this.lit = spots.map(() => 0)
+    this.gm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { ...air, day: { value: 1 } }, vertexShader: 'attribute float a; varying vec2 vU; varying float vA; varying float vS; void main(){ vU=uv; vA=a; vS=instanceMatrix[3].x*3.1+instanceMatrix[3].z; vec4 p=modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.); float s=length(instanceMatrix[0].xyz); vec4 v=viewMatrix*p; v.xy+=position.xy*s*2.6; v.z+=.12; gl_Position=projectionMatrix*v; }', fragmentShader: `varying vec2 vU; varying float vA,vS; uniform float day; ${FOG} void main(){ float r=length(vU-.5)*2.; float f=.85+.15*sin(time*9.+vS*5.); float c=smoothstep(.13,.0,r)*9.+pow(max(1.-r,0.),3.)*.85; gl_FragColor=vec4(vec3(1.,.58,.24)*c*vA*f*day,1.); }` })
     this.glow = new THREE.InstancedMesh(q, this.gm, spots.length); L.forEach((p, i) => this.glow.setMatrixAt(i, at(p.x, p.y + 0.2, p.z))); this.glow.frustumCulled = false; this.glow.renderOrder = 7; this.group.add(this.glow)
     // warm pools on the ground
-    const pool = new THREE.PlaneGeometry(1, 1); pool.rotateX(-Math.PI / 2); pool.setAttribute('a', this.at)
+    const pool = new THREE.PlaneGeometry(1, 1); pool.rotateX(-Math.PI / 2); pool.setAttribute('a', this.burn)
     const pm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, uniforms: { ...air }, vertexShader: 'attribute float a; varying vec2 vU; varying float vA; varying vec3 vWP; void main(){ vU=uv; vA=a; vec4 p=modelMatrix*instanceMatrix*vec4(position,1.); vWP=p.xyz; gl_Position=projectionMatrix*viewMatrix*p; }', fragmentShader: `varying vec2 vU; varying float vA; varying vec3 vWP; ${FOG} void main(){ float r=length(vU-.5)*2.; float n=.6+.8*texture2D(tNoise,vWP.xz*.4).b; gl_FragColor=vec4(vec3(1.,.5,.2)*pow(max(1.-r,0.),2.2)*.5*vA*n,1.); }` })
-    const pl = new THREE.InstancedMesh(pool, pm, spots.length); L.forEach((p, i) => pl.setMatrixAt(i, at(p.x, p.y + 0.06, p.z, 0, 4.6))); pl.frustumCulled = false; pl.renderOrder = 3; this.group.add(pl)
+    const pl = new THREE.InstancedMesh(pool, pm, spots.length); L.forEach((p, i) => pl.setMatrixAt(i, at(p.x, p.y + 0.06, p.z, 0, 4.6))); pl.frustumCulled = false; pl.renderOrder = 3; this.group.add(pl); this.pools = pl
   }
   lamps: THREE.Vector3[]; private crowd: THREE.InstancedMesh[]; private where: THREE.Matrix4[]
   /** Who is near enough to be drawn in full. */
   private sort() { const n = [0, 0]; this.spots.forEach(([x, y, z], i) => { const k = Math.hypot(x - view.eye.x, y - view.eye.y, z - view.eye.z) < view.near ? 0 : 1, m = this.crowd[k], j = n[k]++; m.setMatrixAt(j, this.where[i]); (m.geometry.attributes.a as THREE.InstancedBufferAttribute).setX(j, this.at.getX(i)) }); this.crowd.forEach((m, k) => { m.count = n[k]; m.visible = n[k] > 0; m.instanceMatrix.needsUpdate = m.geometry.attributes.a.needsUpdate = true }) }
-  light(i: number) { this.lit[i] = 1 }
-  tick(dt: number) { for (let i = 0; i < this.lit.length; i++) this.at.setX(i, this.at.getX(i) + (this.lit[i] - this.at.getX(i)) * (1 - Math.exp(-2.2 * dt))); this.at.needsUpdate = true; this.sort() }
+  /** By day a lamp is a small thing. */
+  day() { this.gm.uniforms.day.value = 0.4 }
+  light(i: number) { this.lit[i] = this.flame[i] = 1 }
+  /** Gets up. With a lamp, if somebody once lit it: then it comes along in his hand. */
+  stand(i: number, lamp: boolean) { this.lit[i] = 1; if (lamp) this.flame[i] = this.upTo[i] = 1 }
+  tick(dt: number) { for (let i = 0; i < this.lit.length; i++) this.at.setX(i, this.at.getX(i) + (this.lit[i] - this.at.getX(i)) * (1 - Math.exp(-2.2 * dt))); this.at.needsUpdate = true; this.sort()
+    for (let i = 0; i < this.flame.length; i++) { this.burn.setX(i, this.burn.getX(i) + (this.flame[i] - this.burn.getX(i)) * (1 - Math.exp(-2.2 * dt))); if (this.up[i] === this.upTo[i]) continue; this.up[i] = Math.min(1, this.up[i] + dt / 1.9); const e = this.up[i] ** 2 * (3 - 2 * this.up[i]), p = this.lamps[i], [x, , z, , k = 1] = this.spots[i], d = 0.42 * e, hx = p.x + (x - p.x) * d, hy = p.y + 0.74 * k * e, hz = p.z + (z - p.z) * d; for (const m of this.brass) { m.setMatrixAt(i, at(hx, hy, hz, i * 1.7, 2.1 - 0.5 * e)); m.instanceMatrix.needsUpdate = true } this.glow.setMatrixAt(i, at(hx, hy + 0.2 - 0.04 * e, hz)); this.glow.instanceMatrix.needsUpdate = true }
+    this.burn.needsUpdate = true }
   static geo: THREE.BufferGeometry | null = null
   static async make(spots: [number, number, number, number, number?][], tint = '#5d5148', cover = 0, coverCol = '#e8eef6') {
     if (!Kneelers.geo) { const f = await new Figure({ cloak: '#fff', pose: 'kneel' }).build(); f.place(0, 0, 0, 0); f.freeze(150); const g = f.static(); f.frozen = false; f.kneel = 1e-4; f.freeze(170); const up = f.static(); f.remove(); if (up.attributes.position.count === g.attributes.position.count) { g.setAttribute('stand', up.attributes.position); g.setAttribute('standN', up.attributes.normal) } else { g.setAttribute('stand', g.attributes.position); g.setAttribute('standN', g.attributes.normal) } Kneelers.geo = g }
@@ -103,7 +112,11 @@ export function burn(fires: Fire[], dt: number, time: number) { for (const q of 
 // ------------------------------------------------------------------ The Ash Shore
 export const shoreY = (x: number, z: number) => { const f = Math.max(0, Math.min(1, (-z - 22) / 14)), w = 6.2 + f * 5 + Math.sin(z * 0.045) * 1.6 + Math.sin(z * 0.13 + 2) * 0.7; const d = Math.abs(x - Math.sin(z * 0.03) * 1.5 * (1 - f)) / w; return 0.62 * (1 - Math.pow(d, 2 + f * 2) * 0.9) - 0.1 }
 const roadY = shoreY
+/** How steep the road is here, as a turn. */
+export const slope = (z: number) => Math.atan((roadY(0, z - 1.5) - roadY(0, z + 1.5)) / 3)
 const SHORE = 'float f=clamp((-p.y-22.)/14.,0.,1.); float w=6.2+f*5.+sin(p.y*.045)*1.6+sin(p.y*.13+2.)*.7; float d=abs(p.x-sin(p.y*.03)*1.5*(1.-f))/w; return .62*(1.-pow(d,2.+f*2.)*.9)-.1;'
+/** Where the stones of the morning road stand, which way they look, and how large they are. */
+export const ROADSTONES = ROLL.road.map((q) => { const big = !!(q as { big?: boolean }).big, k = q.side === 'right' ? 1 : -1, x = k * (q.z < -80 ? 5.3 : big ? 6.7 : 6.1); return { x, z: q.z, ry: Math.atan2(-x, big ? 10 : 7.5), sx: big ? 1.62 : 1.18, sy: big ? 1.6 : 1.42, y: Math.min(roadY(x, q.z), roadY(x * 0.8, q.z)) - 0.3, floor: q.side === 'floor' } })
 export async function buildShore(w: World, dawn = false) {
   const s = w.scene, r = seeded(11); await w.setMood(dawn ? MOODS.dawn : MOODS.shore)
   const g = ground(34, 210, 110, 700, (x, z) => shoreY(x, z) + Math.sin(x * 2.1 + z * 0.7) * Math.sin(z * 1.3 - x) * 0.018, 3.4)
@@ -127,11 +140,14 @@ export async function buildShore(w: World, dawn = false) {
   const kn = await Kneelers.make(sp, '#6a5f57', 0.35, '#7b7e80'); s.add(kn.group)
   const gs = scanned('stone_tile_wall', { tint: '#77746f', macro: 0.95, wet: 0.2, cover: 0.5, coverCol: '#6e7274' }), gate = new THREE.Mesh(kit.rose, gs); gate.position.set(0, 16.1, -96); gate.castShadow = gate.receiveShadow = true; s.add(gate)
   s.add(many(kit.pier, gs, [-11.8, 11.8, -17, 17].map((x) => at(x, -1.6, -96, 0, [1.15, 1.9, 1.15]))), many(kit.pinnacle, gs, [-11.8, 11.8, -17, 17].map((x) => at(x, Math.abs(x) > 12 ? 27.6 : 27.6, -96, 0, 1.7))), many(kit.clere, broken(gs, 13.2, 5), [-22.4, 22.4].map((x) => at(x, -1, -96, 0, [1.05, 1.5, 1]))))
+  // standing stones behind the people, and a broad one in the road. They are blank. Whatever is cut into them can only be read in the morning
+  const slate = scanned('dark_rock_02', { tint: '#8d9096', cover: 0.35, coverCol: '#6e7274', macro: 0.6, normal: 1.1 }), up = ROADSTONES.filter((q) => !q.floor && (dawn || q.z > -80)), flat = ROADSTONES.filter((q) => q.floor), stones = new THREE.Group(); s.add(stones)
+  stones.add(many(kit.slab, slate, up.map((q) => at(q.x, q.y, q.z, q.ry, [q.sx, q.sy, 0.85], 0, (q.x > 0 ? 1 : -1) * 0.012))), many(kit.slab, scanned('worn_rock_natural_01', { tint: '#7c7d80', macro: 0.7, wet: 0.35, normal: 0.7 }), flat.map((q) => at(0, roadY(0, q.z) - 0.08, q.z + 1.7, 0, [1.95, 1.0, 0.62], -Math.PI / 2 + slope(q.z)))))
   const door = fogDoor(5.2, 8, '#ffc27a', 1.5); door.position.set(0, 0.3, -96.2); s.add(door); const dl = new THREE.PointLight('#ffb066', 260, 34, 1.6); dl.position.set(0, 4, -92.5); s.add(dl)
   const fires = cages(s, [[-7.6, -0.4, -36, 0, 1], [7.8, -0.4, -50, Math.PI, 1.05], [-7.8, -0.4, -66, 0, 1.1], [7.6, -0.4, -80, Math.PI, 1]], '#5b5754')
   const t = await prop('dead_tree_trunk_02', { tint: '#77716c', wet: 0.4, macro: 0.6 }); for (const [x, z, ry, k] of [[4.4, -9, 0.5, 1], [-5.2, -17, 2.2, 1.1]]) { const q = t.clone(); q.position.set(x, shoreY(x, z) + 0.18, z); q.rotation.y = ry; q.scale.setScalar(k); s.add(q) }
   s.add(mist(list(30, () => [(r() - 0.5) * 130, 1.5 + r() * 4, -18 - r() * 220, 40 + r() * 60, 6 + r() * 10]), '#8d989f', 0.42), new Drift(900, { color: '#cfd3d6', size: 0.028, box: [30, 14, 30], fall: 0.35, sway: 0.5, bright: 0.7 }).points, crows(26, [10, 40, -90], 46))
-  return { kn, door, dl, fires }
+  return { kn, door, dl, fires, stones }
 }
 
 // ------------------------------------------------------------------ the nave, used by Sloth

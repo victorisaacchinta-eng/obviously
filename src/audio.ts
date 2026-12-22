@@ -129,7 +129,11 @@ export class Sound {
     else if (this.floor === 'hall') { this.rest = 5 + r() * 6; if (r() < 0.5) this.ring(110, 5, 0.014); else this.ring(62 + r() * 14, 0.9, 0.016, 'sawtooth') }
     else { this.rest = 4 + r() * 3; this.swell(300 + r() * 160, 4.2, 0.045, 0.5) }
   }
-  play(name: 'step' | 'swing' | 'stone' | 'break' | 'later' | 'coin' | 'drop' | 'crack' | 'guard' | 'hurt' | 'split' | 'fade' | 'bell' | 'plate' | 'light' | 'jump' | 'thunder' | 'rise' | 'warn', n = 0) {
+  /** One long breath of wind. */
+  gust(s: number) { if (this.ctx?.state === 'running') this.swell(330, s * 1.6, 0.11, 0.7) }
+  /** Everything stops. Not a pause in the music: silence. */
+  still(s: number) { if (!this.ctx || this.muted) return; const g = this.out.gain, t = this.ctx.currentTime; g.cancelScheduledValues(t); g.setTargetAtTime(0.0001, t, 0.05); g.setTargetAtTime(0.8 * this.level, t + s, 0.12) }
+  play(name: 'step' | 'swing' | 'stone' | 'break' | 'later' | 'coin' | 'drop' | 'crack' | 'guard' | 'hurt' | 'split' | 'fade' | 'bell' | 'plate' | 'light' | 'jump' | 'thunder' | 'rise' | 'warn' | 'wick' | 'puff', n = 0) {
     if (!this.ctx || this.ctx.state !== 'running') return
     const t = this.ctx.currentTime
     switch (name) {
@@ -137,6 +141,8 @@ export class Sound {
       case 'thunder': this.burst(90, 3.2, 0.5, 0.4, 'lowpass'); this.thump(t, 34, 0.5); break
       case 'rise': this.burst(180, 1.3, 0.3, 0.6); this.thump(t, 44, 0.5); break
       case 'warn': this.burst(520, 0.5, 0.1, 4); this.ring(98, 0.7, 0.12, 'sawtooth'); break
+      case 'wick': this.burst(2600, 0.07, 0.05, 1.2); this.burst(620, 0.5, 0.055, 0.5); this.burst(240, 0.35, 0.05, 0.6); break
+      case 'puff': this.burst(420, 0.32, 0.05, 0.5, 'lowpass'); break
       case 'jump': this.burst(500, 0.12, 0.04); break
       case 'swing': this.burst(1500, 0.14, 0.07, 2); break
       case 'stone': this.burst(900, 0.16, 0.28); this.thump(t, 70, 0.4); break

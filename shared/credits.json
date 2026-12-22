@@ -1,0 +1,37 @@
+{
+  "about": "Everything the game says about who and what made it. The end credits, the Credits page and the README are all made from this file. A row with hidden true is kept here and shown nowhere.",
+  "studio": "ROTCIV",
+  "by": "Victor Isaac",
+  "byline": "Story, design and direction",
+  "made": "Made for Larpathon, 22 December 2026, and worked on since.",
+  "rows": [
+    { "role": "Code", "names": ["TypeScript", "Three.js", "Vite", "Vercel"], "note": "Written with Claude as the coding partner.", "terms": "Three.js and Vite: MIT licence", "links": ["https://threejs.org", "https://vite.dev", "https://vercel.com"] },
+    { "role": "Text AI in the game", "names": ["Claude Sonnet 5.6", "Claude Haiku 5.5", "gpt-oss-120b on Groq"], "note": "It writes your five stones, speaks for The Other and reads your own answers. Plain code decides what they count for.", "links": ["https://www.anthropic.com", "https://groq.com"] },
+    { "role": "Voices", "names": ["Google Gemini"], "note": "Generated with Gemini text to speech.", "links": ["https://aistudio.google.com"] },
+    { "role": "Music", "names": ["Google Flow Music"], "note": "Generated, prompted for acoustic instruments.", "links": ["https://www.flowmusic.app"] },
+    { "role": "Movement", "names": ["Mixamo"], "note": "Walking, sword moves, hits and falls are motion capture clips from Adobe Mixamo. The skeleton is Mixamo's Xbot, from the three.js examples.", "terms": "Adobe's own terms", "links": ["https://www.mixamo.com"] },
+    { "role": "The armour", "names": ["Hunyuan3D-2"], "note": "Shape from Tencent Hunyuan3D-2, after a picture by Google Gemini. Rigged during the build.", "terms": "Tencent Hunyuan 3D 2.0 Community Licence", "links": ["https://github.com/Tencent-Hunyuan/Hunyuan3D-2"] },
+    { "role": "Stone, statues and props", "names": ["Poly Haven"], "note": "Scanned textures, skies and models.", "terms": "CC0", "links": ["https://polyhaven.com"] },
+    { "role": "Architecture", "names": ["Blender"], "note": "Arches, piers and spires are built by Blender scripts written for this game.", "links": ["https://www.blender.org"] },
+    { "role": "Lettering", "names": ["Grenze", "Grenze Gotisch"], "note": "Designed by Renata Polastri and the Omnibus-Type team.", "terms": "SIL Open Font License 1.1", "links": ["https://github.com/Omnibus-Type/Grenze", "https://github.com/Omnibus-Type/Grenze-Gotisch"] },
+    { "role": "First players", "names": [], "hidden": true },
+    { "role": "Sounds", "names": [], "hidden": true }
+  ],
+  "leans": {
+    "role": "The questions lean on",
+    "names": ["Sigmund and Anna Freud", "Carl Jung", "Leon Festinger", "Viktor Frankl", "Carl Rogers", "Stanley Milgram", "Erich Fromm", "Lee Ross", "Fuschia Sirois", "Timothy Pychyl"],
+    "note": "On what they wrote. None of them took part, and no line in the game is a quotation from them."
+  },
+  "road": [
+    { "side": "left", "z": -26, "big": true, "lines": [["role", "A game by"], ["name", "Victor Isaac"], ["role", "Story, design and direction"]] },
+    { "side": "right", "z": -34, "lines": [["role", "Code, written with"], ["name", "Claude"], ["role", "as the coding partner"], ["role", "The Other thinks with"], ["name", "Claude and gpt-oss"]] },
+    { "side": "left", "z": -42, "lines": [["role", "Voices"], ["name", "Google Gemini"], ["role", "Music"], ["name", "Google Flow Music"]] },
+    { "side": "right", "z": -49.5, "lines": [["role", "Movement"], ["name", "Mixamo"], ["role", "The armour"], ["name", "Hunyuan3D-2"], ["role", "after a picture by Gemini"]] },
+    { "side": "left", "z": -57, "lines": [["role", "Stone, statues and props"], ["name", "Poly Haven"], ["role", "Lettering"], ["name", "Renata Polastri"], ["role", "and the Omnibus-Type team"]] },
+    { "side": "right", "z": -64.5, "lines": [["role", "The questions lean on"], ["small", "Sigmund and Anna Freud"], ["small", "Carl Jung, Leon Festinger"], ["small", "Viktor Frankl, Carl Rogers"], ["small", "Stanley Milgram, Erich Fromm"], ["small", "Lee Ross, Fuschia Sirois"], ["small", "Timothy Pychyl"]] },
+    { "side": "left", "z": -71.5, "lines": [["role", "You met"], ["cast", ""]] },
+    { "side": "left", "z": -87, "big": true, "lines": [["name", "The Other"]] },
+    { "side": "right", "z": -87, "big": true, "lines": [["name", "You"]] },
+    { "side": "floor", "z": -84.4, "lines": [["role", "The lamp was carried by you"]] }
+  ]
+}

@@ -69,18 +69,25 @@
   <ol><li>Chrome or Edge: open Settings, then System, turn on “Use graphics acceleration when available”, and restart the browser.</li><li>Update the browser. Chrome, Edge, Firefox and Safari from the last few years all have it.</li><li>If that does not help, try another computer.</li></ol>
 </div></section>
 
+<div id="studio" aria-hidden="true"><div class="turn"><b>ROTCIV</b><b>VICTOR</b></div><i>presents</i></div>
+<p id="rollhint" aria-hidden="true"><kbd>Space</kbd> skip the credits</p>
+
 <section id="title" class="layer on">
   <div class="mark">
     <h1>The Sevenfold</h1>
     <p>The final boss is, obviously, you.</p>
     <p class="rule">Everyone in this city kept saying “later”, and the sun stopped. You carry the last lamp. Beat three excuses, and bring the morning back.</p>
     <p id="where" hidden></p>
-    <div class="row"><button id="continue" type="button" hidden>Continue</button><button id="begin" type="button" disabled>Lighting the lamp</button></div>
+    <div class="row"><button id="continue" type="button" hidden>Continue</button><button id="begin" type="button" disabled>Lighting the lamp</button><button id="credits" type="button" class="quiet">Credits</button></div>
     <p class="keys"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk</span> <span><kbd>Shift</kbd> run</span> <span><kbd>Mouse</kbd> look</span> <span><kbd>Left click</kbd> hit</span> <span><kbd>Right click</kbd> block</span> <span><kbd>E</kbd> talk, help</span></p>
     <p class="small" id="soft" hidden>Your browser is drawing without the graphics card, so this will be slow. In Chrome or Edge open Settings, System, turn on “Use graphics acceleration when available”, and restart the browser.</p>
     <p class="small">A heavy 3D game. Best on a laptop with Chrome or Edge, plugged in, other tabs closed. If it lags, press Esc and set Graphics to Low.</p>
     <p class="small">For a computer with a keyboard. About 20 minutes, best with sound. Mature themes. It asks personal questions, and you can always choose not to answer. What you write goes to an AI that shapes your game. We don't keep it. Your progress is saved by itself, only in this browser.</p>
   </div>
+</section>
+
+<section id="creditpage" class="layer" role="dialog" aria-modal="true" aria-labelledby="credithead">
+  <div><h2 id="credithead">Credits</h2><div id="creditlist" tabindex="0"></div><div class="row"><button id="creditback" type="button">Back</button></div></div>
 </section>
 
 <section id="card" class="layer" role="status">
@@ -111,9 +118,9 @@
     <div id="ledger"></div>
     <p id="note"></p>
     <p class="lead" id="endline"></p>
-    <div class="row"><button id="again" type="button">Play again</button><button id="ideas" type="button" class="quiet">Ideas behind this</button></div>
+    <div class="row"><button id="again" type="button">Play again</button><button id="ideas" type="button" class="quiet">Ideas behind this</button><button id="endcredits" type="button" class="quiet">Credits</button></div>
     <div id="ideatext" hidden>
-      <p>The questions are ours. They lean on work by Sigmund and Anna Freud on displacement and defence, Carl Jung on the shadow, Leon Festinger on comparing ourselves with others and on cognitive dissonance, Viktor Frankl on emptiness and responsibility, Carl Rogers on being accepted as we are, Stanley Milgram on obedience, Erich Fromm on having and being, Lee Ross on how we judge others, and Fuschia Sirois and Timothy Pychyl on why we put things off. None of the lines in the game are quotations from them.</p>
+      <p>The questions are mine. They lean on work by Sigmund and Anna Freud on displacement and defence, Carl Jung on the shadow, Leon Festinger on comparing ourselves with others and on cognitive dissonance, Viktor Frankl on emptiness and responsibility, Carl Rogers on being accepted as we are, Stanley Milgram on obedience, Erich Fromm on having and being, Lee Ross on how we judge others, and Fuschia Sirois and Timothy Pychyl on why we put things off. None of the lines in the game are quotations from them.</p>
       <p>The Sevenfold is a game. It is not therapy and it does not diagnose anyone.</p>
     </div>
   </div>
