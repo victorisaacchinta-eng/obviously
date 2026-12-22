@@ -29,7 +29,7 @@ vec3 breathe(vec3 c,vec3 wp){
   od*=mix(1.,.55+n*.9,smoothstep(0.,30.,L)*smoothstep(160.,40.,L));
   return mix(c,airCol(v),1.-exp(-od));
 }`
-export interface Surf { cover?: number; coverCol?: string; wet?: number; macro?: number; low?: number; air?: number; body?: THREE.Vector3; ruin?: [top: number, depth: number]; rag?: boolean }
+export interface Surf { cover?: number; coverCol?: string; wet?: number; macro?: number; low?: number; air?: number; body?: THREE.Vector3; ruin?: [top: number, depth: number]; rag?: boolean; skin?: boolean }
 /** Teach a standard material about the air, snow or ash settling on it, damp and large scale staining. */
 export function weather<T extends THREE.MeshStandardMaterial>(m: T, s: Surf = {}): T {
   const u = { ...air, sCover: { value: s.cover ?? 0 }, sCol: { value: new THREE.Color(s.coverCol ?? '#dfe6ee') }, sWet: { value: s.wet ?? 0 }, sMacro: { value: s.macro ?? 0.5 }, sLow: { value: s.low ?? 0 }, sAir: { value: s.air ?? 1 } }
@@ -56,13 +56,18 @@ varying vec3 vWP; uniform float sCover,sWet,sMacro,sLow,sAir; uniform vec3 sCol;
  roughnessFactor=mix(roughnessFactor,.85,cv); metalnessFactor*=1.-cv;`)
       .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n gl_FragColor.rgb=mix(gl_FragColor.rgb,breathe(gl_FragColor.rgb,vWP),sAir);')
     // cloth is thin and lamps cast no shadow maps, so a body has to shade its own far side
-    if (bu) sh.fragmentShader = sh.fragmentShader.replace('uniform vec3 sCol;', 'uniform vec3 sCol,cBody;').replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(/getPointLightInfo\([^;]*;/, (q) => q + ' { vec3 uv_=(viewMatrix*vec4(0.,1.,0.,0.)).xyz, cv_=(viewMatrix*vec4(cBody,1.)).xyz, a_=geometryPosition-cv_, b_=pointLight.position-cv_; a_-=uv_*dot(a_,uv_); b_-=uv_*dot(b_,uv_); directLight.color*=smoothstep(-.12,.32,dot(normalize(a_),normalize(b_))); }'))
+    if (bu) sh.fragmentShader = sh.fragmentShader.replace('uniform vec3 sCol;', 'uniform vec3 sCol,cBody;').replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(/getPointLightInfo\([^;]*;/, (q) => q + ' { vec3 uv_=(viewMatrix*vec4(0.,1.,0.,0.)).xyz, cv_=(viewMatrix*vec4(cBody,1.)).xyz, a_=geometryPosition-cv_, b_=pointLight.position-cv_; a_-=uv_*dot(a_,uv_); b_-=uv_*dot(b_,uv_); directLight.color*=smoothstep(-.12,.32,dot(normalize(a_),normalize(b_)))*.5; }'))
     // broken masonry: the top of a wall is eaten away brick by brick
     if (ru) {
       sh.vertexShader = sh.vertexShader.replace('varying vec3 vWP;', 'varying vec3 vWP; varying vec4 vLP;').replace('vWP=(modelMatrix*wp_).xyz;', `vWP=(modelMatrix*wp_).xyz;\n vLP=vec4(position,0.);\n#ifdef USE_INSTANCING\n vLP.w=instanceMatrix[3].x*.37+instanceMatrix[3].z*.21;\n#endif`)
       sh.fragmentShader = sh.fragmentShader.replace('uniform vec3 sCol;', 'uniform vec3 sCol; uniform vec2 sRuin; varying vec4 vLP;').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
  float rw_=floor(vLP.y/.27), bx_=floor(vLP.x/.44+.5*mod(rw_,2.)); float rn_=smoothstep(.34,.66,texture2D(tNoise,vec2(bx_*.02+vLP.w,vLP.w*.7+floor(vLP.z/.5)*.013)).r)+.05*(fract(sin(bx_*12.9+vLP.w)*43758.5)-.5);
  if((rw_+1.)*.27>sRuin.x-sRuin.y*max(rn_,.03)) discard;`).replace('#include <map_fragment>', '#include <map_fragment>\n if(!gl_FrontFacing) diffuseColor.rgb*=.32;')
+    }
+    if (s.skin) {
+      sh.vertexShader = sh.vertexShader.replace('varying vec3 vWP;', 'varying vec3 vWP; attribute float skin; varying float vSk;').replace('vWP=(modelMatrix*wp_).xyz;', 'vWP=(modelMatrix*wp_).xyz;\n vSk=skin;')
+      sh.fragmentShader = sh.fragmentShader.replace('varying vec3 vWP;', 'varying vec3 vWP; varying float vSk;').replace('#include <lights_physical_fragment>', 'metalnessFactor*=1.-vSk; roughnessFactor=mix(roughnessFactor,.95,vSk); diffuseColor.rgb*=mix(1.,1.9,vSk); normal=normalize(mix(normal,normalize(vNormal),vSk));\n#include <lights_physical_fragment>')
+        .replace('#include <opaque_fragment>', 'outgoingLight=mix(outgoingLight,outgoingLight*.8+diffuseColor.rgb*.045,vSk);\n#include <opaque_fragment>')
     }
     // travelled cloth: torn hem, moth holes, mud, and dust that catches the light at the edges
     if (s.rag) {
@@ -74,7 +79,7 @@ varying vec3 vWP; uniform float sCover,sWet,sMacro,sLow,sAir; uniform vec3 sCol;
         .replace('#include <opaque_fragment>', 'outgoingLight+=(diffuseColor.rgb*.9+.02)*fCol*pow(1.-abs(dot(normal,normalize(vViewPosition))),3.)*.55;\n#include <opaque_fragment>')
     }
   }
-  m.customProgramCacheKey = () => 'w' + m.type + (bu ? 'b' : '') + (ru ? 'r' : '') + (s.rag ? 'g' : '')
+  m.customProgramCacheKey = () => 'w' + m.type + (bu ? 'b' : '') + (ru ? 'r' : '') + (s.rag ? 'g' : '') + (s.skin ? 's' : '')
   return m
 }
 
@@ -278,13 +283,16 @@ export function crows(n: number, c: [number, number, number], r: number) {
 export type Act = 'left' | 'right' | 'up' | 'down' | 'jump' | 'strike' | 'hold' | 'later'
 const KEYS: Record<string, Act> = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', Space: 'jump', KeyJ: 'strike', KeyX: 'strike', KeyE: 'hold', ShiftLeft: 'hold', KeyL: 'later', KeyQ: 'later' }
 export class Input {
-  held = new Set<Act>(); private taps = new Set<Act>(); look = { x: 0, y: 0 }; stick = { x: 0, y: 0 }; enabled = true
+  held = new Set<Act>(); private taps = new Set<Act>(); look = { x: 0, y: 0 }; stick = { x: 0, y: 0 }; enabled = true; turn = { x: 0, y: 0 }; get locked() { return document.pointerLockElement !== null }
+  /** Take the mouse, so looking around has no edges. Fine if the browser says no. */
+  grab() { const s = document.getElementById('stage')!; if (matchMedia('(pointer: fine)').matches && !this.locked) try { void (s.requestPointerLock() as unknown as Promise<void> | undefined)?.catch?.(() => {}) } catch { /* edge turning still works */ } }
+  free() { if (this.locked) document.exitPointerLock() }
   constructor() {
     addEventListener('keydown', (e) => { if (!this.enabled || (e.target as HTMLElement)?.tagName === 'TEXTAREA') return; const a = KEYS[e.code]; if (!a) return; e.preventDefault(); if (!e.repeat) this.press(a) })
     addEventListener('keyup', (e) => { const a = KEYS[e.code]; if (a) this.held.delete(a) })
     addEventListener('blur', () => this.flush())
-    addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') { this.look.x = (e.clientX / innerWidth) * 2 - 1; this.look.y = (e.clientY / innerHeight) * 2 - 1 } })
-    document.getElementById('stage')!.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && this.enabled) this.press('strike', true) })
+    addEventListener('pointermove', (e) => { if (this.locked) { this.turn.x += e.movementX; this.turn.y += e.movementY; this.look.x = this.look.y = 0 } else if (e.pointerType === 'mouse') { this.look.x = (e.clientX / innerWidth) * 2 - 1; this.look.y = (e.clientY / innerHeight) * 2 - 1 } })
+    document.getElementById('stage')!.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') { const id = e.pointerId; let x = e.clientX, y = e.clientY; const st = e.currentTarget as HTMLElement, mv = (q: PointerEvent) => { if (q.pointerId !== id) return; this.turn.x += (q.clientX - x) * 1.6; this.turn.y += (q.clientY - y) * 1.2; x = q.clientX; y = q.clientY }, up = (q: PointerEvent) => { if (q.pointerId !== id) return; st.removeEventListener('pointermove', mv); st.removeEventListener('pointerup', up); st.removeEventListener('pointercancel', up) }; st.addEventListener('pointermove', mv); st.addEventListener('pointerup', up); st.addEventListener('pointercancel', up); return } if (!this.enabled) return; if (!this.locked) this.grab(); this.press('strike', true) })
     document.querySelectorAll<HTMLElement>('[data-act]').forEach((b) => { const a = b.dataset.act as Act; b.addEventListener('pointerdown', (e) => { e.preventDefault(); this.press(a) }); for (const k of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(k, () => this.held.delete(a)) })
     const pad = document.getElementById('pad'); if (pad) { let id = -1; const mv = (e: PointerEvent) => { const r = pad.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * 2 - 1, y = ((e.clientY - r.top) / r.height) * 2 - 1, l = Math.max(1, Math.hypot(x, y)); this.stick.x = x / l; this.stick.y = y / l; (pad.firstElementChild as HTMLElement).style.transform = `translate(${this.stick.x * 34}px,${this.stick.y * 34}px)` }
       pad.addEventListener('pointerdown', (e) => { id = e.pointerId; pad.setPointerCapture(id); mv(e) }); pad.addEventListener('pointermove', (e) => { if (e.pointerId === id) mv(e) }); const up = () => { id = -1; this.stick.x = this.stick.y = 0; (pad.firstElementChild as HTMLElement).style.transform = '' }; pad.addEventListener('pointerup', up); pad.addEventListener('pointercancel', up) }

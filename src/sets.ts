@@ -5,7 +5,7 @@ import { air, at, bake, copyMat, crows, Drift, flame, FOG, kit, many, mist, mode
 
 type M4 = THREE.Matrix4
 const V = THREE.Vector3
-export type Place = 'shore' | 'sloth' | 'greed' | 'wrath' | 'self' | 'dawn'
+export type Place = 'shore' | 'sloth' | 'greed' | 'wrath' | 'self' | 'dawn' | 'crossing' | 'void'
 /** The same stone, with its top torn off. */
 function broken(m: THREE.MeshStandardMaterial, top: number, depth: number) { const k = copyMat(m); k.side = THREE.DoubleSide; return weather(k, { ...(m.userData.s as Surf), ruin: [top, depth] }) }
 export const MOODS: Record<Place, Mood> = {
@@ -14,6 +14,8 @@ export const MOODS: Record<Place, Mood> = {
   greed: { sky: 'ember', turn: 0.02, skyTint: '#ffc36b', skyGain: 0.7, sat: 0.75, horizon: 2.5, fog: '#33261a', fogSun: '#c78f45', density: 0.0105, fall: 0.02, base: -14, tight: 5, sun: '#ffc26a', sunPower: 4.6, sunDir: [0.55, 0.62, -0.75], env: 0.42, exposure: 1.02, lift: '#03070c', gain: '#fff5e2', bloom: 0.17, rays: 0.3, contrast: 1.15, final: 1.02 },
   wrath: { sky: 'ember', turn: 0.02, skyTint: '#c9907c', skyGain: 0.36, sat: 0.55, horizon: 5, fog: '#1c1716', fogSun: '#9a5a3c', density: 0.0085, fall: 0.03, base: 0, tight: 5, sun: '#ff9d6e', sunPower: 4.2, sunDir: [-0.28, 0.24, -1], env: 0.5, exposure: 1.08, lift: '#03060b', gain: '#fff3ea', bloom: 0.16, rays: 0.5, contrast: 1.18, final: 0.88 },
   self: { sky: 'self', turn: 0.35, skyTint: '#a9b4c8', skyGain: 0.34, sat: 0.35, horizon: 8, fog: '#12161c', fogSun: '#6f7f90', density: 0.0052, fall: 0.03, base: 0, tight: 3, sun: '#c3d2ee', sunPower: 1.5, sunDir: [0.1, 0.4, -1], env: 0.3, exposure: 1.18, lift: '#02040a', gain: '#f6f7ff', bloom: 0.15, rays: 0.15, contrast: 1.16, final: 0.72 },
+  crossing: { sky: 'self', turn: 0.2, skyTint: '#9fb0bf', skyGain: 0.5, sat: 0.4, horizon: 6, fog: '#1d262c', fogSun: '#8f9688', density: 0.012, fall: 0.03, base: 0, tight: 4, sun: '#cfdcea', sunPower: 3.0, sunDir: [0.25, 1, -0.35], env: 0.42, exposure: 1.12, lift: '#03070a', gain: '#fff6e8', bloom: 0.15, rays: 0.12, contrast: 1.16, final: 0.9 },
+  void: { sky: 'self', turn: 0.2, skyTint: '#8894a4', skyGain: 0.03, sat: 0.3, horizon: 8, fog: '#040507', fogSun: '#0c0e12', density: 0.02, fall: 0.02, base: 0, tight: 3, sun: '#aebbd0', sunPower: 0.35, sunDir: [0.3, 0.8, 0.5], env: 0.1, exposure: 1.2, lift: '#020305', gain: '#fff8ee', bloom: 0.2, rays: 0.0, contrast: 1.2, final: 0.8 },
   dawn: { sky: 'dawn', turn: 0.145, skyTint: '#ffdcb8', skyGain: 1.25, sat: 1.05, horizon: 6, fog: '#a87f72', fogSun: '#ffc88a', density: 0.0035, fall: 0.03, base: 0, tight: 5, sun: '#ffd09a', sunPower: 3.6, sunDir: [0.02, 0.1, -1], env: 0.8, exposure: 1.08, lift: '#0a0608', gain: '#fff6ea', bloom: 0.18, rays: 0.55, contrast: 1.08, final: 1.06 },
 }
 const list = (n: number, f: (i: number) => [number, number, number, number, number]) => Array.from({ length: n }, (_, i) => f(i))
@@ -105,7 +107,7 @@ function nave(s: THREE.Scene, st: THREE.Material, n: number, holes: number[], op
     if (!open.includes(i)) rib.push(at(0, 25.6, z, 0, [1.17, 1.17, 1.4])); if (i < n && !open.includes(i)) va.push(at(0, 25.6, z - 5, 0, [1.17, 1.17, 1])) }
   s.add(many(kit.pier, st, pier), many(kit.arcade, st, arc), many(kit.clere, st, cl), many(kit.rib, st, rib), many(kit.vault, st, va), many(kit.clere, st, ai))
 }
-export const snowY = (x: number, z: number) => 0.12 + 0.16 * Math.sin(x * 0.55 + z * 0.21) * Math.sin(z * 0.33 - x * 0.2) + Math.max(0, Math.abs(x) - 4.6) ** 1.6 * 0.16 + 0.05 * Math.sin(z * 1.1 + x * 1.7)
+export const snowY = (x: number, z: number) => { const a = Math.abs(x), k = Math.max(0, Math.min(1, (a - 4.4) / 4.2)); return 0.12 + 0.16 * Math.sin(x * 0.55 + z * 0.21) * Math.sin(z * 0.33 - x * 0.2) + k * k * (3 - 2 * k) * (0.95 + 0.4 * Math.sin(z * 0.11 + Math.sign(x))) + Math.max(0, a - 14.2) ** 1.6 * 0.55 + 0.05 * Math.sin(z * 1.1 + x * 1.7) }
 export async function buildSloth(w: World) {
   const s = w.scene, r = seeded(5); await w.setMood(MOODS.sloth)
   const st = scanned('stone_tile_wall', { tint: '#9aa3ad', macro: 0.75, cover: 1, coverCol: '#e8eef6', low: 0.8 })
@@ -114,7 +116,7 @@ export async function buildSloth(w: World) {
   const rose = new THREE.Mesh(kit.rose, st); rose.position.set(0, 16, -128); rose.scale.setScalar(1.12); rose.castShadow = true; s.add(rose)
   const D = await prop('gothic_statue', { tint: '#aab2bb', macro: 0.5, cover: 1.25, coverCol: '#eaf0f7' }); D.scale.setScalar(11.5); D.position.set(0.6, -3.4, -116); D.rotation.set(0.1, 0, 0.05); s.add(D)
   const [a, am] = await rock('moon_rock_01', '#7d848c', { cover: 1.1, coverCol: '#e8eef6' }), [b, bm] = await rock('moon_rock_03', '#7d848c', { cover: 1.1, coverCol: '#e8eef6' }), A: M4[] = [], B: M4[] = []
-  for (let i = 0; i < 70; i++) { const q = r() < 0.5 ? -1 : 1, x = q * (5.6 + r() * 9), z = 4 - r() * 120, k = 0.4 + r() * r() * 3.4; (r() < 0.5 ? A : B).push(at(x, snowY(x, z) - k * 0.08, z, r() * 6.3, k, r() * 0.4)) } s.add(many(a, am, A), many(b, bm, B))
+  for (let i = 0; i < 70; i++) { const q = r() < 0.5 ? -1 : 1, x = q * (r() < 0.45 ? 5.6 + r() * 2.2 : 14.4 + r() * 3), z = 4 - r() * 120, k = 0.4 + r() * r() * 3.4; (r() < 0.5 ? A : B).push(at(x, snowY(x, z) - k * 0.08, z, r() * 6.3, k, r() * 0.4)) } s.add(many(a, am, A), many(b, bm, B))
   // fallen pieces of the roof
   const pin: M4[] = [], ar: M4[] = []; for (const [x, z, ry, rz] of [[-6.4, -21, 0.4, 1.35], [6.6, -47, 2.4, 1.4], [-6.2, -78, 1.2, 1.3], [6.9, -95, 0.2, 1.45]]) pin.push(at(x, 0.4, z, ry, 1.2, 0, rz)); ar.push(at(-10, -1, -60, 0.5, 0.9, 1.1), at(11, -1.5, -30, 2.2, 0.9, 1.2)); s.add(many(kit.pinnacle, st, pin), many(kit.arcade, st, ar))
   const dir = new V(0.62, -0.95, 0.3).normalize(); for (const [x, z, wd] of [[-9, -8, 5], [-9, -27, 6], [-8, -46, 5], [-9, -66, 6.5], [-8, -88, 6], [-5, -108, 7]]) s.add(shaft(new V(x, 34, z), dir, wd, 46, '#c9dcf5', 0.075))
@@ -178,5 +180,47 @@ export async function buildSelf(w: World) {
   const r = seeded(3); s.add(mist(list(22, () => { const a = r() * 6.3, d = 18 + r() * 50; return [Math.cos(a) * d, 0.8 + r() * 2, Math.sin(a) * d - 6, 26 + r() * 26, 3 + r() * 4] }), '#33496b', 0.36), new Drift(500, { color: '#a9c4ff', size: 0.02, box: [26, 10, 26], fall: -0.05, sway: 0.2, bright: 1.1, glow: true }).points)
   let k = 0; const rip = (m.material as THREE.ShaderMaterial).uniforms.rip.value as THREE.Vector4[]
   return { water: m, ripple: (x: number, z: number, p = 1) => rip[k++ % 6].set(x, z, w.time, p) }
+}
+
+// ------------------------------------------------------------------ The Crossing: eight hooks, seven lamps, three doors
+export type Door = { id: 'sloth' | 'greed' | 'wrath'; x: number; z: number; ry: number; fog: THREE.Mesh; light: THREE.PointLight; col: string }
+export async function buildCrossing(w: World, done: Set<string>) {
+  const s = w.scene, r = seeded(12); await w.setMood(MOODS.crossing)
+  const st = scanned('stone_tile_wall', { tint: '#8b8d8c', macro: 0.95, wet: 0.35, cover: 0.3, coverCol: '#5d6a5c' }), pier: M4[] = [], arc: M4[] = [], cl: M4[] = [], wall: M4[] = [], R = 19
+  for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2 + Math.PI / 12, b = a + Math.PI / 12, k = R * Math.cos(Math.PI / 12), y = -b + Math.PI / 2; pier.push(at(Math.cos(a) * R, 0, Math.sin(a) * R, -a)); arc.push(at(Math.cos(b) * k, 15.5, Math.sin(b) * k, y)); if (i % 4 !== 1) cl.push(at(Math.cos(b) * k, 24.1, Math.sin(b) * k, y)); if (i % 3 !== 2 || i === 2) wall.push(at(Math.cos(b) * 25.5, 0, Math.sin(b) * 25.5, y, [1.35, 1.35, 1])) }
+  s.add(many(kit.pier, st, pier), many(kit.arcade, st, arc), many(kit.clere, broken(st, 13.2, 7), cl), many(kit.clere, st, wall))
+  const fg = new THREE.CircleGeometry(44, 48); fg.rotateX(-Math.PI / 2); const P = fg.attributes.position, uv = fg.attributes.uv; for (let i = 0; i < P.count; i++) uv.setXY(i, P.getX(i) / 5, P.getZ(i) / 5); const floor = new THREE.Mesh(fg, scanned('stone_tile_wall', { tint: '#62676a', macro: 0.75, wet: 0.7, normal: 1.6 })); floor.receiveShadow = true; s.add(floor)
+  const doors: Door[] = []
+  for (const [id, x, z, ry, col] of [['sloth', -25, 0, Math.PI / 2, '#a9c8ec'], ['greed', 0, -25, 0, '#ffb648'], ['wrath', 25, 0, -Math.PI / 2, '#ff5a30']] as const) {
+    const g = new THREE.Mesh(kit.rose, st); g.position.set(x, 16.05, z); g.rotation.y = ry; g.castShadow = g.receiveShadow = true; s.add(g); const f = fogDoor(5.2, 8, col, done.has(id) ? 0.06 : 1.5); f.position.set(x * 1.004, 0.2, z * 1.004); f.rotation.y = ry; s.add(f)
+    const l = new THREE.PointLight(col, done.has(id) ? 6 : 260, 34, 1.6); l.position.set(x * 0.86, 4, z * 0.86); s.add(l); doors.push({ id, x, z, ry, fog: f, light: l, col })
+  }
+  // eight hooks. One of them has never had a lamp.
+  const M = scanned('metal_plate_02', { tint: '#5b5754', metal: 0.55, macro: 0.9 }), H: M4[] = [], hooks: THREE.Vector3[] = [], flames: THREE.Mesh[] = []; let empty!: M4
+  for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + Math.PI / 8, x = Math.cos(a) * 14.5, z = Math.sin(a) * 14.5, m = at(x, 0, z, Math.PI - a, 0.92); if (i === 1) empty = m; else H.push(m); hooks.push(new V(2.9, 3.75, 0).applyMatrix4(m)) }
+  s.add(many(kit.cage, M, H)); const bare = kit.cage.index ? kit.cage.toNonIndexed() : kit.cage.clone(), bp = bare.attributes.position, keep: number[] = []; for (let i = 0; i < bp.count; i += 3) { const cx = (bp.getX(i) + bp.getX(i + 1) + bp.getX(i + 2)) / 3, cy = (bp.getY(i) + bp.getY(i + 1) + bp.getY(i + 2)) / 3; if (!(cx > 1.9 && cy < 5.9)) keep.push(i, i + 1, i + 2) } bare.setIndex(keep); s.add(many(bare, M, [empty]))
+  const lit = ['sloth', 'greed', 'wrath'].map((x) => done.has(x)); let li = 0; hooks.forEach((h, i) => { if (i === 1) return; const on = li < 3 ? lit[li] : done.has('all'); li++; const f = flame(0.95, on ? 6 : 0.0); f.position.copy(h); s.add(f); flames.push(f); if (on) { const l = new THREE.PointLight('#ffb066', 60, 16, 1.7); l.position.copy(h); s.add(l) } })
+  // the bell, and the well beneath it
+  const bell = new THREE.Mesh(new THREE.LatheGeometry([[0.05, 3.1], [0.5, 3.05], [0.85, 2.7], [0.98, 2.0], [1.12, 1.1], [1.42, 0.4], [1.75, 0], [1.62, 0.02], [1.3, 0.45], [1.0, 1.2], [0.85, 2.4], [0.2, 2.85]].map(([a, b]) => new THREE.Vector2(a, b)), 48), scanned('metal_plate_02', { tint: '#7d6a48', metal: 0.9, rough: 0.8, macro: 0.9, side: THREE.DoubleSide })); const hang = new THREE.Group(); bell.position.y = -3.4; hang.add(bell); const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 30, 6), M); rope.position.y = 14.6; hang.add(rope); hang.position.set(0, 9.6, 0); bell.castShadow = true; s.add(hang)
+  const rim = new THREE.Mesh(new THREE.LatheGeometry([[1.75, 0], [1.75, 0.55], [1.85, 0.66], [2.25, 0.66], [2.35, 0.55], [2.35, 0]].map(([a, b]) => new THREE.Vector2(a, b)), 40), scanned('stone_tile_wall', { tint: '#8b8d8c', macro: 0.9, wet: 0.3, repeat: 2, side: THREE.DoubleSide })); rim.castShadow = rim.receiveShadow = true; s.add(rim)
+  const well = fogDoor(3.5, 3.5, done.has('all') ? '#9fc3ff' : '#0a1016', done.has('all') ? 2.2 : 0.3); (well.geometry as THREE.BufferGeometry).translate(0, -1.75, 0); (well.material as THREE.ShaderMaterial).fragmentShader = (well.material as THREE.ShaderMaterial).fragmentShader.replace('if(e.y>0.&&length(e+vec2(R-sz.x*.5,0.))>R) discard;', 'if(length(vU-.5)>.5) discard;'); well.rotation.x = -Math.PI / 2; well.position.y = 0.5; s.add(well)
+  const wl = new THREE.PointLight('#9fc3ff', done.has('all') ? 160 : 0, 26, 1.6); wl.position.y = 2; s.add(wl)
+  const S = await prop('gothic_statue', { tint: '#8c8a86', macro: 0.8, wet: 0.3 }); for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + Math.PI / 4, q = S.clone(); q.scale.setScalar(6.2); q.position.set(Math.cos(a) * 21.8, -0.6, Math.sin(a) * 21.8); q.rotation.y = -a - Math.PI / 2; s.add(q) }
+  const [ra, rm] = await rock('moon_rock_03', '#6c6f70', { macro: 0.8, wet: 0.3 }), RK: M4[] = []; for (let i = 0; i < 46; i++) { const a = r() * 6.3, d = 16.5 + r() * 7, k = 0.25 + r() * r() * 1.8; RK.push(at(Math.cos(a) * d, 0, Math.sin(a) * d, r() * 6, k)) } s.add(many(ra, rm, RK))
+  s.add(shaft(new V(-7, 38, 8), new V(0.2, -1, -0.24), 9, 44, '#c9d8e4', 0.1)); s.add(mist(list(26, () => { const a = r() * 6.3, d = 4 + r() * 20; return [Math.cos(a) * d, 0.6 + r() * 2, Math.sin(a) * d, 12 + r() * 14, 2 + r() * 3] }), '#75889a', 0.26), new Drift(700, { color: '#cfd8df', size: 0.018, box: [26, 12, 26], fall: 0.05, sway: 0.25, bright: 1.1 }).points, crows(9, [0, 44, 0], 30))
+  return { doors, bell: hang, well, wl, hooks, flames }
+}
+
+// ------------------------------------------------------------------ the dark between two doors
+export async function buildVoid(w: World, kind: 'sloth' | 'greed' | 'wrath' | 'self') {
+  const s = w.scene; await w.setMood(MOODS.void)
+  const fg = new THREE.CircleGeometry(90, 40); fg.rotateX(-Math.PI / 2); const P = fg.attributes.position, uv = fg.attributes.uv; for (let i = 0; i < P.count; i++) uv.setXY(i, P.getX(i) / 4, P.getZ(i) / 4); const f = new THREE.Mesh(fg, scanned('worn_rock_natural_01', { tint: '#3c3f44', macro: 1, wet: 1, normal: 1.5 })); f.receiveShadow = true; s.add(f)
+  const C = { sloth: ['#a9c8ec', '#ffffff'], greed: ['#ffb648', '#ffcf7a'], wrath: ['#ff5a30', '#ff8a3a'], self: ['#9fc3ff', '#a9c4ff'] }[kind], big = new THREE.Group(); s.add(big)
+  if (kind === 'self') { const m = await prop('marble_bust_01', { macro: 0.4 }); m.scale.setScalar(62); m.position.set(1.5, -13.5, -40); m.rotation.y = 0.27; big.add(m) }
+  else if (kind === 'wrath') { const m = await prop('lion_head', { tint: '#6a5a55', metal: 0.8, macro: 0.6 }); m.scale.setScalar(70); m.position.set(1.5, 1.5, -42); big.add(m) }
+  else { const m = await prop('gothic_statue', kind === 'greed' ? { tint: '#ffb648', metal: 1, rough: 0.42, macro: 0.5 } : { tint: '#aab2bb', macro: 0.5, cover: 1.2, coverCol: '#eaf0f7' }); m.scale.setScalar(21); m.position.set(1.5, -21, -34); big.add(m) }
+  const key = new THREE.SpotLight(C[0], 0, 90, 0.55, 0.8, 1.1); key.position.set(-13, 22, -8); key.target.position.set(0, 9, -33); const under = new THREE.PointLight(C[0], 0, 60, 1.3); under.position.set(5, 0.5, -20); s.add(key, key.target, under)
+  s.add(new Drift(1300, { color: C[1], size: kind === 'sloth' ? 0.036 : 0.024, box: [24, 14, 26], fall: kind === 'sloth' ? 0.8 : -0.35, sway: 0.4, bright: 1.6, glow: kind !== 'sloth' }).points)
+  return { key, under, big, col: C[0] }
 }
 void FOG

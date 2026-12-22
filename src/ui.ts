@@ -1,5 +1,7 @@
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
-export const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+/** The test robot reads faster than people do. */
+export const pace = { k: 1 }
+export const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms * pace.k))
 
 export interface AskOptions { kicker?: string; question: string; prefix?: string; placeholder?: string; skip?: string | null; button?: string }
 
@@ -48,6 +50,16 @@ export class UI {
       skip.onclick = () => end(null)
     })
   }
+  /** A question asked face to face. Three answers, no right one. Keys 1 to 3, or tap. */
+  choose(who: string, text: string, options: string[]): Promise<number> {
+    this.hush(); return new Promise((resolve) => {
+      const box = $('choose'); box.replaceChildren(); const b = document.createElement('b'), p = document.createElement('p'), row = document.createElement('div'); b.textContent = who; p.textContent = text; box.append(b, p, row)
+      const end = (i: number) => { removeEventListener('keydown', key, true); this.show('choose', false); resolve(i) }, key = (e: KeyboardEvent) => { const i = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code); if (i >= 0 && i < options.length) { e.preventDefault(); e.stopPropagation(); end(i) } }
+      options.forEach((o, i) => { const q = document.createElement('button'), k = document.createElement('kbd'); q.type = 'button'; k.textContent = String(i + 1); q.append(k, o); q.onclick = () => end(i); row.append(q) }); addEventListener('keydown', key, true); this.show('choose', true)
+    })
+  }
+  /** Black bars slide in when the game takes the camera for a moment. */
+  bars(on: boolean) { document.body.classList.toggle('film', on) }
   thinking(on: boolean) { this.show('think', on) }
 
   care(): Promise<void> {

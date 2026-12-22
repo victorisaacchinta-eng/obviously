@@ -1,13 +1,13 @@
 import * as THREE from 'three'
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
-import { air, bake, clamp, copyMat, damp, flame, kit, model, prop, scanned, tex, weather } from './engine.js'
+import { air, bake, clamp, copyMat, damp, smooth, flame, kit, model, prop, scanned, tex, weather } from './engine.js'
 
 // ---------------------------------------------------------------- the cloak: simulated cloth
 const COLS = 40, ROWS = 21, V = THREE.Vector3
 interface Cap { a: THREE.Vector3; b: THREE.Vector3; r: number }
 class Cloak {
   mesh: THREE.Mesh; private p: Float32Array; private q: Float32Array; private rest: number[][] = []; private pins: Float32Array; private geo = new THREE.BufferGeometry(); ready = false; wind = new V(0, 0, 0)
-  constructor(mat: THREE.Material, private gap: number, private hem: number) {
+  constructor(mat: THREE.Material, private gap: number, private hem: number, private open = false, private wide = 1) {
     const n = COLS * ROWS; this.p = new Float32Array(n * 3); this.q = new Float32Array(n * 3); this.pins = new Float32Array(COLS * 3)
     const uv = new Float32Array(n * 2), ix: number[] = []
     for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) { const i = r * COLS + c; uv[i * 2] = (c / COLS) * 5; uv[i * 2 + 1] = (r / ROWS) * 2.7; if (r < ROWS - 1 && c < COLS - 1) ix.push(i, i + 1, i + COLS, i + 1, i + COLS + 1, i + COLS) }
@@ -19,16 +19,16 @@ class Cloak {
       const i = r * COLS + c, s = S(r, c)
       if (c < COLS - 1) link(i, i + 1, 1, s, S(r, c + 1)); if (r < ROWS - 1) link(i, i + COLS, 1, s, S(r + 1, c))
       if (c < COLS - 1 && r < ROWS - 1) { link(i, i + COLS + 1, 0.5, s, S(r + 1, c + 1)); link(i + 1, i + COLS, 0.5, S(r, c + 1), S(r + 1, c)) }
-      if (c === 0 && r > 2 && r < 13) this.rest.push([i, i + COLS - 1, 0.03, 0.9])
+      if (!open && c === 0 && r > 2 && r < 13) this.rest.push([i, i + COLS - 1, 0.03, 0.9])
       if (c < COLS - 2) link(i, i + 2, 0.7, s, S(r, c + 2)); if (r < ROWS - 2) link(i, i + COLS * 2, 0.22, s, S(r + 2, c))
     }
   }
   /** Rest shape around the shoulders. t: neck to hem, u: around the body. */
   shape(t: number, u: number) {
-    const a = this.gap + u * (Math.PI * 2 - 0.12), over = 1 + (u < 0.08 ? 0.05 : 0)
+    const a = this.open ? this.gap + u * (Math.PI * 2 - this.gap * 2) : this.gap + u * (Math.PI * 2 - 0.12), over = 1 + (u < 0.08 ? 0.05 : 0)
     const s = Math.min(1, t / 0.12), rx = 0.12 + 0.135 * Math.sin((s * Math.PI) / 2) + Math.max(0, t - 0.12) * this.hem, rz = 0.115 + 0.055 * Math.sin((s * Math.PI) / 2) + Math.max(0, t - 0.12) * this.hem * 1.12
     const fold = 1 + (Math.sin(a * 8) * 0.085 + Math.sin(a * 13 + 1) * 0.03 + Math.sin(a * 3) * 0.04) * Math.min(1, t * 1.8)
-    return new V(Math.sin(a) * rx * over * fold, -0.075 * (1 - Math.cos((s * Math.PI) / 2)) - Math.max(0, t - 0.12) * 1.5, Math.cos(a) * rz * over * fold)
+    const wd = 1 + (this.wide - 1) * s; return new V(Math.sin(a) * rx * over * fold * wd, -0.075 * (1 - Math.cos((s * Math.PI) / 2)) - Math.max(0, t - 0.12) * 1.5, Math.cos(a) * rz * over * fold * wd)
   }
   reset(m: THREE.Matrix4) { const v = new V(); for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) { v.copy(this.shape(r / (ROWS - 1), c / (COLS - 1))).applyMatrix4(m); this.p.set([v.x, v.y, v.z], (r * COLS + c) * 3) } this.q.set(this.p); this.ready = true }
   private v = new V()
@@ -60,7 +60,7 @@ class Cloak {
 }
 
 // ---------------------------------------------------------------- a person
-export interface Look { cloak: string; lamp?: 'lit' | 'dark' | null; mask?: boolean; pose?: 'walk' | 'kneel'; heat?: number; scale?: number; cover?: number; coverCol?: string; sword?: boolean }
+export interface Look { cloak: string; lamp?: 'lit' | 'dark' | null; mask?: boolean; pose?: 'walk' | 'kneel'; heat?: number; scale?: number; cover?: number; coverCol?: string; sword?: boolean; armour?: boolean }
 const B = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'LeftArm', 'LeftForeArm', 'LeftHand', 'RightArm', 'RightForeArm', 'RightHand', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'RightUpLeg', 'RightLeg', 'RightFoot', 'LeftShoulder', 'RightShoulder'] as const
 type V3 = [number, number, number]
 type Bone = (typeof B)[number]
@@ -76,6 +76,20 @@ async function maskGeometry() {
   maskParts = out.map((ix) => { const q = new THREE.BufferGeometry(); for (const k in b.attributes) q.setAttribute(k, b.attributes[k]); q.setIndex(ix); return q })
   return maskParts
 }
+/** The armoured body. Its own rig is thrown away: only shape and weights are kept, and bound to the skeleton that already knows how to walk. */
+interface Part { geo: THREE.BufferGeometry; map: THREE.Texture; names: string[] }
+let suit: Part[] | null = null
+async function armour(): Promise<Part[]> {
+  if (suit) return suit; const g = (await model('hero')).scene, out: Part[] = []; g.updateMatrixWorld(true)
+  g.traverse((o) => { const m = o as THREE.SkinnedMesh; if (!m.isSkinnedMesh) return; const a = bake(m), si = m.geometry.attributes.skinIndex, sw = m.geometry.attributes.skinWeight, I = new Uint16Array(si.count * 4), W = new Float32Array(si.count * 4); for (let i = 0; i < si.count; i++) for (let k = 0; k < 4; k++) { I[i * 4 + k] = si.getComponent(i, k); W[i * 4 + k] = sw.getComponent(i, k) }
+    a.setAttribute('skinIndex', new THREE.BufferAttribute(I, 4)); a.setAttribute('skinWeight', new THREE.BufferAttribute(W, 4)); out.push({ geo: a, map: (m.material as THREE.MeshStandardMaterial).map!, names: m.skeleton.bones.map((b) => b.name) }) })
+  // packing rescales skinned vertices; put them back to the size they were fitted at
+  const bb = new THREE.Box3(), lo = new V(-0.9026, -0.0032, -0.215), hi = new V(0.8843, 1.7789, 0.1475); for (const p of out) { p.geo.computeBoundingBox(); bb.union(p.geo.boundingBox!) } const k = hi.clone().sub(lo).divide(bb.getSize(new V()))
+  for (const p of out) { p.geo.translate(-bb.min.x, -bb.min.y, -bb.min.z); p.geo.scale(k.x, k.y, k.z); p.geo.translate(lo.x, lo.y, lo.z); p.geo.computeVertexNormals()
+    // skin is lit as one soft form; the painted texture carries the detail
+    const P = p.geo.attributes.position, N = p.geo.attributes.normal, K = new Float32Array(P.count), q = new V(), n = new V(), c = new V(-0.012, 1.655, -0.045); for (let i = 0; i < P.count; i++) { q.fromBufferAttribute(P, i); const h = smooth(1.545, 1.585, q.y) * (Math.abs(q.x + 0.012) < 0.13 ? 1 : 0); K[i] = h * smooth(-0.03, 0.02, q.z); if (h > 0) { n.fromBufferAttribute(N, i); q.sub(c).multiply(new V(1, 0.6, 1)).normalize(); n.lerp(q, 0.72 * h).normalize(); N.setXYZ(i, n.x, n.y, n.z) } } p.geo.setAttribute('skin', new THREE.BufferAttribute(K, 1)) }
+  return (suit = out)
+}
 export class Figure {
   root = new THREE.Group(); world = new THREE.Group(); pos = this.root.position; vel = new V(); yaw = Math.PI; yawTo = Math.PI
   private mixer!: THREE.AnimationMixer; private acts: Record<string, THREE.AnimationAction> = {}; private bones = {} as Record<Bone, THREE.Object3D>; private cloak!: Cloak; private hood!: THREE.Group
@@ -90,12 +104,16 @@ export class Figure {
     if (L.heat) { cloth.emissive.set('#ff3b12'); cloth.emissiveIntensity = L.heat * 0.12; cloth.emissiveMap = tex('noise') }
     this.mats.push(cloth, under)
     body.traverse((o) => { const n = o.name.replace('mixamorig', '').replace(':', '') as Bone; if ((B as readonly string[]).includes(n)) this.bones[n] = o; const m = o as THREE.SkinnedMesh; if (m.isSkinnedMesh) { m.material = under; m.castShadow = m.receiveShadow = true; m.frustumCulled = false } })
+    if (L.armour) {
+      const parts = await armour(), old: THREE.SkinnedMesh[] = [], bones: Record<string, THREE.Bone> = {}; body.updateMatrixWorld(true); body.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) old.push(o as THREE.SkinnedMesh); if ((o as THREE.Bone).isBone) bones[o.name] = o as THREE.Bone }); old.forEach((o) => o.removeFromParent())
+      for (const p of parts) { const k = weather(new THREE.MeshStandardMaterial({ map: p.map, color: '#6f7074', roughness: 0.46, metalness: 0.45, normalMap: tex('rough_linen_n'), normalScale: new THREE.Vector2(0.25, 0.25) }), { ...S, macro: 0.3, skin: true, body: this.center }), m = new THREE.SkinnedMesh(p.geo, k); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; body.add(m); m.updateMatrixWorld(true); m.bind(new THREE.Skeleton(p.names.map((n) => bones[n])), new THREE.Matrix4()); this.mats.push(k) }
+    }
     this.mixer = new THREE.AnimationMixer(body); for (const c of src.animations) { const a = this.mixer.clipAction(c); this.acts[c.name] = a; if (['idle', 'walk', 'run'].includes(c.name)) { a.play(); a.setEffectiveWeight(c.name === 'idle' ? 1 : 0) } }
     const torn = L.pose === 'kneel' ? cloth : scanned('rough_linen', { tint: L.cloak, normal: 2.2, side: THREE.DoubleSide, body: this.center, rag: true, ...S, macro: 0.6 }); if (torn !== cloth) { torn.aoMap = null; if (L.heat) { torn.emissive.copy(cloth.emissive); torn.emissiveIntensity = cloth.emissiveIntensity; torn.emissiveMap = cloth.emissiveMap } this.mats.push(torn) }
-    this.cloak = new Cloak(torn, L.pose === 'kneel' ? 0.05 : L.mask ? 0.12 : 0.42, L.pose === 'kneel' ? 0.4 : 0.2); this.world.add(this.cloak.mesh)
+    this.cloak = new Cloak(torn, L.pose === 'kneel' ? 0.05 : L.armour ? 0.62 : L.mask ? 0.12 : 0.3, L.pose === 'kneel' ? 0.4 : 0.2, !!L.armour, L.armour ? 1.2 : 1); this.world.add(this.cloak.mesh)
     this.hood = new THREE.Group(); const h = new THREE.Mesh(L.mask || L.lamp === 'lit' ? kit.hood : kit.hoodfar, cloth); h.castShadow = h.receiveShadow = true; this.hood.add(h); this.world.add(this.hood)
-    const dark = new THREE.Mesh(new THREE.SphereGeometry(0.118, 16, 12), new THREE.MeshBasicMaterial({ color: L.mask ? '#120a05' : '#020202' })); dark.position.set(0, 0.2, L.mask ? -0.045 : -0.02); dark.scale.set(1.0, 1.25, 0.95); this.hood.add(dark)
-    if (L.mask) { // wrapped at the throat
+    const dark = new THREE.Mesh(new THREE.SphereGeometry(0.118, 16, 12), new THREE.MeshBasicMaterial({ color: L.armour ? '#020202' : L.mask ? '#120a05' : '#020202' })); dark.position.set(0, 0.2, L.mask || L.armour ? -0.045 : -0.02); dark.scale.set(1.0, 1.25, 0.95); this.hood.add(dark)
+    if (L.mask || L.armour) { // wrapped at the throat
       const g = new THREE.LatheGeometry([[0.2, -0.13], [0.185, -0.08], [0.15, -0.045], [0.158, -0.02], [0.128, 0.012], [0.135, 0.035], [0.1, 0.062], [0.075, 0.05]].map(([a, b]) => new THREE.Vector2(a, b)), 40), p = g.attributes.position
       for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getX(i), p.getZ(i)), k = 1 + 0.05 * Math.sin(a * 5 + p.getY(i) * 40) + 0.03 * Math.sin(a * 11); p.setXYZ(i, p.getX(i) * k, p.getY(i) + 0.012 * Math.sin(a * 2 + 1) - 0.01 * Math.cos(a), p.getZ(i) * k * 0.86 - 0.012) } g.computeVertexNormals()
       const w = new THREE.Mesh(g, scanned('rough_linen', { tint: '#4a3d33', normal: 2, repeat: 2, side: THREE.DoubleSide, macro: 0.7 })); w.castShadow = w.receiveShadow = true; this.hood.add(w)
@@ -103,11 +121,13 @@ export class Figure {
     if (L.sword) {
       this.blade = new THREE.Group(); const m = new THREE.Mesh(kit.sword, scanned('metal_plate_02', { tint: '#b9b6b2', metal: 1, rough: 0.8, repeat: 1, macro: 0.9 })); m.position.y = -12.5; m.castShadow = true; this.blade.add(m); this.world.add(this.blade)
     }
-    if (L.mask) {
+    if (L.mask || L.armour) {
       const parts = await maskGeometry(), mm = (await prop('marble_bust_01', { macro: 0.25 })), mat = ((mm.children[0] as THREE.Mesh).material ?? null) as THREE.MeshStandardMaterial | null; let mt = mat; mm.traverse((o) => { if ((o as THREE.Mesh).isMesh) mt = (o as THREE.Mesh).material as THREE.MeshStandardMaterial })
       const k = copyMat(mt!); k.side = THREE.DoubleSide; k.roughness = 0.6; weather(k, { macro: 0.4 })
-      for (const p of parts) { const q = new THREE.Mesh(p, k); q.scale.setScalar(1.0); q.position.set(0, -0.2, 0.03); q.castShadow = true; this.hood.add(q); this.plates.push(q) }
-      this.inner = flame(0.34, 0, '#ff8c33'); this.inner.position.set(0, 0.17, 0.07); this.hood.add(this.inner)
+      // The same face, cast in iron. Every keeper wears it in white. So do you, underneath.
+      if (L.armour) { const iron = copyMat(mt!); iron.side = THREE.DoubleSide; iron.color.set('#4a4644'); iron.metalness = 0.88; iron.roughness = 0.62; iron.normalScale.setScalar(1.5); weather(iron, { macro: 0.8 }); for (const p of parts) { const q = new THREE.Mesh(p, iron); q.scale.setScalar(L.mask ? 0.965 : 1); q.position.set(0, L.mask ? -0.188 : -0.2, L.mask ? 0.026 : 0.03); q.castShadow = true; this.hood.add(q) } }
+      if (L.mask) for (const p of parts) { const q = new THREE.Mesh(p, k); q.scale.setScalar(1.0); q.position.set(0, -0.2, 0.03); q.castShadow = true; this.hood.add(q); this.plates.push(q) }
+      if (!L.armour) { this.inner = flame(0.34, 0, '#ff8c33'); this.inner.position.set(0, 0.17, 0.07); this.hood.add(this.inner) }
     }
     if (L.lamp) {
       const g = await prop('brass_diya_lantern', { macro: 0 }); this.lantern = new THREE.Group(); g.scale.setScalar(2.05); g.position.y = -0.38; this.lantern.add(g)
@@ -117,7 +137,7 @@ export class Figure {
       this.light = new THREE.PointLight('#ffb573', 0, 24, 1.6); this.light.position.y = -0.22; this.lantern.add(this.light); this.lamp = L.lamp === 'lit' ? 1 : 0; this.world.add(this.lantern)
     }
     const cap = (r: number) => { const c = { a: new V(), b: new V(), r }; this.caps.push(c); return c }
-    for (const r of [0.205, 0.17, 0.095, 0.08, 0.095, 0.085, 0.135, 0.11, 0.135, 0.11, 0.19, 0.16]) cap(r * (L.scale ?? 1))
+    for (const r of [0.205, 0.17, 0.095, 0.08, 0.095, 0.085, 0.135, 0.11, 0.135, 0.11, 0.19, 0.16]) cap((r + (L.armour ? 0.04 : 0)) * (L.scale ?? 1))
     this.kneel = L.pose === 'kneel' ? 1 : 0; return this
   }
   add(s: THREE.Scene) { s.add(this.root, this.world) }
@@ -165,7 +185,7 @@ export class Figure {
     this.center.copy(C[0].a); if (wind) this.cloak.wind.copy(wind)
     this.acc = Math.min(this.acc + dt, 0.05); const h = 1 / 90; let did = false; while (this.acc >= h) { this.cloak.step(this.m4, C, h, this.floor, time); this.acc -= h; did = true } if (did) this.cloak.publish()
     b.Head.scale.setScalar(0.001); const head = g('Head', new V()), hu = head.clone().sub(neck); if (this.headTurn) f2.applyAxisAngle(upv, this.headTurn)
-    const hv = upv.clone().lerp(hu.clone().normalize(), 0.55).normalize(), hx = new V().crossVectors(hv, f2).normalize(), hz = new V().crossVectors(hx, hv), hq = this.q.setFromRotationMatrix(new THREE.Matrix4().makeBasis(hx, hv, hz)); this.hood.position.copy(neck).addScaledVector(hu, 0.15).addScaledVector(upv, 0.0); this.hood.quaternion.slerp(hq, this.lp.y < -8 ? 1 : 1 - Math.exp(-14 * dt)); this.hood.scale.setScalar(sc)
+    const hv = upv.clone().lerp(hu.clone().normalize(), 0.55).normalize(), hx = new V().crossVectors(hv, f2).normalize(), hz = new V().crossVectors(hx, hv), hq = this.q.setFromRotationMatrix(new THREE.Matrix4().makeBasis(hx, hv, hz)); this.hood.position.copy(neck).addScaledVector(hu, 0.15).addScaledVector(upv, this.look.armour ? -0.035 : 0); this.hood.quaternion.slerp(hq, this.lp.y < -8 ? 1 : 1 - Math.exp(-14 * dt)); this.hood.scale.setScalar(sc)
     if (this.blade) { const h = g('LeftHand', new V()).addScaledVector(this.bd.clone().applyQuaternion(this.root.quaternion), 0.03 * sc), d = this.bd.clone().applyQuaternion(this.root.quaternion); this.blade.position.copy(h); this.blade.quaternion.setFromUnitVectors(new V(0, -1, 0), d); this.blade.rotateY(this.yaw + 1.2); this.blade.scale.setScalar(0.082 * sc) }
     if (this.lantern) { // a pendulum on the hand
       const hand = g('RightHand', new V()).addScaledVector(fwd, 0.07 * sc); if (this.lp.y < -8) { this.lp.copy(hand); this.lp.y -= 0.3; this.lv.set(0, 0, 0) }
