@@ -319,15 +319,17 @@ export class Input {
 }
 
 // ---------------------------------------------------------------- how rich the picture is
-/** From the richest picture to the lightest. The mood, the lights and the fog are the same on every step. mp: millions of pixels. every: shadows are drawn again after this many frames. fine: how many of the drifting specks are drawn. lamps: how many lamps shine at the same time. */
+/** From the richest picture to the lightest. The mood, the lights and the fog are the same on every step. mp: millions of pixels. every: shadows are drawn again after this many frames. fine: how many of the drifting specks are drawn. near: how close the kneeling people have to be to be drawn with every fold. */
 export const STEPS = [
-  { mp: 3.4, lamps: 8, ao: true, msaa: 4, dof: true, rays: true, shadow: 2048, every: 1, fine: 1 },
-  { mp: 2.2, lamps: 8, ao: true, msaa: 4, dof: true, rays: true, shadow: 2048, every: 1, fine: 1 },
-  { mp: 1.5, lamps: 6, ao: true, msaa: 2, dof: true, rays: true, shadow: 1024, every: 1, fine: 0.8 },
-  { mp: 1.1, lamps: 5, ao: false, msaa: 2, dof: true, rays: true, shadow: 1024, every: 2, fine: 0.6 },
-  { mp: 0.8, lamps: 4, ao: false, msaa: 0, dof: false, rays: false, shadow: 1024, every: 2, fine: 0.5 },
-  { mp: 0.55, lamps: 4, ao: false, msaa: 0, dof: false, rays: false, shadow: 512, every: 3, fine: 0.35 },
-  { mp: 0.36, lamps: 3, ao: false, msaa: 0, dof: false, rays: false, shadow: 512, every: 4, fine: 0.25 }]
+  { mp: 2.2, ao: true, msaa: 4, dof: true, rays: true, shadow: 2048, every: 1, fine: 1, near: 14 },
+  { mp: 1.9, ao: true, msaa: 2, dof: true, rays: true, shadow: 2048, every: 1, fine: 1, near: 12 },
+  { mp: 1.5, ao: true, msaa: 2, dof: true, rays: true, shadow: 1024, every: 1, fine: 0.8, near: 10 },
+  { mp: 1.1, ao: false, msaa: 2, dof: true, rays: true, shadow: 1024, every: 2, fine: 0.6, near: 7 },
+  { mp: 0.8, ao: false, msaa: 0, dof: false, rays: false, shadow: 1024, every: 2, fine: 0.5, near: 5 },
+  { mp: 0.55, ao: false, msaa: 0, dof: false, rays: false, shadow: 512, every: 3, fine: 0.35, near: 4 },
+  { mp: 0.36, ao: false, msaa: 0, dof: false, rays: false, shadow: 512, every: 4, fine: 0.25, near: 3 }]
+/** Where the camera is, and how near something has to be to be drawn in full. */
+export const view = { eye: new THREE.Vector3(), near: 14 }
 export type Quality = 'auto' | 'high' | 'medium' | 'low'
 const PLACE = { high: 0, medium: 2, low: 5 }
 
@@ -365,14 +367,14 @@ export class World {
     t.set(Math.round(p.x / k) * k, 0, Math.round((p.z - s * 0.55) / k) * k); this.sun.position.copy(t).addScaledVector(this.sunDir, 90); if (c.right !== s) { c.left = c.bottom = -s; c.right = c.top = s; c.near = 5; c.far = 200; c.updateProjectionMatrix() }
   }
   // ---- lamps
-  private pool: { l: THREE.PointLight; of: THREE.PointLight | null; k: number }[] = Array.from({ length: 8 }, () => { const l = new THREE.PointLight('#fff', 0); l.userData.pool = true; return { l, of: null, k: 0 } }); private eye = new THREE.Vector3(); private lp = new THREE.Vector3()
-  /** A lamp costs something on every pixel it could reach, so only the few that matter most right now really shine. The others wait and take over when you come closer. */
+  private pool: { l: THREE.PointLight; of: THREE.PointLight | null; k: number }[] = Array.from({ length: 5 }, () => { const l = new THREE.PointLight('#fff', 0); l.userData.pool = true; return { l, of: null, k: 0 } }); private eye = new THREE.Vector3(); private lp = new THREE.Vector3()
+  /** A lamp costs something on every pixel it could reach, so only the five that matter most right now really shine. Always five, on every step: another number would mean building every material again. The others wait and take over when you come closer. */
   lamps(dt: number) {
-    const n = STEPS[this.level].lamps, all: { l: THREE.PointLight; w: number }[] = []
+    const all: { l: THREE.PointLight; w: number }[] = []
     this.scene.traverseVisible((o) => { for (const c of o.children) { const l = c as THREE.PointLight; if (!l.isPointLight || l.userData.pool) continue; l.visible = false; if (l.intensity < 0.4) continue; const d = this.lp.setFromMatrixPosition(l.matrixWorld).distanceToSquared(this.eye); all.push({ l, w: (l.intensity / (2 + d)) * (this.pool.some((q) => q.of === l) ? 1.4 : 1) }) } })
-    const best = all.sort((a, b) => b.w - a.w).slice(0, n).map((q) => q.l)
-    this.pool.forEach((q, i) => {
-      if (q.l.parent !== this.scene) { this.scene.add(q.l); q.of = null; q.k = 0 } q.l.visible = i < n; if (i >= n) { q.of = null; return }
+    const best = all.sort((a, b) => b.w - a.w).slice(0, this.pool.length).map((q) => q.l)
+    this.pool.forEach((q) => {
+      if (q.l.parent !== this.scene) { this.scene.add(q.l); q.of = null; q.k = 0 }
       if (q.of && !best.includes(q.of)) { q.k -= dt * 6; if (q.k <= 0 || !q.of.parent) { q.of = null; q.k = 0 } } else if (q.of) q.k = Math.min(1, q.k + dt * 6)
       if (!q.of) { const next = best.find((l) => !this.pool.some((z) => z.of === l)); if (next) { q.of = next; q.k = dt > 0 ? 0.15 : 1 } }
       if (!q.of) { q.l.intensity = 0; return } q.l.color.copy(q.of.color); q.l.distance = q.of.distance; q.l.decay = q.of.decay; q.l.intensity = q.of.intensity * Math.max(0, q.k); q.l.position.setFromMatrixPosition(q.of.matrixWorld) })
@@ -381,26 +383,26 @@ export class World {
   card = ''; level = 0; size = [0, 0]; quality: Quality = 'auto'; fps = 60; slowest = 0; private f = 0
   private acc = 0; private n = 0; private worst = 0; private settle = 2; private low = 0; private good = 0; private roof = 0; private trial = 0
   private to(n: number) {
-    n = Math.max(0, Math.min(STEPS.length - 1, n)); const q = STEPS[n], F = this.film, sh = this.sun.shadow; this.level = n; F.useAO = q.ao; F.msaa = q.msaa; F.useDof = q.dof; F.useRays = q.rays
+    n = Math.max(0, Math.min(STEPS.length - 1, n)); const q = STEPS[n], F = this.film, sh = this.sun.shadow; this.level = n; F.useAO = q.ao; F.msaa = q.msaa; F.useDof = q.dof; F.useRays = q.rays; view.near = q.near
     if (sh.mapSize.x !== q.shadow) { sh.mapSize.setScalar(q.shadow); sh.map?.dispose(); (sh as { map: unknown }).map = null } this.f = 0; this.resize(); this.thin(); this.settle = 2; this.low = this.good = 0
   }
   /** Fewer specks in the air and fewer coins in the pit on the lighter steps. Called again whenever a new place has been built. */
   thin() { const k = STEPS[this.level].fine; this.scene.traverse((o) => { const p = o as THREE.Points; if (p.isPoints && p.userData.drift) p.geometry.setDrawRange(0, Math.round(p.userData.drift * k)); if (o.userData.heap) (o as THREE.InstancedMesh).count = Math.round(o.userData.heap * k) }) }
   choose(q: Quality) { this.quality = q; this.roof = 0; if (q !== 'auto') this.to(PLACE[q]) }
-  /** How long one whole picture takes, waiting until the graphics card has really finished it. */
-  private cost() { const g = this.renderer.getContext(), px = new Uint8Array(4), t = performance.now(); this.render(0); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); return performance.now() - t }
+  /** How long one whole picture takes. A few are drawn in a row, because a graphics card that is nearly asleep looks slower than it is. */
+  private cost(k = 5) { const g = this.renderer.getContext(), px = new Uint8Array(4), t = performance.now(); for (let i = 0; i < k; i++) this.render(0); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); return (performance.now() - t) / k }
   /** While the title is on the screen: draw a few pictures, and start on the richest step this machine can hold. */
   probe() {
-    if (this.quality !== 'auto') return; const time = (n: number) => { this.to(n); this.cost(); return [this.cost(), this.cost(), this.cost()].sort((a, b) => a - b)[1] }
-    if (time(2) < 9) { if (time(0) > 12 && time(1) > 12) this.to(2) } else if (time(2) > 14) for (let n = 3; n < STEPS.length && time(n) > 18; n++);
+    if (this.quality !== 'auto') return; const time = (n: number) => { this.to(n); const first = this.cost(2); return first > 60 ? first : this.cost() }
+    const mid = time(2); if (mid < 9) { if (time(0) > 12 && time(1) > 12) this.to(2) } else if (mid > 12.5) for (let n = 3; n < STEPS.length && time(n) > (n === 5 ? 27 : 14); n++);
   }
   /** Once a second: a step down when it is not smooth, and slowly a step up when there is room. A step that turned out too heavy is not tried again. When the picture itself is quick to draw, something else holds the speed down, like a browser that saves battery, and a poorer picture would not help. */
   adapt(dt: number) {
     if (document.hidden || dt > 0.6) { this.acc = this.n = this.worst = 0; return } this.acc += dt; this.n++; this.worst = Math.max(this.worst, dt); if (this.acc < 1) return
     const fps = (this.fps = this.n / this.acc); this.slowest = this.worst * 1000; this.acc = this.n = this.worst = 0; if (this.quality !== 'auto') return; if (this.trial > 0) this.trial--; if (this.settle > 0) { this.settle--; return }
-    if (fps < 46) { this.good = 0; if (++this.low < (fps < 27 ? 1 : 2)) return; this.low = 0; if (this.cost() < 9) { this.settle = 6; return } if (this.trial) this.roof = this.level + 1; if (this.level < STEPS.length - 1) this.to(this.level + (fps < 22 ? 2 : 1)); return }
+    if (fps < (this.level === STEPS.length - 2 ? 33 : 46)) { this.good = 0; if (++this.low < (fps < 27 ? 1 : 2)) return; this.low = 0; if (this.cost(3) < 9) { this.settle = 6; return } if (this.trial) this.roof = this.level + 1; if (this.level < STEPS.length - 1) this.to(this.level + (fps < 22 ? 2 : 1)); return }
     this.low = 0; if (fps < 57 || this.level <= this.roof) { this.good = 0; return }
-    if (++this.good >= 15) { this.good = 0; if (this.cost() < 8) { this.to(this.level - 1); this.trial = 12 } }
+    if (++this.good >= 15) { this.good = 0; if (this.cost(3) < 7) { this.to(this.level - 1); this.trial = 12 } }
   }
-  render(dt: number) { this.time += dt; air.time.value = this.time; this.film.mOut.uniforms.time.value = this.time % 97; this.lamps(dt); this.renderer.shadowMap.needsUpdate = this.f++ % STEPS[this.level].every === 0; this.film.render(this.scene, this.cam, this.sunDir) }
+  render(dt: number) { this.time += dt; view.eye.copy(this.cam.position); air.time.value = this.time; this.film.mOut.uniforms.time.value = this.time % 97; this.lamps(dt); this.renderer.shadowMap.needsUpdate = this.f++ % STEPS[this.level].every === 0; this.film.render(this.scene, this.cam, this.sunDir) }
 }

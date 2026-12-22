@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js'
 import { Figure } from './figure.js'
-import { air, at, bake, copyMat, crows, Drift, flame, FOG, kit, many, mist, model, prop, scanned, seeded, shaft, tex, water, weather, type Mood, type Surf, type World } from './engine.js'
+import { view, air, at, bake, copyMat, crows, Drift, flame, FOG, kit, many, mist, model, prop, scanned, seeded, shaft, tex, water, weather, type Mood, type Surf, type World } from './engine.js'
 
 type M4 = THREE.Matrix4
 const V = THREE.Vector3
@@ -43,13 +43,22 @@ function alive(m: THREE.MeshStandardMaterial) {
       .replace('#include <begin_vertex>', `vec3 transformed=mix(position,stand,up_); { float h_=clamp(transformed.y,0.,1.8),c_=cos(hd_),s_=sin(hd_),z_=mix(.27,.02,up_); transformed.z-=z_; transformed.xz=mat2(c_,-s_,s_,c_)*transformed.xz; transformed.z+=z_;
  transformed.y+=sin(time*(1.25+.25*sin(ph_*1.3))+ph_*2.)*.008*h_; transformed.x+=sin(time*.41+ph_*2.)*.012*h_*h_; transformed.z+=sin(time*.33+ph_)*.012*h_*h_; }`) }
 }
+/** The same shape with fewer points. With a cell of 0 only true doubles go. With a bigger one, points that lie close together and face the same way, on the knees and standing, become one, and triangles go too. */
+function few(g: THREE.BufferGeometry, cell: number) {
+  const p = g.attributes.position, s = g.attributes.stand, q = g.attributes.normal, u = g.attributes.uv, ix = g.index, n = ix ? ix.count : p.count, seen = new Map<string, number>(), rep = new Uint32Array(p.count), out: number[] = []
+  const r = (v: number) => (cell ? Math.round(v / cell) : v.toFixed(4)), f = (v: number) => (cell ? Math.round(v * 1.4) : v.toFixed(2))
+  for (let i = 0; i < p.count; i++) { const k = [r(p.getX(i)), r(p.getY(i)), r(p.getZ(i)), r(s.getX(i) / 2), r(s.getY(i) / 2), r(s.getZ(i) / 2), f(q.getX(i)), f(q.getY(i)), f(q.getZ(i)), cell || !u ? '' : u.getX(i).toFixed(3) + ',' + u.getY(i).toFixed(3)].join(); if (!seen.has(k)) seen.set(k, i); rep[i] = seen.get(k)! }
+  for (let i = 0; i < n; i += 3) { const [a, b, c] = [0, 1, 2].map((j) => rep[ix ? ix.getX(i + j) : i + j]); if (a !== b && b !== c && a !== c) out.push(a, b, c) }
+  return new THREE.BufferAttribute(new Uint32Array(out), 1)
+}
 export class Kneelers {
   group = new THREE.Group(); lit: number[] = []; private glow: THREE.InstancedMesh; private gm: THREE.ShaderMaterial; private at: THREE.InstancedBufferAttribute
   private constructor(public spots: [number, number, number, number, number?][], geo: THREE.BufferGeometry, lampGeo: [THREE.BufferGeometry, THREE.Material][], tint: string, cover: number, coverCol: string) {
     const cloth = scanned('rough_linen', { tint, normal: 1.4, side: THREE.DoubleSide, cover, coverCol, macro: 0.6 }); cloth.aoMap = null
     // Each of them breathes and looks round in his own time, and stands up when his lamp is lit. One draw call for the whole crowd.
-    this.at = new THREE.InstancedBufferAttribute(new Float32Array(spots.length), 1); const own = new THREE.BufferGeometry(); for (const k in geo.attributes) own.setAttribute(k, geo.attributes[k]); own.setAttribute('a', this.at); alive(cloth)
-    const crowd = many(own, cloth, spots.map(([x, y, z, ry, k]) => at(x, y, z, ry, k ?? 1))), dm = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); dm.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 stand; attribute float a;').replace('#include <begin_vertex>', 'vec3 transformed=mix(position,stand,smoothstep(.2,.95,a));') }; crowd.customDepthMaterial = dm; this.group.add(crowd)
+    this.at = new THREE.InstancedBufferAttribute(new Float32Array(spots.length), 1); alive(cloth); this.where = spots.map(([x, y, z, ry, k]) => at(x, y, z, ry, k ?? 1))
+    // Those who are near get all their folds. From further away nobody can tell, so they are drawn with fewer triangles.
+    const crowd = [few(geo, 0), few(geo, 0.075)].map((ix) => { const own = new THREE.BufferGeometry(); for (const k in geo.attributes) own.setAttribute(k, geo.attributes[k]); own.setIndex(ix); own.setAttribute('a', new THREE.InstancedBufferAttribute(new Float32Array(spots.length), 1)); const m = many(own, cloth, this.where); m.frustumCulled = false; return m }), dm = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); dm.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 stand; attribute float a;').replace('#include <begin_vertex>', 'vec3 transformed=mix(position,stand,smoothstep(.2,.95,a));') }; for (const m of crowd) m.customDepthMaterial = dm; this.crowd = crowd; this.group.add(...crowd); this.sort()
     const L = spots.map(([x, y, z, ry, k = 1]) => new V(x + Math.sin(ry) * 0.85 * k - Math.cos(ry) * 0.18 * k, y, z + Math.cos(ry) * 0.85 * k + Math.sin(ry) * 0.18 * k)); this.lamps = L
     for (const [g, m] of lampGeo) this.group.add(many(g, m, L.map((p, i) => at(p.x, p.y, p.z, i * 1.7, 2.1))))
     const q = new THREE.PlaneGeometry(1, 1); q.setAttribute('a', this.at); this.lit = spots.map(() => 0)
@@ -60,9 +69,11 @@ export class Kneelers {
     const pm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, uniforms: { ...air }, vertexShader: 'attribute float a; varying vec2 vU; varying float vA; varying vec3 vWP; void main(){ vU=uv; vA=a; vec4 p=modelMatrix*instanceMatrix*vec4(position,1.); vWP=p.xyz; gl_Position=projectionMatrix*viewMatrix*p; }', fragmentShader: `varying vec2 vU; varying float vA; varying vec3 vWP; ${FOG} void main(){ float r=length(vU-.5)*2.; float n=.6+.8*texture2D(tNoise,vWP.xz*.4).b; gl_FragColor=vec4(vec3(1.,.5,.2)*pow(max(1.-r,0.),2.2)*.5*vA*n,1.); }` })
     const pl = new THREE.InstancedMesh(pool, pm, spots.length); L.forEach((p, i) => pl.setMatrixAt(i, at(p.x, p.y + 0.06, p.z, 0, 4.6))); pl.frustumCulled = false; pl.renderOrder = 3; this.group.add(pl)
   }
-  lamps: THREE.Vector3[]
+  lamps: THREE.Vector3[]; private crowd: THREE.InstancedMesh[]; private where: THREE.Matrix4[]
+  /** Who is near enough to be drawn in full. */
+  private sort() { const n = [0, 0]; this.spots.forEach(([x, y, z], i) => { const k = Math.hypot(x - view.eye.x, y - view.eye.y, z - view.eye.z) < view.near ? 0 : 1, m = this.crowd[k], j = n[k]++; m.setMatrixAt(j, this.where[i]); (m.geometry.attributes.a as THREE.InstancedBufferAttribute).setX(j, this.at.getX(i)) }); this.crowd.forEach((m, k) => { m.count = n[k]; m.visible = n[k] > 0; m.instanceMatrix.needsUpdate = m.geometry.attributes.a.needsUpdate = true }) }
   light(i: number) { this.lit[i] = 1 }
-  tick(dt: number) { for (let i = 0; i < this.lit.length; i++) this.at.setX(i, this.at.getX(i) + (this.lit[i] - this.at.getX(i)) * (1 - Math.exp(-2.2 * dt))); this.at.needsUpdate = true }
+  tick(dt: number) { for (let i = 0; i < this.lit.length; i++) this.at.setX(i, this.at.getX(i) + (this.lit[i] - this.at.getX(i)) * (1 - Math.exp(-2.2 * dt))); this.at.needsUpdate = true; this.sort() }
   static geo: THREE.BufferGeometry | null = null
   static async make(spots: [number, number, number, number, number?][], tint = '#5d5148', cover = 0, coverCol = '#e8eef6') {
     if (!Kneelers.geo) { const f = await new Figure({ cloak: '#fff', pose: 'kneel' }).build(); f.place(0, 0, 0, 0); f.freeze(150); const g = f.static(); f.frozen = false; f.kneel = 1e-4; f.freeze(170); const up = f.static(); f.remove(); if (up.attributes.position.count === g.attributes.position.count) { g.setAttribute('stand', up.attributes.position); g.setAttribute('standN', up.attributes.normal) } else { g.setAttribute('stand', g.attributes.position); g.setAttribute('standN', g.attributes.normal) } Kneelers.geo = g }
