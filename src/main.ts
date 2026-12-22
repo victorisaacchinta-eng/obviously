@@ -28,13 +28,15 @@ const ledger: Row[] = []
 
 // ---------------------------------------------------------------- the camera
 const orbit = { yaw: 0, pitch: 0, idle: 9 }
+let assist = true // the road pulls the eye back when you simply walk
 const cam = { yaw: 0, pitch: 0, pos: new V(), look: new V(), dist: 4.4, side: 0.85, high: 1.85, aim: 2.0, shot: null as null | { p: THREE.Vector3; l: THREE.Vector3; k: number; p2?: THREE.Vector3; l2?: THREE.Vector3; t: number; d: number }, blend: 0 }
 function shot(p: [number, number, number], l: [number, number, number], d = 0, p2?: [number, number, number], l2?: [number, number, number], k = 2.2) { cam.shot = { p: new V(...p), l: new V(...l), p2: p2 && new V(...p2), l2: l2 && new V(...l2), t: 0, d, k } }
 function camera(dt: number, snap = false) {
   const lk = you.locked ? 0 : 1, tx = input.turn.x, ty = input.turn.y; input.turn.x = input.turn.y = 0
   if (lk && input.enabled) { // the mouse turns the world; walking sideways swings the camera round after you
     orbit.yaw -= tx * 0.0026; orbit.pitch = clamp(orbit.pitch + ty * 0.0021, -0.55, 0.62); orbit.idle = tx || ty ? 0 : orbit.idle + dt; const ax = input.axis(); if (orbit.idle > 0.5) orbit.yaw -= ax.x * dt * 1.15
-    if (!input.locked && Math.abs(input.look.x) > 0.72 && !TEST) orbit.yaw -= Math.sign(input.look.x) * (Math.abs(input.look.x) - 0.72) * dt * 5 }
+    if (!input.locked && input.fresh && Math.abs(input.look.x) > 0.86 && !TEST) orbit.yaw -= Math.sign(input.look.x) * (Math.abs(input.look.x) - 0.86) * dt * 9
+    if (assist && orbit.idle > 1.6 && ax.y < -0.3 && Math.abs(ax.x) < 0.2) { orbit.yaw = damp(orbit.yaw, Math.round(orbit.yaw / (Math.PI * 2)) * Math.PI * 2, 0.9, dt); orbit.pitch = damp(orbit.pitch, 0, 0.6, dt) } }
   cam.yaw = damp(cam.yaw, orbit.yaw - input.look.x * 0.35 * lk, 9, dt); cam.pitch = damp(cam.pitch, orbit.pitch + input.look.y * 0.3 * lk, 9, dt)
   const c = Math.cos(cam.yaw), s = Math.sin(cam.yaw), p = new V(you.x + cam.side * c + cam.dist * s, hero.pos.y + cam.high + cam.pitch * 0.7, you.z - cam.side * s + cam.dist * c), l = new V(you.x - 9 * s, hero.pos.y + cam.aim - cam.pitch * 1.5, you.z - 9 * c)
   for (const b of posts) if (b.r > 0.9 && b.on()) { const dx = p.x - b.x, dz = p.z - b.z, d = Math.hypot(dx, dz), m = b.r + 0.35; if (d < m) { p.x = b.x + (dx / (d || 1)) * m; p.z = b.z + (dz / (d || 1)) * m } }
@@ -107,7 +109,7 @@ function carved(text: string, w: number, h: number, ink = 'rgba(12,14,18,.92)', 
 async function enter(place: sets.Place, y: (x: number, z: number) => number, look: Partial<typeof you>) {
   for (const o of others.splice(0)) o.remove(); blocks = []; tick = () => {}; auto = null; cam.shot = null; focus = null; poseHold = 0; world.sky.u.stars.value = 0
   Object.assign(you, { speed: 1, heavy: 0, face: null, stun: 0, locked: true, minX: -4, maxX: 4, minZ: -200, maxZ: 6 }, look); world.clear(); groundY = y; hero.add(world.scene); hero.offYaw = 0; hero.bow = 0; hero.lamp = 1; input.flush()
-  bits.add(); prints.clear(); soft = place === 'shore' || place === 'sloth' || place === 'wrath'; prints.col.set(place === 'sloth' ? '#3a4a60' : '#0c0a09'); world.scene.add(dust.pts, sparks.pts, prints.mesh); sound.setMood(place === 'crossing' || place === 'void' ? 'self' : place); posts = []; bound = null; folk.length = 0; marks.length = 0; orbit.yaw = orbit.pitch = 0; cam.yaw = 0; shatter.add()
+  bits.add(); prints.clear(); soft = place === 'shore' || place === 'sloth' || place === 'wrath'; prints.col.set(place === 'sloth' ? '#3a4a60' : '#0c0a09'); world.scene.add(dust.pts, sparks.pts, prints.mesh); sound.setMood(place === 'crossing' || place === 'void' ? 'self' : place); posts = []; bound = null; folk.length = 0; marks.length = 0; orbit.yaw = orbit.pitch = 0; cam.yaw = 0; assist = place !== 'crossing'; input.fresh = false; input.look.x = input.look.y = 0; shatter.add()
 }
 async function other(look: ConstructorParameters<typeof Figure>[0], x: number, z: number, yaw: number) { const f = await new Figure(look).build(); f.add(world.scene); f.place(x, groundY(x, z), z, yaw); others.push(f); return f }
 /** Compile and upload everything while the screen is still dark. */
