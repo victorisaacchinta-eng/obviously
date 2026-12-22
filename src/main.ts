@@ -854,7 +854,7 @@ addEventListener('beforeunload', (e) => { if (playing && !leaving && lost) e.pre
 let last = 0
 /** ?perf=1 shows how fast it runs, in a corner, for a screenshot. Nothing is sent anywhere. */
 const box = Q.has('perf') ? document.body.appendChild(Object.assign(document.createElement('pre'), { id: 'perf' })) : null; let since = 0, frames = 0, longest = 0; if (box) Object.assign(window, { PERF: world })
-function perf(gap: number) { since += gap; frames++; longest = Math.max(longest, gap); if (since < 1) return; box!.textContent = `${Math.round(frames / since)} fps\nslowest frame ${Math.round(longest * 1000)} ms\ngraphics ${taste.graphics}${taste.graphics === 'auto' ? `: ${LEVEL[world.level]}` : ''}\npicture ${world.size.join(' x ')} on ${innerWidth} x ${innerHeight} at ${devicePixelRatio}\n${world.card}`; since = frames = longest = 0 }
+function perf(gap: number) { since += gap; frames++; longest = Math.max(longest, gap); if (since < 1) return; box!.textContent = `${Math.round(frames / since)} fps\nslowest frame ${Math.round(longest * 1000)} ms\ngraphics ${taste.graphics}${taste.graphics === 'auto' ? `: ${LEVEL[world.level]}` : ''}\npicture ${world.size.join(' x ')} on ${innerWidth} x ${innerHeight} at ${devicePixelRatio}${world.told.length ? `\nmeasured on the title, ms: ${world.told.join(', ')}` : ''}\n${world.card}`; since = frames = longest = 0 }
 let due = 0
 function frame(now: number) {
   requestAnimationFrame(frame); if (now < due - 1.5) return; due = Math.max(due + 1000 / 60, now - 8) // 60 pictures a second are enough, also on a faster screen

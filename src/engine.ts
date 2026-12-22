@@ -324,10 +324,10 @@ export const STEPS = [
   { mp: 2.2, ao: true, msaa: 4, dof: true, rays: true, shadow: 2048, every: 1, fine: 1, near: 14 },
   { mp: 1.9, ao: true, msaa: 2, dof: true, rays: true, shadow: 2048, every: 1, fine: 1, near: 12 },
   { mp: 1.5, ao: true, msaa: 2, dof: true, rays: true, shadow: 1024, every: 1, fine: 0.8, near: 10 },
-  { mp: 1.1, ao: false, msaa: 2, dof: true, rays: true, shadow: 1024, every: 2, fine: 0.6, near: 7 },
-  { mp: 0.8, ao: false, msaa: 0, dof: false, rays: false, shadow: 1024, every: 2, fine: 0.5, near: 5 },
-  { mp: 0.55, ao: false, msaa: 0, dof: false, rays: false, shadow: 512, every: 3, fine: 0.35, near: 4 },
-  { mp: 0.36, ao: false, msaa: 0, dof: false, rays: false, shadow: 512, every: 4, fine: 0.25, near: 3 }]
+  { mp: 1.1, ao: false, msaa: 2, dof: true, rays: true, shadow: 1024, every: 2, fine: 0.6, near: 9 },
+  { mp: 0.8, ao: false, msaa: 0, dof: false, rays: false, shadow: 1024, every: 2, fine: 0.5, near: 8 },
+  { mp: 0.55, ao: false, msaa: 0, dof: false, rays: false, shadow: 512, every: 3, fine: 0.35, near: 7 },
+  { mp: 0.36, ao: false, msaa: 0, dof: false, rays: false, shadow: 512, every: 4, fine: 0.25, near: 6 }]
 /** Where the camera is, and how near something has to be to be drawn in full. */
 export const view = { eye: new THREE.Vector3(), near: 14 }
 export type Quality = 'auto' | 'high' | 'medium' | 'low'
@@ -380,7 +380,7 @@ export class World {
       if (!q.of) { q.l.intensity = 0; return } q.l.color.copy(q.of.color); q.l.distance = q.of.distance; q.l.decay = q.of.decay; q.l.intensity = q.of.intensity * Math.max(0, q.k); q.l.position.setFromMatrixPosition(q.of.matrixWorld) })
   }
   // ---- how rich the picture is, and who decides
-  card = ''; level = 0; size = [0, 0]; quality: Quality = 'auto'; fps = 60; slowest = 0; private f = 0
+  card = ''; told: string[] = []; level = 0; size = [0, 0]; quality: Quality = 'auto'; fps = 60; slowest = 0; private f = 0
   private acc = 0; private n = 0; private worst = 0; private settle = 2; private low = 0; private good = 0; private roof = 0; private trial = 0
   private to(n: number) {
     n = Math.max(0, Math.min(STEPS.length - 1, n)); const q = STEPS[n], F = this.film, sh = this.sun.shadow; this.level = n; F.useAO = q.ao; F.msaa = q.msaa; F.useDof = q.dof; F.useRays = q.rays; view.near = q.near
@@ -390,10 +390,10 @@ export class World {
   thin() { const k = STEPS[this.level].fine; this.scene.traverse((o) => { const p = o as THREE.Points; if (p.isPoints && p.userData.drift) p.geometry.setDrawRange(0, Math.round(p.userData.drift * k)); if (o.userData.heap) (o as THREE.InstancedMesh).count = Math.round(o.userData.heap * k) }) }
   choose(q: Quality) { this.quality = q; this.roof = 0; if (q !== 'auto') this.to(PLACE[q]) }
   /** How long one whole picture takes. A few are drawn in a row, because a graphics card that is nearly asleep looks slower than it is. */
-  private cost(k = 5) { const g = this.renderer.getContext(), px = new Uint8Array(4), t = performance.now(); for (let i = 0; i < k; i++) this.render(0); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); return (performance.now() - t) / k }
+  private cost(k: number) { const g = this.renderer.getContext(), px = new Uint8Array(4), t = performance.now(); for (let i = 0; i < k; i++) this.render(0); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); return (performance.now() - t) / k }
   /** While the title is on the screen: draw a few pictures, and start on the richest step this machine can hold. */
   probe() {
-    if (this.quality !== 'auto') return; const time = (n: number) => { this.to(n); const first = this.cost(2); return first > 60 ? first : this.cost() }
+    if (this.quality !== 'auto') return; const time = (n: number) => { this.to(n); const first = this.cost(3), t = first > 60 ? first : this.cost(8); this.told.push(`${n}: ${t.toFixed(1)}`); return t }
     const mid = time(2); if (mid < 9) { if (time(0) > 12 && time(1) > 12) this.to(2) } else if (mid > 12.5) for (let n = 3; n < STEPS.length && time(n) > (n === 5 ? 27 : 14); n++);
   }
   /** Once a second: a step down when it is not smooth, and slowly a step up when there is room. A step that turned out too heavy is not tried again. When the picture itself is quick to draw, something else holds the speed down, like a browser that saves battery, and a poorer picture would not help. */
