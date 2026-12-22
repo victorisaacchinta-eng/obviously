@@ -13,8 +13,9 @@ export function chisel(w: number, h: number, ppm: number, cuts: Cut[]) {
   const c = document.createElement('canvas'); c.width = Math.round(w * ppm); c.height = Math.round(h * ppm); const x = c.getContext('2d')!; x.lineJoin = 'round'; x.textBaseline = 'alphabetic'
   const letters: { ch: string; x: number; y: number; r: number; font: string; px: number }[] = []
   cuts.forEach((q, k) => {
-    const px = q.size * ppm, font = q.role ? `italic 500 ${px}px Grenze, Georgia, serif` : `600 ${px}px 'Grenze Gotisch', Georgia, serif`; x.font = font
-    const gap = px * (q.role ? 0.012 : 0.03), full = x.measureText(q.text).width + gap * (q.text.length - 1), x0 = q.x * ppm - (full * ((q.align ?? 0) + 1)) / 2
+    let px = q.size * ppm, font = '', gap = 0, full = 0; const fit = () => { font = q.role ? `italic 500 ${px}px Grenze, Georgia, serif` : `600 ${px}px 'Grenze Gotisch', Georgia, serif`; x.font = font; gap = px * (q.role ? 0.012 : 0.03); full = x.measureText(q.text).width + gap * (q.text.length - 1) }
+    fit(); if (!q.align && full > c.width * 0.86) { px *= (c.width * 0.86) / full; fit() } // a long line gets smaller letters, it never runs off the stone
+    const x0 = q.x * ppm - (full * ((q.align ?? 0) + 1)) / 2
     ;[...q.text].forEach((ch, i) => { const n = k * 57 + i; if (ch !== ' ') letters.push({ ch, x: x0 + x.measureText(q.text.slice(0, i)).width + gap * i + wobble(n) * px * 0.009, y: c.height - q.y * ppm + wobble(n + 0.5) * px * 0.012, r: wobble(n + 0.25) * 0.012, font, px }) })
   })
   const each = (f: (q: (typeof letters)[number]) => void) => { for (const q of letters) { x.save(); x.font = q.font; x.translate(q.x, q.y); x.rotate(q.r); f(q); x.restore() } }
