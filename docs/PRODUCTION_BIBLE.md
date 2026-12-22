@@ -49,6 +49,22 @@ Larpathon 2026, 22 December. Plays at obviously.live. Submission closes 6:00 PM 
 
 **The secret.** He is the eighth Keeper. The world did not fall because seven people sinned. It fell because one person said "it's fine", and it was him.
 
+**The spine beneath it.** The story carries quiet biblical undertones. They are felt, never announced.
+
+| In the game | What it echoes |
+|---|---|
+| The First Excuse, spoken when someone asks "Where are you?" | Eden, and blame passed to another |
+| Migdal, "tower", a city that wanted to burn brighter | Babel |
+| The lamp of seven flames | The lampstand |
+| Gold that rots when it is hoarded | Manna kept overnight |
+| The thing crouching at the gate of Wrath | Cain |
+| Citizens turned to stone mid-word | Lot's wife |
+| The Other, seen in dark water | "Through a glass, darkly" |
+| Wrestling yourself until daybreak | Jacob at the river |
+| The last scene: someone sees him while he is still far off | The lost son |
+
+No verses on screen, no crosses, no preaching. A player of any faith or none gets a complete story.
+
 **Rules that never break**
 1. Light means truth. Real light is warm and small. False light is bright and cold, or bright and golden.
 2. Nobody in this world is evil. Everybody has an explanation.
@@ -109,7 +125,9 @@ Larpathon 2026, 22 December. Plays at obviously.live. Submission closes 6:00 PM 
 
 ## 5. Visual art bible
 
-**One sentence:** a single warm light, crossing the ruins of something far too big.
+**One sentence:** a single warm light, crossing the gothic ruins of something far too big.
+
+**Architecture:** dark gothic. Pointed arches, flying buttresses, thin spires, tall lancet windows and broken rose windows. Everything reaches upward, and nothing quite arrives.
 
 **Composition**
 - Side-on camera with real depth. The path is a thin dark line in the lower third.
@@ -126,14 +144,14 @@ Larpathon 2026, 22 December. Plays at obviously.live. Submission closes 6:00 PM 
 
 | Realm | Architecture | Sky | Path | Accent |
 |---|---|---|---|---|
-| Sloth | Drowned halls, round arches sunk to their shoulders in snow | #8FA3B5 | #1C232C | #D9E6EE |
-| Greed | Endless thin columns, coin-flat discs, bridges with no far bank | #C98F2E | #1E1408 | #FFD26A |
-| Wrath | Broken siege walls, blades the size of towers | #7A1C12 | #140605 | #FF5A2A |
+| Sloth | A drowned cathedral, pointed arches sunk to their shoulders in snow | #8FA3B5 | #1C232C | #D9E6EE |
+| Greed | A nave of endless thin columns, rose windows like coins, a bridge with no far bank | #C98F2E | #1E1408 | #FFD26A |
+| Wrath | Broken buttresses and siege walls, blades the size of spires | #7A1C12 | #140605 | #FF5A2A |
 | The Self | Nothing. Black water, one horizon | #0B0E14 to dawn #F3C9A0 | #05070A | #FFFFFF |
 
 **Type.** Titles in Cormorant, carved and wide. Text in Alegreya Sans. No gothic blackletter.
 
-**Never:** purple magic, neon, floating crystals, skulls, dragons, religious symbols, anything that echoes a known game or film.
+**Never:** purple magic, neon, floating crystals, skulls, dragons, crosses or quoted verses, anything that echoes a known game or film.
 
 ---
 

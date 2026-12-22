@@ -1,0 +1,118 @@
+// All sound is generated here. No samples, no licences.
+
+type Mood = 'shore' | 'sloth' | 'greed' | 'wrath' | 'self' | 'dawn'
+
+const CHORDS: Record<Mood, number[][]> = {
+  shore: [[45, 52, 57, 60], [41, 48, 57, 60], [43, 50, 55, 59], [45, 52, 57, 64]],
+  sloth: [[45, 52, 59, 60], [41, 48, 55, 60], [38, 45, 53, 57], [40, 47, 55, 59]],
+  greed: [[38, 50, 57, 62], [41, 53, 57, 65], [36, 48, 55, 64], [38, 50, 57, 66]],
+  wrath: [[33, 45, 48, 52], [34, 46, 50, 53], [33, 45, 51, 52], [32, 44, 50, 53]],
+  self: [[33, 45, 52, 57], [33, 45, 51, 57], [33, 44, 52, 56], [33, 45, 52, 60]],
+  dawn: [[48, 55, 60, 64], [53, 57, 60, 65], [55, 59, 62, 67], [48, 55, 64, 72]],
+}
+const hz = (m: number) => 440 * 2 ** ((m - 69) / 12)
+
+export class Sound {
+  private ctx?: AudioContext
+  private out!: GainNode
+  private wet!: ConvolverNode
+  private windGain!: GainNode
+  private windTone!: BiquadFilterNode
+  private noise!: AudioBuffer
+  private mood: Mood = 'shore'
+  private step = 0
+  private next = 0
+  muted = false
+
+  start() {
+    if (this.ctx) { void this.ctx.resume(); return }
+    const c = (this.ctx = new AudioContext())
+    this.out = c.createGain(); this.out.gain.value = 0.8
+    const lim = c.createDynamicsCompressor(); this.out.connect(lim).connect(c.destination)
+    this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate)
+    const d = this.noise.getChannelData(0)
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1
+    // a long stone hall
+    const len = c.sampleRate * 4.5, ir = c.createBuffer(2, len, c.sampleRate)
+    for (let ch = 0; ch < 2; ch++) {
+      const x = ir.getChannelData(ch)
+      for (let i = 0; i < len; i++) x[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3.2
+    }
+    this.wet = c.createConvolver(); this.wet.buffer = ir
+    const w = c.createGain(); w.gain.value = 0.55; this.wet.connect(w).connect(this.out)
+    const n = c.createBufferSource(); n.buffer = this.noise; n.loop = true
+    this.windTone = c.createBiquadFilter(); this.windTone.type = 'bandpass'; this.windTone.frequency.value = 420; this.windTone.Q.value = 0.8
+    this.windGain = c.createGain(); this.windGain.gain.value = 0.05
+    n.connect(this.windTone).connect(this.windGain).connect(this.out); n.start()
+    const lfo = c.createOscillator(), lg = c.createGain(); lfo.frequency.value = 0.09; lg.gain.value = 190
+    lfo.connect(lg).connect(this.windTone.frequency); lfo.start()
+    this.next = c.currentTime + 0.1
+    setInterval(() => this.tick(), 400)
+  }
+  toggle() { this.muted = !this.muted; if (this.ctx) this.out.gain.setTargetAtTime(this.muted ? 0 : 0.8, this.ctx.currentTime, 0.1); return this.muted }
+  setMood(m: Mood) {
+    this.mood = m; this.step = 0
+    if (!this.ctx) return
+    const wind = { shore: 0.055, sloth: 0.1, greed: 0.025, wrath: 0.06, self: 0.012, dawn: 0.02 }[m]
+    this.windGain.gain.setTargetAtTime(wind, this.ctx.currentTime, 2)
+  }
+  private tick() {
+    const c = this.ctx!
+    if (c.state !== 'running') { this.next = c.currentTime + 0.1; return }
+    if (this.next < c.currentTime) this.next = c.currentTime + 0.05
+    while (this.next < c.currentTime + 1) {
+      const chord = CHORDS[this.mood][this.step++ % 4], len = this.mood === 'wrath' ? 5 : 7
+      chord.forEach((m, i) => this.voice(hz(m), this.next + i * 0.12, len + 1.5, i === 0 ? 0.075 : 0.036))
+      if (this.mood === 'wrath') for (let b = 0; b < 5; b++) this.thump(this.next + b, 48, 0.32)
+      if (this.mood === 'self') { this.thump(this.next, 42, 0.22); this.thump(this.next + 0.35, 40, 0.16) }
+      this.next += len
+    }
+  }
+  /** A soft, choir-like voice: two detuned saws through vowel filters. */
+  private voice(f: number, t: number, len: number, g: number) {
+    const c = this.ctx!, amp = c.createGain()
+    amp.gain.setValueAtTime(0, t); amp.gain.linearRampToValueAtTime(g, t + 2.2); amp.gain.setValueAtTime(g, t + len - 2.6); amp.gain.linearRampToValueAtTime(0, t + len)
+    const low = c.createBiquadFilter(); low.type = 'lowpass'; low.frequency.value = Math.min(1500, f * 4.5); low.Q.value = 0.6
+    for (const det of [-7, 6]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = det; o.connect(low); o.start(t); o.stop(t + len) }
+    low.connect(amp); amp.connect(this.out); amp.connect(this.wet)
+  }
+  private thump(t: number, f: number, g: number) {
+    const c = this.ctx!, o = c.createOscillator(), a = c.createGain()
+    o.frequency.setValueAtTime(f * 2.2, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.12)
+    a.gain.setValueAtTime(g, t); a.gain.exponentialRampToValueAtTime(0.001, t + 0.5)
+    o.connect(a); a.connect(this.out); a.connect(this.wet); o.start(t); o.stop(t + 0.55)
+  }
+  private burst(f: number, len: number, g: number, q = 1, type: BiquadFilterType = 'bandpass') {
+    const c = this.ctx!, t = c.currentTime, s = c.createBufferSource(), b = c.createBiquadFilter(), a = c.createGain()
+    s.buffer = this.noise; b.type = type; b.frequency.value = f; b.Q.value = q
+    a.gain.setValueAtTime(g, t); a.gain.exponentialRampToValueAtTime(0.001, t + len)
+    s.connect(b).connect(a); a.connect(this.out); a.connect(this.wet); s.start(t, Math.random()); s.stop(t + len)
+  }
+  private ring(f: number, len: number, g: number, type: OscillatorType = 'sine', delay = 0) {
+    const c = this.ctx!, t = c.currentTime + delay, o = c.createOscillator(), a = c.createGain()
+    o.type = type; o.frequency.value = f; a.gain.setValueAtTime(0.0001, t); a.gain.exponentialRampToValueAtTime(g, t + 0.008); a.gain.exponentialRampToValueAtTime(0.0001, t + len)
+    o.connect(a); a.connect(this.out); a.connect(this.wet); o.start(t); o.stop(t + len + 0.05)
+  }
+  play(name: 'step' | 'swing' | 'stone' | 'break' | 'later' | 'coin' | 'drop' | 'crack' | 'guard' | 'hurt' | 'split' | 'fade' | 'bell' | 'plate' | 'light' | 'jump', n = 0) {
+    if (!this.ctx || this.ctx.state !== 'running') return
+    const t = this.ctx.currentTime
+    switch (name) {
+      case 'step': this.burst(260 + Math.random() * 120, 0.07, 0.05); break
+      case 'jump': this.burst(500, 0.12, 0.04); break
+      case 'swing': this.burst(1500, 0.14, 0.07, 2); break
+      case 'stone': this.burst(900, 0.16, 0.28); this.thump(t, 70, 0.4); break
+      case 'break': this.burst(420, 0.9, 0.42, 0.5); this.thump(t, 46, 0.7); break
+      case 'later': this.ring(660, 1.6, 0.07); this.ring(495, 1.9, 0.07, 'sine', 0.12); this.ring(330, 2.4, 0.06, 'sine', 0.26); break
+      case 'coin': this.ring(880 * 2 ** ((n % 12) / 12), 0.5, 0.06, 'triangle'); this.ring(1760 * 2 ** ((n % 12) / 12), 0.4, 0.025); break
+      case 'drop': this.ring(300 - n * 4, 0.7, 0.07, 'triangle'); break
+      case 'crack': this.burst(1800, 0.25, 0.2, 0.7); this.burst(300, 0.6, 0.25, 0.5); break
+      case 'guard': this.ring(210, 0.9, 0.14, 'triangle'); this.ring(337, 0.7, 0.07, 'square'); this.burst(2600, 0.08, 0.14); break
+      case 'hurt': this.thump(t, 55, 0.6); this.burst(240, 0.3, 0.22); break
+      case 'split': this.burst(700, 0.5, 0.22, 3); this.ring(139, 1.2, 0.1, 'sawtooth'); break
+      case 'fade': this.burst(1200, 1.4, 0.05, 0.6); this.ring(392, 2, 0.05); break
+      case 'bell': this.ring(110, 6, 0.2); this.ring(220.7, 5, 0.1); this.ring(329, 4, 0.06); this.ring(554, 2.4, 0.04); break
+      case 'plate': this.burst(3000, 0.5, 0.3, 0.6); this.ring(174, 3, 0.16, 'triangle'); this.thump(t, 40, 0.8); break
+      case 'light': this.ring(523, 2.2, 0.07); this.ring(659, 2.4, 0.06, 'sine', 0.1); this.ring(784, 2.8, 0.06, 'sine', 0.2); break
+    }
+  }
+}
