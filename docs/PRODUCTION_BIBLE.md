@@ -168,6 +168,32 @@ Larpathon 2026, 22 December. Plays at obviously.live. Submission closes 6:00 PM 
 - Wrath: "You struck first. What would have happened if you hadn't?"
 - **Perfect run:** "You did nothing wrong. Obviously. Who were you hoping would notice?"
 
+### The Reckoning: the hard questions
+
+After every realm the player answers two things: the excuse ("Obviously, I ___"), then **one hard question**. It should be uncomfortable because it is true, never because it is cruel.
+
+**The Weight: small acts are heavy.** The game quietly counts things that feel like nothing: a stone hand you walked past, one LATER, one extra coin, one strike. Nothing warns you. The question then hands the number back: *"You passed four open hands. Each one took you less than a second to ignore."* Afterwards, each of those acts is standing in the final arena.
+
+| Realm | Idea behind it | Hard questions |
+|---|---|---|
+| **Sloth** | Putting things off to escape a feeling, not the work (Sirois and Pychyl). Self-handicapping (Berglas and Jones) | "If you had tried properly and still failed, what would that have said about you?" / "Who is paying for the thing you keep calling later?" |
+| **Greed** | Having against being (Erich Fromm). Getting used to more (Brickman and Campbell) | "If everything you own were gone tonight, what would be left to describe?" / "What did you once badly want to have, and no longer notice?" |
+| **Wrath** | Displacement (Freud, Anna Freud). Judging others by character and ourselves by circumstance (Lee Ross) | "Who were you really angry at?" / "When you do the same thing, what do you call it?" |
+| **Envy** | Social comparison (Leon Festinger) | "Whose bad news made you feel a little better?" |
+| **Gluttony** | Repeating what does not satisfy (Freud, repetition compulsion) | "What are you full of, and still reaching for?" |
+| **Lust** | Loving an image of someone (Jung, projection) | "Did you want them, or how they made you feel about yourself?" |
+| **Pride** | Defending our self-image (Festinger, cognitive dissonance) | "When did you last change your mind because someone else was right?" |
+| **The Self** | The shadow (Jung). Responsibility (Viktor Frankl) | "What do you do when nobody will ever find out?" / "What have you called 'just who I am' because changing it would hurt?" / "Who already knows this about you, and is waiting for you to say it?" |
+
+**How it works**
+- The questions are **written by us**, inspired by these thinkers. We never print a made-up quote or put words in their mouths. An "Ideas behind this" page credits them.
+- **AI chooses** which question fits what you did and the excuse you gave. It does not write new ones, so nothing careless reaches a player.
+- **No right answer, score or diagnosis.** The game never tells you what is wrong with you.
+- **"I'd rather not say" is always allowed.** The Other only remarks: "You went quiet here."
+- The answer returns once, in the final fight, in your own words.
+
+**Pacing limit:** two typed answers per realm. Any more and it becomes a form.
+
 **The final fight.** AI reads your answer and reports three facts: did you name what you did, did you own it, did you blame something else. **Code decides:** named and owned, with no blame, breaks a plate. Otherwise that realm's attack returns for ten seconds and you may answer again.
 
 **Why play again.** The Other is built from *your* run, so it is never the same fight. The end card shows your three excuses beside your three honest answers.
@@ -188,10 +214,11 @@ Larpathon 2026, 22 December. Plays at obviously.live. Submission closes 6:00 PM 
 | Sound | Generated in the browser with Web Audio | No licences, no downloads |
 | Storage | None on the server. Excuses stay in the browser tab | Private by design |
 
-**AI does three jobs only**
+**AI does four jobs only**
 1. **Stones:** split what you put off into five short steps.
 2. **Voice:** write The Other's line, quoting your excuse.
-3. **Reading:** named it, owned it, blamed something, plus the exact words that show it.
+3. **Choosing:** pick the hard question that fits what you did.
+4. **Reading:** named it, owned it, blamed something, plus the exact words that show it.
 
 **Code checks everything.** A quote that is not in your text is thrown away. Lengths are capped. One retry, then the fallback.
 
@@ -241,7 +268,7 @@ Larpathon 2026, 22 December. Plays at obviously.live. Submission closes 6:00 PM 
 
 ## 10. The vertical slice
 
-**Smallest complete version that proves the whole game: Shore, Sloth, The Self, Dawn.** It already contains the world, the excuse, the AI and the ending. It must be live and playable before anything else is added. Greed comes second, Wrath third.
+**Smallest complete version that proves the whole game: Shore, Sloth, The Self, Dawn.** It already contains the world, the excuse, the hard question, the AI and the ending. It must be live and playable before anything else is added. Greed comes second, Wrath third.
 
 | Time | Phase | Done when |
 |---|---|---|
@@ -253,4 +280,4 @@ Larpathon 2026, 22 December. Plays at obviously.live. Submission closes 6:00 PM 
 | 4:45 to 5:25 | 85-second video, Devpost page | Opens signed out |
 | 5:25 | **Submit** | Confirmation seen |
 
-**Cut in this order if late:** daily mode, Wrath, the follower, touch controls. **Never cut:** the excuse, the final fight, the sunrise.
+**Cut in this order if late:** daily mode, Wrath, the follower, touch controls. **Never cut:** the excuse, the hard question, the final fight, the sunrise.
