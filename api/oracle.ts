@@ -142,7 +142,9 @@ Their excuse was:\n<player>Obviously, I ${text}</player>
 Then they were asked a hard question and wrote:\n<player>${answer || '(they chose not to say)'}</player>\n
 Write what The Other says as it takes their side, using their own excuse to make staying the same sound sensible.
 "quote": 2 to 12 consecutive words copied exactly from the player's text.
-"line": one or two sentences, at most 30 words, that include that quote word for word. It must sting because it is reasonable.`,
+"line": one or two sentences, at most 30 words, that include that quote word for word. It must sting because it is reasonable.
+The Other is speaking to the player, so everyone in the player's life is "your": "your mother", never "my mother". If a quote contains "my" or "me", choose a different quote.
+Only use what they actually wrote or did. Do not add people, places or events.`,
         object({ distress: bool, quote: str, line: str }),
         (r) => {
           const quote = clean(r.quote), spoken = line(r.line, 260)
