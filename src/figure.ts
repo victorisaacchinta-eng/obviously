@@ -150,7 +150,7 @@ const GRIP = new THREE.Vector3(0.16, 0.1, 1).normalize()
 export class Figure {
   root = new THREE.Group(); world = new THREE.Group(); pos = this.root.position; vel = new V(); yaw = Math.PI; yawTo = Math.PI
   private mixer!: THREE.AnimationMixer; private acts: Record<string, THREE.AnimationAction> = {}; private bones = {} as Record<Bone, THREE.Object3D>; private cloak!: Cloak; private hood!: THREE.Group
-  private caps: Cap[] = []; private acc = 0; lantern: THREE.Group | null = null; light: THREE.PointLight | null = null; fire: THREE.Mesh | null = null; private lv = new V(); private lp = new V(); plates: THREE.Mesh[] = []; inner: THREE.Mesh | null = null
+  private caps: Cap[] = []; private acc = 0; lantern: THREE.Group | null = null; light: THREE.PointLight | null = null; fire: THREE.Mesh | null = null; private lv = new V(); private lp = new V(); private lh = new V(); plates: THREE.Mesh[] = []; inner: THREE.Mesh | null = null
   hold = 0; swing = 0; lamp = 1; private swingT = 9; kneel = 0; bow = 0; frozen = false; floor = 0; ground = 0; vy = 0; mats: THREE.MeshStandardMaterial[] = []; private phase = 0; onStep?: () => void; private fall: { m: THREE.Mesh; v: THREE.Vector3; w: THREE.Vector3; t: number }[] = []; offYaw = 0; headTurn = 0
   /** How much further his lamp reaches than it did at the start. */
   power = 1
@@ -295,8 +295,9 @@ export class Figure {
     if (this.tunic) { const hp = g('Hips', new V()); this.tunic.position.set(hp.x, hp.y + 0.03 * sc, hp.z); this.tunic.quaternion.copy(b.Hips.getWorldQuaternion(new THREE.Quaternion())); this.tunic.scale.set(sc, sc * clamp((hp.y - this.floor) / (0.93 * sc), 0.42, 1), sc) } // it bunches up when he goes down
     for (const { m, k } of this.hot) m.emissiveIntensity = k * this.glow
     if (this.lantern) { // a pendulum on the hand
-      const hand = g('RightHand', new V()).addScaledVector(fwd, 0.07 * sc); if (this.lp.y < -8) { this.lp.copy(hand); this.lp.y -= 0.3; this.lv.set(0, 0, 0) }
-      this.lv.y -= 9.8 * dt; this.lv.multiplyScalar(Math.exp(-1.6 * dt)); const o = this.lp.clone(); this.lp.addScaledVector(this.lv, dt); const d = this.lp.clone().sub(hand).setLength(0.3 * sc); this.lp.copy(hand).add(d); if (dt > 0) this.lv.copy(this.lp).sub(o).divideScalar(dt).clampLength(0, 4)
+      const hand = g('RightHand', new V()).addScaledVector(fwd, 0.07 * sc); if (this.lp.y < -8) { this.lp.copy(hand); this.lp.y -= 0.3; this.lv.set(0, 0, 0); this.lh.copy(hand) }
+      const go = dt > 0 ? hand.clone().sub(this.lh).divideScalar(dt).clampLength(0, 12) : new V(); this.lh.copy(hand) // it swings against the hand that carries it, not against the world, so a run does not lift it flat
+      this.lv.sub(go).multiplyScalar(Math.exp(-2.2 * dt)).clampLength(0, 3).add(go).multiplyScalar(Math.exp(-0.3 * dt)); this.lv.y -= 9.8 * dt; const o = this.lp.clone(); this.lp.addScaledVector(this.lv, dt); const L = 0.3 * sc, d = this.lp.clone().sub(hand).setLength(L); if (d.y > -0.7 * L) { const f = (0.714 * L) / (Math.hypot(d.x, d.z) || 1); d.set(d.x * f, -0.7 * L, d.z * f) } this.lp.copy(hand).add(d); if (dt > 0) this.lv.copy(this.lp).sub(o).divideScalar(dt)
       this.lantern.position.copy(hand); this.lantern.quaternion.setFromUnitVectors(new V(0, -1, 0), d.normalize()).multiply(this.qa.setFromAxisAngle(new V(0, 1, 0), this.yaw)); this.lantern.scale.setScalar(sc)
       const fl = (0.86 + 0.1 * Math.sin(time * 11) + 0.07 * Math.sin(time * 23.7)) * this.lamp; this.light!.intensity = damp(this.light!.intensity, fl * 46 * this.power, 12, dt || 0.016); (this.fire!.material as THREE.ShaderMaterial).uniforms.p.value = 7 * this.lamp
     }
