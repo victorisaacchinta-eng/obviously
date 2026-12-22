@@ -284,19 +284,23 @@ export type Act = 'left' | 'right' | 'up' | 'down' | 'jump' | 'strike' | 'hold' 
 const KEYS: Record<string, Act> = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', Space: 'jump', KeyJ: 'strike', KeyX: 'strike', KeyE: 'hold', ShiftLeft: 'run', ShiftRight: 'run', KeyL: 'later', KeyQ: 'later' }
 export class Input {
   held = new Set<Act>(); private taps = new Set<Act>(); look = { x: 0, y: 0 }; fresh = false; stick = { x: 0, y: 0 }; enabled = true; turn = { x: 0, y: 0 }; get locked() { return document.pointerLockElement !== null }
-  /** Whether this browser can hold the mouse and let it turn the view without edges. If not, the edges of the screen turn it. */
-  can = matchMedia('(pointer: fine)').matches && 'requestPointerLock' in Element.prototype
-  /** Take the mouse, so looking around has no edges. Fine if the browser says no. */
-  grab() { const s = document.getElementById('stage')!; if (matchMedia('(pointer: fine)').matches && !this.locked) try { void (s.requestPointerLock() as unknown as Promise<void> | undefined)?.catch?.(() => {}) } catch { /* edge turning still works */ } }
-  free() { if (this.locked) document.exitPointerLock() }
+  /** Whether this browser can hide the mouse and let it turn the view without edges. If not, the edges of the screen turn it. */
+  can = matchMedia('(pointer: fine)').matches && 'requestPointerLock' in Element.prototype; private want = false; private tries = 0
+  /** Called when the player takes the mouse back. In a browser that is what Esc does. */
+  onleave: () => void = () => {}
+  /** Take the mouse. A browser refuses for about a second after Esc, so it asks again for a while. */
+  grab() { this.want = true; this.tries = 8; this.reach() }
+  private reach() { if (!this.can || this.locked || !this.want || this.tries-- <= 0) return; const more = () => setTimeout(() => this.reach(), 260); try { const p = document.getElementById('stage')!.requestPointerLock() as unknown as Promise<void> | undefined; if (p?.catch) p.catch(more); else more() } catch { more() } }
+  free() { this.want = false; if (this.locked) document.exitPointerLock() }
   constructor() {
+    document.addEventListener('pointerlockchange', () => { document.body.classList.toggle('held', this.locked); if (this.locked) { if (!this.want) document.exitPointerLock() } else if (this.want) { this.want = false; this.onleave() } }); document.body.classList.toggle('nolock', !this.can)
     addEventListener('keydown', (e) => { if (!this.enabled || (e.target as HTMLElement)?.tagName === 'TEXTAREA') return; const a = KEYS[e.code]; if (!a) return; e.preventDefault(); if (!e.repeat) this.press(a) })
     addEventListener('keyup', (e) => { const a = KEYS[e.code]; if (a) this.held.delete(a) })
     addEventListener('blur', () => this.flush())
     addEventListener('pointermove', (e) => { if (this.locked) { this.turn.x += e.movementX; this.turn.y += e.movementY; this.look.x = this.look.y = 0 } else if (e.pointerType === 'mouse') { this.fresh = true; this.look.x = (e.clientX / innerWidth) * 2 - 1; this.look.y = (e.clientY / innerHeight) * 2 - 1 } })
     document.getElementById('stage')!.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') { const id = e.pointerId; let x = e.clientX, y = e.clientY; const st = e.currentTarget as HTMLElement, mv = (q: PointerEvent) => { if (q.pointerId !== id) return; this.turn.x += (q.clientX - x) * 1.6; this.turn.y += (q.clientY - y) * 1.2; x = q.clientX; y = q.clientY }, up = (q: PointerEvent) => { if (q.pointerId !== id) return; st.removeEventListener('pointermove', mv); st.removeEventListener('pointerup', up); st.removeEventListener('pointercancel', up) }; st.addEventListener('pointermove', mv); st.addEventListener('pointerup', up); st.addEventListener('pointercancel', up) } })
-    // left hits. Right holds up the lamp, which is how you block. Nothing else on the mouse does anything.
-    document.getElementById('stage')!.addEventListener('mousedown', (e) => { if (!this.enabled) return; if (!this.locked) this.grab(); if (e.button === 0) this.press('strike', true); else if (e.button === 2) this.held.add('hold') }); addEventListener('mouseup', (e) => { if (e.button === 2) this.held.delete('hold') }); addEventListener('contextmenu', (e) => e.preventDefault())
+    // left hits. Right holds up the lamp, which is how you block. A first click on a loose mouse only takes the mouse.
+    document.getElementById('stage')!.addEventListener('mousedown', (e) => { if (!this.enabled) return; const had = this.locked || !this.can; if (!this.locked) this.grab(); if (e.button === 0 && had) this.press('strike', true); else if (e.button === 2) this.held.add('hold') }); addEventListener('mouseup', (e) => { if (e.button === 2) this.held.delete('hold') }); addEventListener('contextmenu', (e) => e.preventDefault())
     document.querySelectorAll<HTMLElement>('[data-act]').forEach((b) => { const a = b.dataset.act as Act; b.addEventListener('pointerdown', (e) => { e.preventDefault(); this.press(a) }); for (const k of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(k, () => this.held.delete(a)) })
     const pad = document.getElementById('pad'); if (pad) { let id = -1; const mv = (e: PointerEvent) => { const r = pad.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * 2 - 1, y = ((e.clientY - r.top) / r.height) * 2 - 1, l = Math.max(1, Math.hypot(x, y)); this.stick.x = x / l; this.stick.y = y / l; (pad.firstElementChild as HTMLElement).style.transform = `translate(${this.stick.x * 34}px,${this.stick.y * 34}px)` }
       pad.addEventListener('pointerdown', (e) => { id = e.pointerId; pad.setPointerCapture(id); mv(e) }); pad.addEventListener('pointermove', (e) => { if (e.pointerId === id) mv(e) }); const up = () => { id = -1; this.stick.x = this.stick.y = 0; (pad.firstElementChild as HTMLElement).style.transform = '' }; pad.addEventListener('pointerup', up); pad.addEventListener('pointercancel', up) }

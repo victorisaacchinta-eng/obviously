@@ -34,6 +34,8 @@
 <div id="bars" aria-hidden="true"><i></i><i></i></div>
 <section id="choose" class="layer" role="dialog" aria-label="A question"></section>
 <button id="mute" type="button" aria-label="Sound on or off">Sound on</button>
+<button id="menu" type="button"><kbd>Esc</kbd> Menu</button>
+<p id="clickhint">Click to look around</p>
 
 <div id="touch" aria-hidden="true">
   <div id="pad"><i></i></div>
@@ -66,14 +68,30 @@
     <h1>The Sevenfold</h1>
     <p>The final boss is, obviously, you.</p>
     <p class="rule">Everyone in this city kept saying “later”, and the sun stopped. You carry the last lamp. Beat three excuses, and bring the morning back.</p>
-    <button id="begin" type="button" disabled>Lighting the lamp</button>
+    <p id="where" hidden></p>
+    <div class="row"><button id="continue" type="button" hidden>Continue</button><button id="begin" type="button" disabled>Lighting the lamp</button></div>
     <p class="keys"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk</span> <span><kbd>Shift</kbd> run</span> <span><kbd>Mouse</kbd> look</span> <span><kbd>Left click</kbd> hit</span> <span><kbd>Right click</kbd> block</span> <span><kbd>E</kbd> talk, help</span></p>
-    <p class="small">For a computer with a keyboard. About 15 to 20 minutes, best with sound. Mature themes. It asks personal questions, and you can always choose not to answer. What you write goes to an AI that shapes your game. We don't keep it.</p>
+    <p class="small">For a computer with a keyboard. About 15 to 20 minutes, best with sound. Mature themes. It asks personal questions, and you can always choose not to answer. What you write goes to an AI that shapes your game. We don't keep it. Your progress is saved by itself, only in this browser.</p>
   </div>
 </section>
 
 <section id="card" class="layer" role="status">
   <div><p id="cardsmall"></p><h2 id="cardbig"></h2><div id="cardlines"></div></div>
+</section>
+
+<section id="pause" class="layer" role="dialog" aria-modal="true" aria-labelledby="pausehead">
+  <div>
+    <h2 id="pausehead">Paused</h2>
+    <p id="pausewhere"></p>
+    <nav><button id="resume" type="button">Resume</button><button id="restart" type="button">Start this part again</button><button id="quit" type="button">Quit to the title</button><p id="kept">Your progress is saved by itself.</p></nav>
+    <form id="settings" onsubmit="return false">
+      <label for="s-mouse">Mouse speed</label><input id="s-mouse" type="range" min="0.3" max="2.5" step="0.1"><output></output>
+      <label for="s-volume">Volume</label><input id="s-volume" type="range" min="0" max="1" step="0.05"><output></output>
+      <label for="s-text">Subtitle size</label><input id="s-text" type="range" min="0.8" max="1.6" step="0.1"><output></output>
+      <label for="s-calm">Less motion</label><input id="s-calm" type="checkbox"><span>No camera shake, no flashes</span>
+    </form>
+    <dl><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>walk</dd><dt><kbd>Shift</kbd></dt><dd>hold to run</dd><dt><kbd>Mouse</kbd></dt><dd>look around</dd><dt><kbd>Left click</kbd></dt><dd>hit</dd><dt><kbd>Right click</kbd></dt><dd>hold to block</dd><dt><kbd>E</kbd></dt><dd>talk, help, drop the gold</dd><dt>Any key</dt><dd>skip a scene</dd></dl>
+  </div>
 </section>
 
 <section id="end" class="layer">

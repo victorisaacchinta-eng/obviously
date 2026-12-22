@@ -1,7 +1,14 @@
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 /** The test robot reads faster than people do. */
 export const pace = { k: 1 }
-export const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms * pace.k))
+/** Time as the player feels it. It stands still while the game is paused. */
+let lost = 0, frozenAt = 0
+const clock = () => (frozenAt || performance.now()) - lost
+export const frozen = () => frozenAt > 0
+export function freeze(on: boolean) { if (on && !frozenAt) frozenAt = performance.now(); else if (!on && frozenAt) { lost += performance.now() - frozenAt; frozenAt = 0 } }
+/** Starting a realm again: everything that was waiting before this moment waits for ever, so the old run of it can never speak again. */
+export const life = { n: 0 }
+export const wait = (ms: number) => new Promise<void>((r) => { const my = life.n, end = clock() + ms * pace.k, go = () => { if (my !== life.n) return; const left = end - clock(); if (left < 1) r(); else setTimeout(go, frozenAt ? 90 : left) }; setTimeout(go, ms * pace.k) })
 
 /** What each control is called. Hints are written with {names} in them, so a key is only ever named here. */
 const KEYS: Record<string, string> = { hold: '<kbd>E</kbd>', hit: '<kbd class="click"><svg viewBox="0 0 20 28" aria-label="Left click"><path d="M9.4 1.5A8 8 0 0 0 2 9.5V12h7.4z" fill="currentColor"/><rect x="1.5" y="1.5" width="17" height="25" rx="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M2 12.6h16M10 2v10.6" stroke="currentColor" stroke-width="1.4"/></svg></kbd>', rmb: '<kbd class="click"><svg viewBox="0 0 20 28" aria-label="Right click"><path d="M10.6 1.5A8 8 0 0 1 18 9.5V12h-7.4z" fill="currentColor"/><rect x="1.5" y="1.5" width="17" height="25" rx="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M2 12.6h16M10 2v10.6" stroke="currentColor" stroke-width="1.4"/></svg></kbd>' }
@@ -25,8 +32,12 @@ export class UI {
 
   /** True while the game has the camera and the player may hurry it along. */
   cut = false; private resting: (() => void)[] = []; private since = 0
-  skip() { if (!this.cut || performance.now() - this.since < 350) return false; for (const f of this.resting.splice(0)) f(); this.since = performance.now(); return true }
+  skip() { if (!this.cut || frozen() || performance.now() - this.since < 350) return false; for (const f of this.resting.splice(0)) f(); this.since = performance.now(); return true }
   private rest(ms: number) { this.since = performance.now(); return new Promise<void>((r) => { this.resting.push(r); void wait(ms).then(r) }) }
+  /** Takes a question or a card off the screen without answering it. */
+  private closing: (() => void) | null = null
+  /** An empty screen, as if nothing had been said yet. */
+  reset() { this.closing?.(); this.closing = null; this.resting = []; this.hush(); this.hint(''); this.call(''); this.mark(''); this.goal(''); this.places([]); this.count('', null); this.meter('', null); this.owner = ''; this.bars(false); this.thinking(false); for (const id of ['ask', 'choose', 'card', 'care', 'realm']) this.show(id, false) }
   /** One line of narration. Later lines replace earlier ones. */
   async say(text: string, ms = 3600, who = '', id?: string) {
     const my = ++this.token, el = $('line')
@@ -78,11 +89,11 @@ export class UI {
       const box = $<HTMLTextAreaElement>('answer'), form = $<HTMLFormElement>('askform'), skip = $<HTMLButtonElement>('skip'), row = $('options'), own = (on: boolean) => { form.classList.toggle('own', on); if (on) setTimeout(() => box.focus({ preventScroll: true }), 60) }
       $('kicker').textContent = o.kicker ?? ''; $('question').textContent = o.question; $('help').textContent = o.help ?? ''
       box.value = ''; box.placeholder = o.placeholder ?? 'Type one short sentence'; box.setAttribute('aria-label', o.question); $('send').textContent = o.button ?? 'Say it'; skip.hidden = o.skip === null; skip.textContent = o.skip ?? "I'd rather not say"
-      const end = (text: string, i: number) => { removeEventListener('keydown', key, true); form.onsubmit = (e) => e.preventDefault(); skip.onclick = null; box.onkeydown = null; box.blur(); this.show('ask', false); resolve({ text, i }) }
+      const shut = () => { removeEventListener('keydown', key, true); form.onsubmit = (e) => e.preventDefault(); skip.onclick = null; box.onkeydown = null; box.blur(); this.show('ask', false) }, end = (text: string, i: number) => { this.closing = null; shut(); resolve({ text, i }) }; this.closing = shut
       const t0 = performance.now(), pick = (i: number) => { if (performance.now() - t0 < 450) return; if (i < o.options.length) end(o.options[i], i); else own(true) }, all = // a click that was meant for the fight must not answer the question
          [...o.options, o.own ?? 'Write my own']
       row.replaceChildren(...all.map((t, i) => { const q = document.createElement('button'), k = document.createElement('kbd'); q.type = 'button'; k.textContent = String(i + 1); if (i === o.options.length) q.className = 'mine'; q.append(k, t); q.onclick = () => pick(i); return q }))
-      const key = (e: KeyboardEvent) => { if (form.classList.contains('own')) return; const i = Number(e.code.slice(-1)) - 1; if (/^(Digit|Numpad)[1-9]$/.test(e.code) && i < all.length) { e.preventDefault(); e.stopPropagation(); pick(i) } }; addEventListener('keydown', key, true)
+      const key = (e: KeyboardEvent) => { if (frozen() || form.classList.contains('own')) return; const i = Number(e.code.slice(-1)) - 1; if (/^(Digit|Numpad)[1-9]$/.test(e.code) && i < all.length) { e.preventDefault(); e.stopPropagation(); pick(i) } }; addEventListener('keydown', key, true)
       $('back').onclick = () => own(false); $('back').hidden = !o.options.length
       form.onsubmit = (e) => { e.preventDefault(); const v = box.value.trim(); if (v) end(v, -1); else box.focus() }
       box.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit() } }
@@ -90,13 +101,13 @@ export class UI {
     })
   }
   /** The story so far, in plain words, on an empty screen. Lines are set as text first, so nothing a player typed can be markup. */
-  async card(small: string, big: string, lines: string[], ms: number) { $('cardsmall').textContent = small; $('cardbig').textContent = big; $('cardlines').replaceChildren(...lines.map((t) => { const p = document.createElement('p'); p.textContent = t; if (/\{\w+\}/.test(t)) p.innerHTML = this.words(p.innerHTML); return p })); this.show('card', true); await wait(1200); await Promise.race([wait(ms), new Promise<void>((r) => { const go = () => { removeEventListener('keydown', go); removeEventListener('pointerdown', go); r() }; addEventListener('keydown', go); addEventListener('pointerdown', go) })]); this.show('card', false); await wait(500) }
+  async card(small: string, big: string, lines: string[], ms: number) { $('cardsmall').textContent = small; $('cardbig').textContent = big; $('cardlines').replaceChildren(...lines.map((t) => { const p = document.createElement('p'); p.textContent = t; if (/\{\w+\}/.test(t)) p.innerHTML = this.words(p.innerHTML); return p })); this.show('card', true); await wait(1200); await new Promise<void>((r) => { const shut = () => { this.closing = null; removeEventListener('keydown', go); removeEventListener('pointerdown', go) }, go = (e: Event) => { if (frozen() || (e as KeyboardEvent).code === 'Escape' || (e.target as HTMLElement)?.closest?.('#menu, #mute')) return; shut(); r() }; this.closing = shut; addEventListener('keydown', go); addEventListener('pointerdown', go); void wait(ms).then(() => { shut(); r() }) }); this.show('card', false); await wait(500) }
   /** A question asked face to face. Three answers, no right one. Keys 1 to 3, or tap. */
   choose(who: string, text: string, options: string[]): Promise<number> {
     this.hush(); return new Promise((resolve) => {
       const box = $('choose'); box.replaceChildren(); const b = document.createElement('b'), p = document.createElement('p'), row = document.createElement('div'); b.textContent = who; p.textContent = text; box.append(b, p, row)
-      const t0 = performance.now(), end = (i: number) => { if (performance.now() - t0 < 450) return; removeEventListener('keydown', key, true); this.show('choose', false); resolve(i) }, key = (e: KeyboardEvent) => { const i = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code); if (i >= 0 && i < options.length) { e.preventDefault(); e.stopPropagation(); end(i) } }
-      options.forEach((o, i) => { const q = document.createElement('button'), k = document.createElement('kbd'); q.type = 'button'; k.textContent = String(i + 1); q.append(k, o); q.onclick = () => end(i); row.append(q) }); addEventListener('keydown', key, true); this.show('choose', true)
+      const t0 = performance.now(), shut = () => { this.closing = null; removeEventListener('keydown', key, true); this.show('choose', false) }, end = (i: number) => { if (performance.now() - t0 < 450) return; shut(); resolve(i) }, key = (e: KeyboardEvent) => { if (frozen()) return; const i = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code); if (i >= 0 && i < options.length) { e.preventDefault(); e.stopPropagation(); end(i) } }
+      options.forEach((o, i) => { const q = document.createElement('button'), k = document.createElement('kbd'); q.type = 'button'; k.textContent = String(i + 1); q.append(k, o); q.onclick = () => end(i); row.append(q) }); this.closing = shut; addEventListener('keydown', key, true); this.show('choose', true)
     })
   }
   /** Black bars slide in when the game takes the camera for a moment. */

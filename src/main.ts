@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { Sound } from './audio.js'
-import { UI, pace, wait } from './ui.js'
+import { UI, freeze, life, pace, wait } from './ui.js'
 import { Prints, World, at, clamp, damp, kit, loadKit, many, rand, scanned, shaft, smooth, weather } from './engine.js'
 import { Figure } from './figure.js'
 import { Walls } from './walls.js'
@@ -16,6 +16,13 @@ const music = (m: Mix[0], o?: Mix[1]) => sound.score?.only(m, o), hush = (s: num
 const V = THREE.Vector3, Q = new URLSearchParams(location.search), TEST = Q.has('test')
 const sound = new Sound(), ui = new UI(), world = new World(document.getElementById('stage') as HTMLCanvasElement, sound, ui), input = world.input
 const $ = (id: string) => document.getElementById(id)!
+
+// ---------------------------------------------------------------- what the player likes. Kept in this browser
+const TASTE = 'the-sevenfold-settings', taste = { mouse: 1, volume: 1, text: 1, calm: world.reduced }
+try { const t = JSON.parse(localStorage.getItem(TASTE) ?? '{}') as Partial<typeof taste>; for (const k of ['mouse', 'volume', 'text'] as const) if (typeof t[k] === 'number' && isFinite(t[k])) taste[k] = t[k]; if (typeof t.calm === 'boolean') taste.calm = t.calm } catch { /* nothing kept yet */ }
+function liked(save = true) { sound.volume(taste.volume); world.reduced = taste.calm; document.documentElement.style.setProperty('--sub', String(taste.text)); document.body.classList.toggle('calm', taste.calm); if (save) try { localStorage.setItem(TASTE, JSON.stringify(taste)) } catch { /* a private window */ } }
+for (const [k, show] of [['mouse', (v: number) => `${v.toFixed(1)}×`], ['volume', (v: number) => `${Math.round(v * 100)}%`], ['text', (v: number) => `${Math.round(v * 100)}%`]] as const) { const e = document.getElementById(`s-${k}`) as HTMLInputElement, o = e.nextElementSibling as HTMLElement, put = () => { o.textContent = show(taste[k]); e.style.setProperty('--at', `${((taste[k] - Number(e.min)) / (Number(e.max) - Number(e.min))) * 100}%`) }; e.value = String(taste[k]); put(); e.oninput = () => { taste[k] = Number(e.value); put(); liked() } }
+{ const e = document.getElementById('s-calm') as HTMLInputElement; e.checked = taste.calm; e.onchange = () => { taste.calm = e.checked; liked() } } liked(false)
 
 // ---------------------------------------------------------------- the player
 let hero!: Figure
@@ -42,7 +49,7 @@ function shot(p: [number, number, number], l: [number, number, number], d = 0, p
 function camera(dt: number, snap = false) {
   const lk = you.locked ? 0 : 1, tx = input.turn.x, ty = input.turn.y; input.turn.x = input.turn.y = 0
   if (lk && input.enabled) { // the mouse turns the world; walking sideways swings the camera round after you
-    orbit.yaw -= tx * 0.0026; orbit.pitch = clamp(orbit.pitch + ty * 0.0021, -0.55, 0.62); orbit.idle = tx || ty ? 0 : orbit.idle + dt; const ax = input.axis(), foe = watch?.()
+    orbit.yaw -= tx * 0.0026 * taste.mouse; orbit.pitch = clamp(orbit.pitch + ty * 0.0021 * taste.mouse, -0.55, 0.62); orbit.idle = tx || ty ? 0 : orbit.idle + dt; const ax = input.axis(), foe = watch?.()
     if (foe) { // in a fight the eye stays on the one who is about to swing, unless the player is looking somewhere on purpose
       const want = Math.atan2(you.x - foe.x, you.z - foe.z), off = Math.atan2(Math.sin(want - orbit.yaw), Math.cos(want - orbit.yaw)); if (orbit.idle > 0.5 && Math.abs(off) > foe.slack) orbit.yaw += (off - Math.sign(off) * foe.slack) * (1 - Math.exp(-3.4 * dt)); if (orbit.idle > 1) orbit.pitch = damp(orbit.pitch, 0, 0.8, dt)
     } else if (orbit.idle > 0.5) orbit.yaw -= ax.x * dt * 1.15
@@ -114,7 +121,7 @@ const secs = (s: number) => { let t = 0; const e = world.time + (TEST ? s * 0.25
 /** A pause in a scene. Any key ends it. The big moments use secs() instead, and cannot be hurried. */
 let hurried = 0; const beat = (s: number) => { const n = hurried; return until(() => hurried > n, TEST ? s * 0.25 : s) }
 let solemn = false
-for (const k of ['keydown', 'pointerdown'] as const) addEventListener(k, (e) => { if ((e as KeyboardEvent).repeat || !ui.cut) return; if (ui.skip()) { hurried++; sound.voices?.stop() } })
+for (const k of ['keydown', 'pointerdown'] as const) addEventListener(k, (e) => { if ((e as KeyboardEvent).repeat || !ui.cut || paused || (e as KeyboardEvent).code === 'Escape' || (e.target as HTMLElement)?.closest?.('#menu, #mute')) return; if (ui.skip()) { hurried++; sound.voices?.stop() } })
 
 // ---------------------------------------------------------------- effects
 class Bits { // stone and marble breaking
@@ -144,15 +151,16 @@ function carved(text: string, w: number, h: number, ink = 'rgba(12,14,18,.92)', 
 
 // ---------------------------------------------------------------- scenes
 async function enter(place: sets.Place, y: (x: number, z: number) => number, look: Partial<typeof you>) {
-  walls.clear(); ui.mark(''); ui.call(''); ui.count('', null); setGoal(''); brake = null; slow = 0; watch = null; ui.foe('', null); Object.assign(cam, EYE)
+  loaded = false; walls.clear(); ui.mark(''); ui.call(''); ui.count('', null); setGoal(''); brake = null; slow = 0; watch = null; ui.foe('', null); Object.assign(cam, EYE)
   for (const o of others.splice(0)) o.remove(); blocks = []; tick = () => {}; auto = null; cam.shot = null; focus = null; poseHold = 0; world.sky.u.stars.value = 0
   Object.assign(you, { speed: 1, heavy: 0, face: null, stun: 0, locked: true, minX: -4, maxX: 4, minZ: -200, maxZ: 6 }, look); world.clear(); groundY = y; hero.add(world.scene); hero.offYaw = 0; hero.bow = 0; hero.lamp = 1; input.flush()
   bits.add(); prints.clear(); soft = place === 'shore' || place === 'sloth' || place === 'wrath'; prints.col.set(place === 'sloth' ? '#3a4a60' : '#0c0a09'); world.scene.add(dust.pts, sparks.pts, prints.mesh); sound.setMood(place === 'crossing' || place === 'void' ? 'self' : place); posts = []; bound = null; folk.length = 0; marks.length = 0; orbit.yaw = orbit.pitch = 0; cam.yaw = 0; assist = place !== 'crossing'; input.fresh = false; input.look.x = input.look.y = 0; shatter.add()
 }
 async function other(look: ConstructorParameters<typeof Figure>[0], x: number, z: number, yaw: number) { const f = await new Figure(look).build(); f.add(world.scene); f.place(x, groundY(x, z), z, yaw); others.push(f); return f }
 /** Compile and upload everything while the screen is still dark. */
-async function ready() { walls.build(world.scene, you, groundY); camera(0.016, true); world.follow(hero.pos); try { await world.renderer.compileAsync(world.scene, world.cam) } catch { /* the first frame will compile it */ } await secs(0.12) }
-async function care<T>(f: () => Promise<T>, plain: T): Promise<T> { try { return await f() } catch (e) { if (!(e instanceof oracle.Care)) throw e; ui.thinking(false); input.enabled = false; await ui.care(); input.enabled = true; return plain } }
+let loaded = false
+async function ready() { walls.build(world.scene, you, groundY); camera(0.016, true); world.follow(hero.pos); try { await world.renderer.compileAsync(world.scene, world.cam) } catch { /* the first frame will compile it */ } await secs(0.12); loaded = true }
+async function care<T>(f: () => Promise<T>, plain: T): Promise<T> { const my = life.n; try { const v = await f(); return my === life.n ? v : await new Promise<T>(() => {}) } catch (e) { if (!(e instanceof oracle.Care)) throw e; ui.thinking(false); input.enabled = false; await ui.care(); input.enabled = true; return plain } }
 async function ask(o: Parameters<UI['ask']>[0]) { input.enabled = false; input.free(); input.flush(); ui.hint(''); if (TEST && !Q.has('hands')) { await secs(1); input.enabled = true; const say = Q.get('say'); return say ? { text: say, i: -1 } : { text: o.options[0] ?? '', i: o.options.length ? 0 : -2 } } const a = await ui.ask(o); input.flush(); input.enabled = true; input.grab(); return a }
 /** The same card everywhere: where the player is in the story, in words anyone can follow. Any key moves on. */
 async function card(small: string, big: string, lines: string[], ms = 6500) { you.locked = true; ui.hint(''); await ui.card(small, big, lines, TEST ? 400 : ms) }
@@ -279,7 +287,7 @@ async function shore(set: Awaited<ReturnType<typeof sets.buildShore>>) {
   void ui.fade(false, 1200); void ui.say('Long ago the city had eight keepers, one for each night of the lamp.', 5200); await beat(3); step = 1; cam.shot = null; you.locked = false; gate()
   await until(() => you.z < -86 && !(big && wide(big))); you.locked = true; setGoal(''); weight.road = set.kn.spots.length; weight.roadLit = pl.count(); sound.play('bell'); void walkTo(0, -97, 0.9); shot([1.3, 1.5, -86.4], [0, 3.2, -96], 0, undefined, undefined, 1.6); await stonesReadyOr(); await beat(1.8); ui.flash('light'); await ui.fade(true, 700)
 }
-const stonesReadyOr = () => Promise.race([stonesReady, wait(9500)])
+const stonesReadyOr = () => { const my = life.n; return new Promise<void>((r) => { const go = () => { if (my === life.n) r() }; void stonesReady.then(go); void wait(9500).then(go) }) }
 let flicker = 0, stop = 0, punch = 0, slow = 0
 /** While this returns true the world all but stops, and only the player's hands are watched. */
 let brake: null | ((real: number) => boolean) = null
@@ -537,6 +545,8 @@ async function passage(w: Way) {
 // ================================================================ The Self
 /** Why the mask held, in plain words, so the next answer can be better. */
 const heldWhy = (v: oracle.Heard | null, i: number) => (i === -2 ? 'You said nothing. That is what the mask wants.' : i >= 0 ? 'The mask holds. That is one more excuse. It is about someone or something else, not you.' : !v!.answers ? 'The mask holds. That does not answer the question.' : v!.blamed ? 'The mask holds. You put it on someone else.' : 'The mask holds. That is what happened. Say why, and say your own part in it.')
+/** How many excuses he has already been faced with. */
+let faced = 0
 async function self() {
   await enter('self', () => 0, { minX: -14, maxX: 14, minZ: -17, maxZ: 11 }); const set = await sets.buildSelf(world); warp(0, 7); wind.set(0.4, 0, 0.3)
   // You both fight inside one ring of shallow water. Neither of you can back out of reach of the other.
@@ -599,9 +609,10 @@ async function self() {
   /** They stand face to face, still, inside the ring. Whoever is talking, nobody walks out of the picture. */
   const meet = (gap = 2.1) => { const d = dist(), ux = (you.x - ox) / d, uz = (you.z - oz) / d; let mx = (you.x + ox) / 2, mz = (you.z + oz) / 2 - MID; const k = Math.min(1, (RING - 2.6) / (Math.hypot(mx, mz) || 1)); mx *= k; mz = mz * k + MID; mode = 'open'; kx = kz = 0; ox = mx - (ux * gap) / 2; oz = mz - (uz * gap) / 2; o.place(ox, 0, oz, Math.atan2(ux, uz)); warp(mx + (ux * gap) / 2, mz + (uz * gap) / 2, Math.atan2(-ux, -uz)) }
   const two = (a = 1, side = false) => both(o, a, side)
-  meet(); two(); sting('hook', 0.9, 0.86); sound.play('bell'); void ui.title('The Other', 'He makes your excuses. He is you.'); await beat(3.6); const saw = weight.ignored; await ui.say('There you are. Everyone always expects a monster.', 4200, 'The Other'); two(-1, true); if (weight.road) await ui.say(weight.roadLit ? `${weight.road} people knelt on the road in, holding out a hand. You stopped for ${weight.roadLit}. I counted, since you did not.` : `${weight.road} people knelt on the road in, holding out a hand. You did not stop once.`, 6000, 'The Other', 'o2'); else await ui.say(saw ? `Inside, ${saw} more. ${saw === 1 ? 'You know which one' : 'You saw every one of them'}. You had somewhere to be.` : 'Inside, you left no one behind. So you do know how. That is what makes the rest of it interesting.', 6200, 'The Other', saw ? 'o3' : 'o4')
   if (!ledger.length) for (const realm of ['sloth', 'greed', 'wrath'] as const) ledger.push({ realm, did: 'You came straight here.', facts: 'walked straight to the last guard', truth: '' }); ui.beaten(ledger.length)
-  await card('The last guard', 'This is The Other. He is you.', ['He is the one who makes your excuses. Beat him, and the morning comes.', 'Your sword cannot hurt him. He will use each excuse once more: beat it the way you did behind its door, then tell him the truth.'], 13000)
+  for (const r of ledger.slice(0, faced)) if (r.truth) { o.crack(); cracked++; if (r.realm === 'wrath') o.disarm() } // picked up again where it was left
+  meet(); two(); sting('hook', 0.9, 0.86); if (!faced) { sound.play('bell'); void ui.title('The Other', 'He makes your excuses. He is you.') } await beat(faced ? 0.8 : 3.6); if (faced) { if (faced < ledger.length) await ui.say('Listen.', 1500, 'The Other') } else { const saw = weight.ignored; await ui.say('There you are. Everyone always expects a monster.', 4200, 'The Other'); two(-1, true); if (weight.road) await ui.say(weight.roadLit ? `${weight.road} people knelt on the road in, holding out a hand. You stopped for ${weight.roadLit}. I counted, since you did not.` : `${weight.road} people knelt on the road in, holding out a hand. You did not stop once.`, 6000, 'The Other', 'o2'); else await ui.say(saw ? `Inside, ${saw} more. ${saw === 1 ? 'You know which one' : 'You saw every one of them'}. You had somewhere to be.` : 'Inside, you left no one behind. So you do know how. That is what makes the rest of it interesting.', 6200, 'The Other', saw ? 'o3' : 'o4')
+  await card('The last guard', 'This is The Other. He is you.', ['He is the one who makes your excuses. Beat him, and the morning comes.', 'Your sword cannot hurt him. He will use each excuse once more: beat it the way you did behind its door, then tell him the truth.'], 13000) }
   /** You at one end of the ring, him at the other. */
   const line = (gap: number) => { shatter.add(); ox = 0; oz = MID - gap / 2; kx = kz = back = 0; o.release(0.2); o.place(ox, 0, oz, 0); warp(0, MID + gap / 2, Math.PI); orbit.yaw = cam.yaw = orbit.pitch = 0; you.guard = you.heavy = hero.bow = 0 }
   const gold = many(kit.coin, new THREE.MeshStandardMaterial({ color: '#ffb84a', metalness: 1, roughness: 0.28, emissive: '#ff9a30', emissiveIntensity: 0.25 }), Array.from({ length: 40 }, () => new THREE.Matrix4().makeScale(0, 0, 0))); gold.frustumCulled = false; gold.userData.moves = true; world.scene.add(gold)
@@ -626,7 +637,7 @@ async function self() {
   /** “It is their fault”: he blames you with the sword. It ends when you do not hit back. */
   const fault = (i: number): Round => { line(4.6); mode = 'near'; t = 1; guards = 0; need = 3 - i; quick = 1.05 - i * 0.05; return { call: 'He blames you. Do not hit back. Hold {block} when he swings.', how: 'Hold {block} when he swings.', note: 'It falls when your light stops his sword', left: () => need - guards, total: () => need, over: () => guards >= need } }
   const ROUND = { sloth: later, greed: other2, wrath: fault }, SAYS = { sloth: 'You were not supposed to say that out loud.', greed: 'That one hurt. Good.', wrath: 'You stayed. That will do. Nobody ever stays.' }
-  for (let i = 0; i < ledger.length; i++) {
+  for (let i = faced; i < ledger.length; i++) {
     const r = ledger[i], P = PLAIN[r.realm], K = given.picks[r.realm], said1 = care(() => oracle.voice(r.realm, (r.facts + ' ' + told.filter((_, n) => n % 3 === i || told.length < 3).map((x) => `They also ${x.told}.`).join(' ')).slice(0, 395), given.name), 'You are fine. Good. Let us leave it there.')
     // first the excuse itself, once more
     if (i) await ui.fade(true, 260); cam.shot = null; focus = null; name = `“${P.excuse}”`; round = ROUND[r.realm](i); you.face = Math.PI; camera(0, true); resolve = Math.max(resolve, 0.7); you.locked = false; if (i) void ui.fade(false, 350); setGoal('Beat The Other'); ui.call(round.call, 'loud'); unsay(9); let again = world.time + 16, left = round.left()
@@ -644,6 +655,7 @@ async function self() {
         await ui.say(SAYS[r.realm], 2600, 'The Other'); solemn = false; if (v?.reply) await ui.say(v.reply, Math.max(3000, v.reply.length * 66), 'The Other'); break }
       if (tries && (a.i === -2 || tries >= 3)) { await ui.say('Good. Quiet is where I live.', 2600, 'The Other'); break } // nobody is kept here against their will; the mask just stays on
       why = heldWhy(v, a.i); if (a.i >= 0) opts = opts.filter((x) => x !== a.text); sound.play('hurt'); ui.flash('hurt'); world.shake = 0.7; await ui.say(tries ? 'There. That is better. Stay with me.' : 'Yes. None of it was you.', 2400, 'The Other') }
+    faced = i + 1; keep()
   }
   o.release(0.3)
   meet(); const D = dist(), wx = (you.x - ox) / D, wz = (you.z - oz) / D; two(1, true); music({ shore: 0.3 }, { from: 0, fade: 6, tone: 3000 }); await secs(1.4); await ui.say(OTHER.first, 4200, 'The Other'); await ui.say('I was only ever trying to keep you from feeling it.', 4600, 'The Other'); await ui.say('I am very tired.', 3200, 'The Other')
@@ -660,10 +672,44 @@ async function dawn() {
   solemn = true; ui.end({ thing: given.name, all: ledger.every((r) => r.truth), rows: ledger.map((r) => ({ excuse: `“${PLAIN[r.realm].excuse}”`, did: r.did, truth: r.truth })), note: weight.helped + met ? `On the way you shared your light with ${weight.helped} ${weight.helped === 1 ? 'person' : 'people'} and walked past ${met}.` : '', step: `The game is over, but ${given.name === oracle.NOTHING.name ? 'the real thing' : given.name} is still there. First step: ${given.steps[0].toLowerCase()}.` }, () => location.reload())
 }
 
+// ================================================================ what is remembered
+const SAVE = 'the-sevenfold'
+/** Everything a realm can change. Kept in this browser only, so a closed tab is not the end of the game. */
+const state = () => JSON.parse(JSON.stringify({ done: [...done], ledger, weight, told, met: [...met], seen: [...seenMarks], faced })) as { done: string[]; ledger: Row[]; weight: typeof weight; told: typeof told; met: string[]; seen: string[]; faced: number }
+function put(s: ReturnType<typeof state>) { for (const [set, list] of [[done, s.done], [met, s.met], [seenMarks, s.seen]] as const) { set.clear(); for (const x of list) set.add(x) } ledger.splice(0, ledger.length, ...s.ledger); told.splice(0, told.length, ...s.told); Object.assign(weight, s.weight); faced = s.faced ?? 0 }
+type Where = 'shore' | Way | 'crossing' | 'dawn'
+type Saved = ReturnType<typeof state> & { v: number; at: number; given: oracle.Stones; where: Where }
+let where: Where = 'shore', keeps = false
+function save() { if (!keeps) return; try { localStorage.setItem(SAVE, JSON.stringify({ v: 1, at: Date.now(), given, where, ...state() })) } catch { /* a private window: the game still plays, it only cannot remember */ } }
+/** Write down how far the player has come. From here on, starting this part again starts here. */
+function keep(w: Where = where) { where = w; if (part) part.was = state(); save() }
+function saved(): Saved | null { try { const s = JSON.parse(localStorage.getItem(SAVE) ?? 'null') as Saved | null; return s && s.v === 1 && Date.now() - s.at < 14 * 864e5 && s.given.steps.length === 5 && s.given.picks.wrath.honest.length === 2 && Array.isArray(s.ledger) && s.ledger.length === s.done.length ? s : null } catch { return null } }
+const forget = () => { try { localStorage.removeItem(SAVE) } catch { /* nothing to forget */ } }
+const soFar = (n: number) => (n ? `${n} of 3 excuses beaten` : 'No excuse beaten yet'), AT: Record<Where, string> = { shore: 'on the shore', crossing: 'at the crossing', sloth: 'behind the door of “Later”', greed: 'behind the door of “I wanted something else more”', wrath: 'behind the door of “It is their fault”', self: 'with the last guard', dawn: 'in the morning' }
+
+// ================================================================ the pause
+let playing = false, paused = false, pausedAt = 0, leaving = false, stale = false
+/** Which part is being played, and how things stood at its door. */
+let part: null | { f: () => Promise<unknown>; end: (v: unknown) => void; was: ReturnType<typeof state> } = null
+function play<T>(f: () => Promise<T>) { return new Promise<T>((end) => { part = { f, end: end as (v: unknown) => void, was: state() }; run() }) }
+function run() { const p = part!, my = life.n; void p.f().then((v) => { if (my === life.n) p.end(v) }, (e) => { console.error(e); $('line').textContent = 'Something broke. Press Esc and start this part again.'; $('line').classList.add('on'); loaded = true }) }
+function pause(on: boolean) {
+  if (!playing || on === paused) return; paused = on; pausedAt = performance.now(); freeze(on); sound.hold(on); ui.show('pause', on); input.flush(); input.turn.x = input.turn.y = 0
+  if (on) { input.free(); $('pausewhere').textContent = given === oracle.NOTHING ? '' : `You keep putting off ${given.name}. ${soFar(done.size)}.`; ($('restart') as HTMLButtonElement).hidden = !part || !loaded; $('resume').focus({ preventScroll: true }) } else if (input.enabled) input.grab()
+}
+/** The same part from its door, with everything it changed put back. */
+function restart() { if (!part || !loaded) return; life.n++; waits.length = 0; sound.voices.stop(); put(part.was); ui.reset(); auto = null; brake = null; slow = stop = punch = 0; solemn = false; poseHold = 0; tick = () => {}; you.locked = true; you.guard = 0; hero.release(0.01); hero.ready = hero.brace = 0; input.enabled = true; pause(false); void ui.fade(true, 250).then(run) }
+input.onleave = () => pause(true)
+addEventListener('keydown', (e) => { if (e.code !== 'Escape' || !playing) return; e.preventDefault(); if (performance.now() - pausedAt > 350) pause(!paused) }, true)
+addEventListener('blur', () => pause(true)); document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true) }); addEventListener('resize', () => { stale = true })
+addEventListener('beforeunload', (e) => { if (playing && !leaving) e.preventDefault() })
+
 // ================================================================ start
 let last = 0
 function frame(now: number) {
-  requestAnimationFrame(frame); const raw = Math.min(0.25, (now - last) / 1000 || 0.016); last = now; step(Math.min(raw, 0.05)); world.adapt(raw)
+  requestAnimationFrame(frame); const raw = Math.min(0.25, (now - last) / 1000 || 0.016); last = now
+  if (paused) { if (stale) { stale = false; world.render(0) } return } // the world stands still, and stays on the screen
+  step(Math.min(raw, 0.05)); world.adapt(raw)
 }
 function step(real: number) {
   let dt = real; if (stop > 0) { stop -= real; dt = real * 0.06 } if (slow > 0) { slow -= real; dt *= 0.35 } if (brake) { if (brake(real)) dt = real * 0.05; else brake = null } punch = Math.max(0, punch - real * 4.5); const fov = (world.cam.aspect < 1 ? 60 : 46) - punch * punch * 5 * (world.reduced ? 0 : 1) + Math.min(1, Math.hypot(you.vx, you.vz) / 5) * 3; if (Math.abs(fov - world.cam.fov) > 0.02) { world.cam.fov = damp(world.cam.fov, fov, 14, real); world.cam.updateProjectionMatrix() } world.film.mOut.uniforms.warp.value = punch * 0.6
@@ -675,23 +721,30 @@ function step(real: number) {
 async function main() {
   if (TEST && Q.has('fast')) pace.k = 0.1
   ui.voice = (text, id) => { const k = id ?? LINES[text]; return k ? sound.speak(k, k[0] === 'o' ? 0.12 : k[0] === 'c' ? 0.7 : k[0] === 'n' ? 0.22 : 1.1) : 0 }
-  const begin = $('begin') as HTMLButtonElement; $('mute').onclick = () => { $('mute').textContent = sound.toggle() ? 'Sound off' : 'Sound on' }; $('ideas').onclick = () => { $('ideatext').hidden = !$('ideatext').hidden }
+  const begin = $('begin') as HTMLButtonElement; $('mute').onclick = () => { $('mute').textContent = sound.toggle() ? 'Sound off' : 'Sound on' }; $('menu').onclick = () => pause(true); $('resume').onclick = () => pause(false); $('restart').onclick = restart; $('quit').onclick = () => { leaving = true; location.href = location.pathname }; $('ideas').onclick = () => { $('ideatext').hidden = !$('ideatext').hidden }
   await Promise.all([loadKit(), document.fonts.ready])
   prints = new Prints(); bits = new Bits(260, scanned('worn_rock_natural_01', { tint: '#9aa0a8', macro: 0.4 })); dust = new Puff(420, '#c9d2dc', 0.34, false, 0.25); sparks = new Puff(420, '#ff9a3d', 0.03, true, 0.7)
   shatter = new Shatter(scanned('dark_rock_02', { tint: '#a9b0b8', cover: 0.5, coverCol: '#e8eef6', macro: 0.6, normal: 1.3, repeat: 0.6 })); hero = await new Figure({ cloak: '#37312d', lamp: 'lit', sword: true, armour: true }).build(); hero.onStep = () => { sound.play('step'); if (!soft) return; foot = -foot; const c = Math.cos(hero.yaw), q = Math.sin(hero.yaw), x = hero.pos.x + c * 0.1 * foot + q * 0.12, z = hero.pos.z - q * 0.1 * foot + c * 0.12, y = groundY(x, z); prints.add(x, y, z, hero.yaw, 0); dust.burst(new V(x, y + 0.04, z), world.mood === sets.MOODS.sloth ? 5 : 2, 0.32, 0.07, 0.5) }
   await enter('shore', sets.shoreY, {}); const set = await sets.buildShore(world); warp(0, -27); let idle = true; tick = (dt) => set.kn.tick(dt)
   shot([0.15, 0.95, -20.5], [0, 4.6, -60], 26, [-0.25, 1.35, -24.0], [0, 4.2, -60], 6); camera(0, true); world.follow(hero.pos); try { await world.renderer.compileAsync(world.scene, world.cam) } catch { /* compiled on first frame */ } last = performance.now(); requestAnimationFrame(frame)
   void ui.fade(false, 1800); begin.disabled = false; begin.textContent = 'Carry the lamp'; document.title = 'The Sevenfold'; if (TEST) Object.assign(window, { READY: 1 })
-  const from = Q.get('realm'); if (!TEST) await new Promise<void>((r) => (begin.onclick = () => r())); sound.start(); sound.recorded = true; sound.setMood('shore'); for (const c of ['unlit', 'shore', 'hook', 'wail', 'face'] as const) void sound.score.load(c); sound.voices.preload(''); ui.show('title', false); ui.show('touch', true); idle = false; void idle
+  const from = Q.get('realm'), kept = from || (TEST && !Q.has('save')) ? null : saved(), cont = $('continue') as HTMLButtonElement
+  if (kept) { $('where').textContent = `You stopped ${AT[kept.where]}. ${soFar(kept.done.length)}.`; $('where').hidden = cont.hidden = false; begin.textContent = 'Start again'; begin.className = 'quiet'; cont.focus({ preventScroll: true }) }
+  const on = TEST ? !!kept : await new Promise<boolean>((r) => { begin.onclick = () => r(false); cont.onclick = () => r(true) }); playing = true; document.body.classList.add('playing')
+  sound.start(); sound.recorded = true; sound.setMood('shore'); for (const c of ['unlit', 'shore', 'hook', 'wail', 'face'] as const) void sound.score.load(c); sound.voices.preload(''); ui.show('title', false); ui.show('touch', true); idle = false; void idle
   await ui.fade(true, 700); input.grab()
   const order = ['shore', 'sloth', 'greed', 'wrath', 'self', 'dawn'], go = Math.max(0, order.indexOf(from ?? 'shore'))
   if (go > 1 && TEST) for (const [realm, did] of [['sloth', 'You left 2 of the 5 steps for later, and they came back bigger.'], ['greed', 'You carried 36 gold, and left the child behind.'], ['wrath', 'You hit back 9 times, and each one made one more. It ended when you stopped.']] as const) if (order.indexOf(realm) < go) ledger.push({ realm, did, facts: did, truth: '' })
-  if (go <= 0 && !from) { await confess(); await shore(set) } else given = { ...oracle.NOTHING, name: 'your homework', steps: THINGS[0].steps }
+  keeps = !from; let fresh = true, back: Way | null = null
+  const road = async () => { if (fresh) fresh = false; else { await enter('shore', sets.shoreY, {}); await shore(await sets.buildShore(world)); return } await shore(set) }
+  if (on) { given = kept!.given; put(kept!); where = kept!.where; if (where === 'shore') { await play(road); keep('crossing') } else if (where === 'dawn') { await play(dawn); return over() } else if (where !== 'crossing') back = where } else if (go <= 0 && !from) { forget(); await confess(); keep('shore'); await play(road); keep('crossing') } else given = { ...oracle.NOTHING, name: 'your homework', steps: THINGS[0].steps }
   const realms = { sloth, greed, wrath }
-  if (go >= 1 && go <= 3) { const n = order[go] as 'sloth' | 'greed' | 'wrath'; for (const q of ['sloth', 'greed', 'wrath'] as const) if (order.indexOf(q) < go) done.add(q); await realms[n](); done.add(n) }
+  if (go >= 1 && go <= 3) { const n = order[go] as 'sloth' | 'greed' | 'wrath'; for (const q of ['sloth', 'greed', 'wrath'] as const) if (order.indexOf(q) < go) done.add(q); await play(realms[n]); done.add(n) }
   if (from?.startsWith('crossing')) for (const q of ['sloth', 'greed', 'wrath'].slice(0, Number(from.slice(8) || 0))) done.add(q)
-  if (go <= 3) for (;;) { const w = from?.startsWith('void-') && !done.size ? (from.slice(5) as Way) : await crossing(); await passage(w); if (w === 'self') break; await realms[w](); done.add(w) }
-  await self(); await dawn()
+  if (go <= 3) for (;;) { const w: Way = back ?? (from?.startsWith('void-') && !done.size ? (from.slice(5) as Way) : await play(crossing)); part = null; if (!back) await passage(w); back = null; keep(w); if (w === 'self') break; await play(realms[w]); done.add(w); keep('crossing') }
+  await play(self); keep('dawn'); await play(dawn); over()
 }
+/** The end has been seen. There is nothing left to come back to. */
+function over() { forget(); leaving = true; playing = false; document.body.classList.remove('playing') }
 if (TEST) Object.assign(window, { G: { goal: () => goal, orbit, folk, warp, world, you, hero: () => hero, input, step, cam, ledger, weight } })
 main().catch((e) => { console.error(e); $('begin').textContent = 'The lamp will not light. Please reload.' })

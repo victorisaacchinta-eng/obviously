@@ -30,7 +30,7 @@ export class Sound {
   start() {
     if (this.ctx) { void this.ctx.resume(); return }
     const c = (this.ctx = new AudioContext())
-    this.out = c.createGain(); this.out.gain.value = 0.8
+    this.out = c.createGain(); this.out.gain.value = this.muted ? 0 : 0.8 * this.level
     const lim = c.createDynamicsCompressor(); this.out.connect(lim).connect(c.destination)
     this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate)
     const d = this.noise.getChannelData(0)
@@ -56,7 +56,12 @@ export class Sound {
   /** Lean the music back while someone speaks. */
   speak(id: string, room?: number, level?: number) { if (!this.ctx || !this.voices.has(id)) return 0; const n = this.voices.length(id), t = this.ctx.currentTime; this.duck.gain.cancelScheduledValues(t); this.duck.gain.setTargetAtTime(0.5, t, 0.25); this.duck.gain.setTargetAtTime(1, t + n, 0.9); void this.voices.say(id, room, level); return n }
   effort(kind: string, level?: number) { if (this.ctx) void this.voices.effort(kind, level) }
-  toggle() { this.muted = !this.muted; if (this.ctx) this.out.gain.setTargetAtTime(this.muted ? 0 : 0.8, this.ctx.currentTime, 0.1); return this.muted }
+  /** The whole hall holds its breath while the game is paused. */
+  hold(on: boolean) { if (this.ctx) void (on ? this.ctx.suspend() : this.ctx.resume()) }
+  /** How loud everything is, from 0 to 1. */
+  level = 1
+  volume(v: number) { this.level = v; if (this.ctx) this.out.gain.setTargetAtTime(this.muted ? 0 : 0.8 * v, this.ctx.currentTime, 0.05) }
+  toggle() { this.muted = !this.muted; this.volume(this.level); return this.muted }
   setMood(m: Mood) {
     this.mood = m; this.step = 0
     if (!this.ctx) return
