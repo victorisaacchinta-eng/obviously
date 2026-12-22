@@ -73,7 +73,7 @@ The AI jobs run as a Vercel function and need `ANTHROPIC_API_KEY` and/or `GROQ_A
 - **Code:** TypeScript, Three.js, Vite, Vercel. Written today with Claude as the coding partner.
 - **Text AI in the game:** Claude Sonnet 5.6, Claude Haiku 5.5, `openai/gpt-oss-120b` on Groq (free)
 - **Voices:** generated with Gemini TTS. **Score:** generated in Google Flow Music, prompted for acoustic instruments.
-- **Trailer:** every shot was recorded inside the running game. The camera moves are scripted for the trailer; the world, characters and fights are the game's own.
+- **Trailer:** every shot was recorded inside the running game. The camera moves, four key lights and the colour grade were made for the trailer; the world, characters and fights are the game's own.
 - **Hero armour:** concept image from Gemini, shape from Hunyuan3D-2, rigged during the build. **Skeleton and walk cycles:** Mixamo's Xbot from the three.js examples.
 - **Textures, statues and props:** Poly Haven (CC0). **Architecture:** modelled with Blender scripts.
 
