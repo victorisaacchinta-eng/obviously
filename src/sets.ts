@@ -118,7 +118,7 @@ export async function buildSloth(w: World) {
   const [a, am] = await rock('moon_rock_01', '#7d848c', { cover: 1.1, coverCol: '#e8eef6' }), [b, bm] = await rock('moon_rock_03', '#7d848c', { cover: 1.1, coverCol: '#e8eef6' }), A: M4[] = [], B: M4[] = []
   for (let i = 0; i < 70; i++) { const q = r() < 0.5 ? -1 : 1, x = q * (r() < 0.45 ? 5.6 + r() * 2.2 : 14.4 + r() * 3), z = 4 - r() * 120, k = 0.4 + r() * r() * 3.4; (r() < 0.5 ? A : B).push(at(x, snowY(x, z) - k * 0.08, z, r() * 6.3, k, r() * 0.4)) } s.add(many(a, am, A), many(b, bm, B))
   // fallen pieces of the roof
-  const pin: M4[] = [], ar: M4[] = []; for (const [x, z, ry, rz] of [[-6.4, -21, 0.4, 1.35], [6.6, -47, 2.4, 1.4], [-6.2, -78, 1.2, 1.3], [6.9, -95, 0.2, 1.45]]) pin.push(at(x, 0.4, z, ry, 1.2, 0, rz)); ar.push(at(-10, -1, -60, 0.5, 0.9, 1.1), at(11, -1.5, -30, 2.2, 0.9, 1.2)); s.add(many(kit.pinnacle, st, pin), many(kit.arcade, st, ar))
+  const pin: M4[] = [], ar: M4[] = []; for (const [x, z, ry, rz] of [[-6.4, -21, 0.4, 1.35], [6.6, -47, 2.4, 1.4], [-6.2, -78, 1.2, 1.3], [15.8, -96, 0.2, 1.45]]) pin.push(at(x, 0.4, z, ry, 1.2, 0, rz)); ar.push(at(-10, -1, -60, 0.5, 0.9, 1.1), at(11, -1.5, -30, 2.2, 0.9, 1.2)); s.add(many(kit.pinnacle, st, pin), many(kit.arcade, st, ar))
   const dir = new V(0.62, -0.95, 0.3).normalize(); for (const [x, z, wd] of [[-9, -8, 5], [-9, -27, 6], [-8, -46, 5], [-9, -66, 6.5], [-8, -88, 6], [-5, -108, 7]]) s.add(shaft(new V(x, 34, z), dir, wd, 46, '#c9dcf5', 0.075))
   s.add(mist(list(26, () => [(r() - 0.5) * 26, 1 + r() * 2.5, -8 - r() * 118, 16 + r() * 22, 3 + r() * 5]), '#b9c9da', 0.34), new Drift(2600, { color: '#ffffff', size: 0.036, box: [26, 20, 30], fall: 0.75, sway: 0.4, bright: 0.95 }).points)
 }
