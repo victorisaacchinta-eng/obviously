@@ -22,10 +22,17 @@
 <p id="hint"></p>
 <p id="call" role="status"></p>
 <div id="count"></div>
+<div id="foe"><b id="foename"></b><div id="foebar"></div><span id="foenote"></span></div>
 <p id="mark" aria-hidden="true"></p>
+<div id="places" aria-hidden="true"></div>
+<p id="skiphint">Press any key to skip</p>
+<div id="hud">
+  <div id="goal" role="status"><span>Goal</span><b id="goaltext"></b><p id="beaten">Excuses beaten <i></i><i></i><i></i> <span id="beatenn">0 of 3</span></p></div>
+  <div id="meter"><span id="mlabel"></span><i><b id="mfill"></b></i><span id="mtext"></span></div>
+</div>
+<p id="legend"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk</span><span><kbd>Shift</kbd> run</span><span><kbd>Mouse</kbd> look</span><span><kbd>Left click</kbd> hit</span><span><kbd>Right click</kbd> block</span><span><kbd>E</kbd> talk, help, block</span></p>
 <div id="bars" aria-hidden="true"><i></i><i></i></div>
 <section id="choose" class="layer" role="dialog" aria-label="A question"></section>
-<div id="meter"><span id="mlabel"></span><i><b id="mfill"></b></i><span id="mtext"></span></div>
 <button id="mute" type="button" aria-label="Sound on or off">Sound on</button>
 
 <div id="touch" aria-hidden="true">
@@ -38,8 +45,9 @@
     <p id="kicker"></p>
     <h2 id="question"></h2>
     <p id="help"></p>
-    <label class="field"><span id="prefix"></span><textarea id="answer" rows="2" maxlength="280" autocomplete="off"></textarea></label>
-    <div class="row"><button id="send" type="submit">Say it</button><button id="skip" type="button" class="quiet">I'd rather not say</button></div>
+    <div id="options"></div>
+    <label class="field"><textarea id="answer" rows="2" maxlength="280" autocomplete="off"></textarea></label>
+    <div class="row"><button id="send" type="submit">Say it</button><button id="back" type="button" class="quiet">Back to the choices</button><button id="skip" type="button" class="quiet">I'd rather not say</button></div>
   </form>
 </section>
 <p id="think">The Other is listening</p>
@@ -57,21 +65,26 @@
   <div class="mark">
     <h1>The Sevenfold</h1>
     <p>The final boss is, obviously, you.</p>
-    <p class="rule">Everything you put off for later comes back heavier.</p>
+    <p class="rule">Everyone in this city kept saying “later”, and the sun stopped. You carry the last lamp. Beat three excuses, and bring the morning back.</p>
     <button id="begin" type="button" disabled>Lighting the lamp</button>
-    <p class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk, mouse to look <kbd>J</kbd> strike <kbd>L</kbd> later <kbd>E</kbd> hold out the lamp, or speak</p>
-    <p class="small">Mature themes. About ten minutes, best with sound. It will ask you hard, personal questions, and you may always say nothing. What you type is sent to an AI to shape your game. We don't store it.</p>
+    <p class="keys"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk</span> <span><kbd>Shift</kbd> run</span> <span><kbd>Mouse</kbd> look</span> <span><kbd>Left click</kbd> hit</span> <span><kbd>Right click</kbd> block</span> <span><kbd>E</kbd> talk, help, block</span></p>
+    <p class="small">For a computer with a keyboard. About 10 to 15 minutes, best with sound. Mature themes. It asks personal questions, and you can always choose not to answer. What you write goes to an AI that shapes your game. We don't keep it.</p>
   </div>
+</section>
+
+<section id="card" class="layer" role="status">
+  <div><p id="cardsmall"></p><h2 id="cardbig"></h2><div id="cardlines"></div></div>
 </section>
 
 <section id="end" class="layer">
   <div>
-    <h2>The sun moved.</h2>
-    <p class="lead">These were the only three things standing between you and morning.</p>
+    <p id="over">You brought the morning back.</p>
+    <h2 id="lead"></h2>
+    <p class="lead" id="sub"></p>
     <div id="ledger"></div>
-    <p class="lead" id="note"></p>
-    <p class="lead" id="endline">Say one of them out loud tonight, to someone who will not laugh.</p>
-    <div class="row"><button id="again" type="button">Walk it again</button><button id="ideas" type="button" class="quiet">Ideas behind this</button></div>
+    <p id="note"></p>
+    <p class="lead" id="endline"></p>
+    <div class="row"><button id="again" type="button">Play again</button><button id="ideas" type="button" class="quiet">Ideas behind this</button></div>
     <div id="ideatext" hidden>
       <p>The questions are ours. They lean on work by Sigmund and Anna Freud on displacement and defence, Carl Jung on the shadow, Leon Festinger on comparing ourselves with others and on cognitive dissonance, Viktor Frankl on emptiness and responsibility, Carl Rogers on being accepted as we are, Stanley Milgram on obedience, Erich Fromm on having and being, Lee Ross on how we judge others, and Fuschia Sirois and Timothy Pychyl on why we put things off. None of the lines in the game are quotations from them.</p>
       <p>The Sevenfold is a game. It is not therapy and it does not diagnose anyone.</p>

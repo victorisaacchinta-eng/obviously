@@ -4,9 +4,14 @@ export const pace = { k: 1 }
 export const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms * pace.k))
 
 /** What each control is called. Hints are written with {names} in them, so a key is only ever named here. */
-const KEYS: Record<string, string> = { hold: '<kbd>E</kbd>', strike: '<kbd>J</kbd> or click to strike', later: '<kbd>L</kbd> for later', speak: '<kbd>E</kbd> to speak', walk: '<kbd>W</kbd> to walk', look: 'Move the mouse to look', menu: '<kbd>Esc</kbd>' }
+const KEYS: Record<string, string> = { hold: '<kbd>E</kbd>', hit: '<kbd class="click"><svg viewBox="0 0 20 28" aria-label="Left click"><path d="M9.4 1.5A8 8 0 0 0 2 9.5V12h7.4z" fill="currentColor"/><rect x="1.5" y="1.5" width="17" height="25" rx="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M2 12.6h16M10 2v10.6" stroke="currentColor" stroke-width="1.4"/></svg></kbd>' }
 
-export interface AskOptions { kicker?: string; question: string; prefix?: string; placeholder?: string; skip?: string | null; button?: string; help?: string }
+/** What each meter means, beside the meter, every time. */
+const NOTE: Record<string, string> = { Warmth: 'Break stones and share your light to stay warm', Gold: 'It is heavy, and it breaks the bridge behind you', 'Your strength': 'It falls when you are hit' }
+
+export interface AskOptions { kicker?: string; question: string; options: string[]; own?: string; placeholder?: string; skip?: string | null; button?: string; help?: string; open?: boolean }
+/** i is the option that was picked, -1 for the player's own words, -2 for nothing at all. */
+export interface Answer { text: string; i: number }
 
 export class UI {
   private token = 0
@@ -17,6 +22,10 @@ export class UI {
   words(t: string) { return t.replace(/\{(\w+)\}/g, (_, k: string) => KEYS[k] ?? k) }
   show(id: string, on: boolean) { $(id).classList.toggle('on', on) }
 
+  /** True while the game has the camera and the player may hurry it along. */
+  cut = false; private resting: (() => void)[] = []; private since = 0
+  skip() { if (!this.cut || performance.now() - this.since < 350) return false; for (const f of this.resting.splice(0)) f(); this.since = performance.now(); return true }
+  private rest(ms: number) { this.since = performance.now(); return new Promise<void>((r) => { this.resting.push(r); void wait(ms).then(r) }) }
   /** One line of narration. Later lines replace earlier ones. */
   async say(text: string, ms = 3600, who = '', id?: string) {
     const my = ++this.token, el = $('line')
@@ -24,8 +33,8 @@ export class UI {
     if (my !== this.token) return
     el.replaceChildren()
     if (who) { const b = document.createElement('b'); b.textContent = who; el.append(b) }
-    el.append(document.createTextNode(text)); el.classList.add('on'); ms = Math.max(ms, this.voice(text, id) * 1000 + 700)
-    await wait(ms); if (my === this.token) el.classList.remove('on')
+    el.append(document.createTextNode(text)); el.classList.add('on'); ms = Math.max(ms, this.voice(text, id) * 1000 + 450)
+    await this.rest(ms); if (my === this.token) el.classList.remove('on')
   }
   hush() { this.token++; $('line').classList.remove('on') }
   hint(html: string) { const h = $('hint'); if (h.dataset.v === html) return; h.dataset.v = html; if (html) h.innerHTML = this.words(html); h.classList.toggle('on', html !== '') }
@@ -33,40 +42,57 @@ export class UI {
   call(html: string, level: 'soft' | 'loud' | 'stop' = 'soft') { const c = $('call'); document.body.classList.toggle('stopped', level === 'stop' && html !== ''); if (c.dataset.v === html && c.dataset.l === level) return; c.dataset.v = html; c.dataset.l = level; if (html) c.innerHTML = this.words(html); c.className = html ? `on ${level}` : '' }
   /** Words that stand beside someone in the world, where the player is already looking. x and y are fractions of the screen. */
   mark(html: string, x = 0.5, y = 0.5, hot = false) { const m = $('mark'); if (m.dataset.v !== html) { m.dataset.v = html; if (html) m.innerHTML = this.words(html) } m.className = html ? (hot ? 'on hot' : 'on') : ''; if (html) { m.style.left = `${Math.max(0.16, Math.min(0.84, x)) * 100}%`; m.style.top = `${Math.max(0.24, Math.min(0.8, y)) * 100}%` } }
+  /** The one line that says what to do now. */
+  goal(text: string) { const g = $('goal'); if (g.dataset.v === text) return; g.dataset.v = text; g.classList.toggle('on', text !== ''); if (!text) return; $('goaltext').textContent = text; g.classList.remove('new'); void g.offsetWidth; g.classList.add('new') }
+  /** How far along the whole story is, always under the goal. */
+  beaten(n: number) { [...$('beaten').querySelectorAll('i')].forEach((e, i) => e.classList.toggle('done', i < n)); $('beatenn').textContent = `${n} of 3` }
+  /** Names on places, and an arrow for a place that is out of sight. */
+  places(list: { label: string; d: number; x: number; y: number; turn: number | null }[]) { const box = $('places'); while (box.children.length < 3) { const e = document.createElement('p'); e.append(document.createElement('i'), document.createElement('b'), document.createElement('span')); box.append(e) }
+    [...box.children].forEach((c, i) => { const e = c as HTMLElement, q = list[i]; e.className = q ? (q.turn !== null ? (q.turn === 0 ? 'on off right' : 'on off') : 'on') : ''; if (!q) return; e.style.transform = `translate(${q.x.toFixed(1)}px, ${q.y.toFixed(1)}px) translate(${q.turn === 0 ? '-100%' : q.turn === Math.PI ? '0%' : '-50%'}, -50%)`; const [a, b, m] = e.children as unknown as HTMLElement[]; a.style.rotate = q.turn === null ? '90deg' : `${q.turn}rad`; if (b.textContent !== q.label) b.textContent = q.label; const t = `${q.d} m`; if (m.textContent !== t) m.textContent = t }) }
   /** A small mark that rises from where something happened. x and y are fractions of the screen. */
-  pop(text: string, x: number, y: number) { const p = document.createElement('p'); p.className = 'pop'; p.textContent = text; p.style.left = `${x * 100}%`; p.style.top = `${y * 100}%`; document.body.append(p); setTimeout(() => p.remove(), 1500) }
+  pop(text: string, x: number, y: number, cls = '') { const p = document.createElement('p'); p.className = `pop ${cls}`; p.textContent = text; p.style.left = `${x * 100}%`; p.style.top = `${y * 100}%`; document.body.append(p); setTimeout(() => p.remove(), 1500) }
+  /** What the last guard has left. It only falls when a blow of his is stopped, and it shakes its head at a sword. */
+  foe(label: string, left: number | null, total = 1, note = '') { const f = $('foe'); f.classList.toggle('on', left !== null); if (left === null) return; $('foename').textContent = label; $('foenote').textContent = note; const bar = $('foebar'); if (bar.children.length !== total) bar.replaceChildren(...Array.from({ length: total }, () => document.createElement('i'))); [...bar.children].forEach((e, i) => e.classList.toggle('gone', i >= left)) }
+  foeNo() { const f = $('foe'); f.classList.remove('no'); void f.offsetWidth; f.classList.add('no') }
+  /** The player's own bar, when something is taken from it. */
+  ouch() { const m = $('meter'); m.classList.remove('ouch'); void m.offsetWidth; m.classList.add('ouch') }
   /** How many are left, as flames. */
   count(label: string, n: number | null) { const c = $('count'), was = Number(c.dataset.n ?? 0); c.classList.toggle('on', n !== null); if (n === null) { c.dataset.n = '0'; return } if (was === n && c.dataset.t === label) return; c.dataset.n = String(n); c.dataset.t = label; c.innerHTML = `<span>${label}</span>` + Array.from({ length: n }, (_, i) => `<i class="${i >= was && was > 0 ? 'new' : ''}"></i>`).join('') + `<b>${n}</b>` }
   meter(label: string, v: number | null, text = '') {
     const m = $('meter'); m.classList.toggle('on', v !== null); if (v === null) return
     if (label !== this.meterLabel) { this.meterLabel = label; $('mlabel').textContent = label }
-    $('mfill').style.transform = `scaleX(${Math.max(0, Math.min(1, v))})`; $('mtext').textContent = text; m.classList.toggle('low', v < 0.28 && label !== 'Gold')
+    $('mfill').style.transform = `scaleX(${Math.max(0, Math.min(1, v))})`; $('mtext').textContent = text || NOTE[label] ? `${text ? `${text}. ` : ''}${NOTE[label] ?? ''}` : ''; m.classList.toggle('low', v < 0.28 && label !== 'Gold')
   }
   async fade(on: boolean, ms = 900, white = false) { const f = $('fade'); f.style.background = white ? '#ffe9cb' : '#05070a'; f.style.transitionDuration = `${ms}ms`; f.classList.toggle('on', on); await wait(ms) }
   async title(name: string, line: string) {
-    $('rname').textContent = name; $('rline').textContent = line; this.show('realm', true); setTimeout(() => this.voice(line), 900); await wait(5000); this.show('realm', false)
+    $('rname').textContent = name; $('rline').textContent = line; this.show('realm', true); setTimeout(() => this.voice(line), 500); await this.rest(3400); this.show('realm', false)
   }
   flash(kind: 'hurt' | 'light' | 'warm') { const f = $('flash'); f.className = ''; void f.offsetWidth; f.className = kind }
 
-  ask(o: AskOptions): Promise<string | null> {
-    return new Promise((resolve) => {
-      const box = $<HTMLTextAreaElement>('answer'), form = $<HTMLFormElement>('askform'), skip = $<HTMLButtonElement>('skip')
-      $('kicker').textContent = o.kicker ?? ''; $('question').textContent = o.question; $('prefix').textContent = o.prefix ?? ''; $('help').textContent = o.help ?? ''
-      box.value = ''; box.placeholder = o.placeholder ?? ''; box.setAttribute('aria-label', `${o.question} ${o.prefix ?? ''}`)
-      $('send').textContent = o.button ?? 'Say it'
-      skip.hidden = o.skip === null; skip.textContent = o.skip ?? "I'd rather not say"
-      this.show('ask', true); setTimeout(() => box.focus({ preventScroll: true }), 350)
-      const end = (v: string | null) => { form.onsubmit = (e) => e.preventDefault(); skip.onclick = null; box.onkeydown = null; box.blur(); this.show('ask', false); resolve(v) }
-      form.onsubmit = (e) => { e.preventDefault(); const v = box.value.trim(); if (v) end(v); else box.focus() }
+  /** A question with plain answers to choose from. Typing is there for anyone who wants it, and saying nothing is always allowed. */
+  ask(o: AskOptions): Promise<Answer> {
+    this.hush(); return new Promise((resolve) => {
+      const box = $<HTMLTextAreaElement>('answer'), form = $<HTMLFormElement>('askform'), skip = $<HTMLButtonElement>('skip'), row = $('options'), own = (on: boolean) => { form.classList.toggle('own', on); if (on) setTimeout(() => box.focus({ preventScroll: true }), 60) }
+      $('kicker').textContent = o.kicker ?? ''; $('question').textContent = o.question; $('help').textContent = o.help ?? ''
+      box.value = ''; box.placeholder = o.placeholder ?? 'Type one short sentence'; box.setAttribute('aria-label', o.question); $('send').textContent = o.button ?? 'Say it'; skip.hidden = o.skip === null; skip.textContent = o.skip ?? "I'd rather not say"
+      const end = (text: string, i: number) => { removeEventListener('keydown', key, true); form.onsubmit = (e) => e.preventDefault(); skip.onclick = null; box.onkeydown = null; box.blur(); this.show('ask', false); resolve({ text, i }) }
+      const t0 = performance.now(), pick = (i: number) => { if (performance.now() - t0 < 450) return; if (i < o.options.length) end(o.options[i], i); else own(true) }, all = // a click that was meant for the fight must not answer the question
+         [...o.options, o.own ?? 'Write my own']
+      row.replaceChildren(...all.map((t, i) => { const q = document.createElement('button'), k = document.createElement('kbd'); q.type = 'button'; k.textContent = String(i + 1); if (i === o.options.length) q.className = 'mine'; q.append(k, t); q.onclick = () => pick(i); return q }))
+      const key = (e: KeyboardEvent) => { if (form.classList.contains('own')) return; const i = Number(e.code.slice(-1)) - 1; if (/^(Digit|Numpad)[1-9]$/.test(e.code) && i < all.length) { e.preventDefault(); e.stopPropagation(); pick(i) } }; addEventListener('keydown', key, true)
+      $('back').onclick = () => own(false); $('back').hidden = !o.options.length
+      form.onsubmit = (e) => { e.preventDefault(); const v = box.value.trim(); if (v) end(v, -1); else box.focus() }
       box.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit() } }
-      skip.onclick = () => end(null)
+      skip.onclick = () => end('', -2); own(!!o.open || !o.options.length); this.show('ask', true)
     })
   }
+  /** The story so far, in plain words, on an empty screen. Lines are set as text first, so nothing a player typed can be markup. */
+  async card(small: string, big: string, lines: string[], ms: number) { $('cardsmall').textContent = small; $('cardbig').textContent = big; $('cardlines').replaceChildren(...lines.map((t) => { const p = document.createElement('p'); p.textContent = t; if (/\{\w+\}/.test(t)) p.innerHTML = this.words(p.innerHTML); return p })); this.show('card', true); await wait(1200); await Promise.race([wait(ms), new Promise<void>((r) => { const go = () => { removeEventListener('keydown', go); removeEventListener('pointerdown', go); r() }; addEventListener('keydown', go); addEventListener('pointerdown', go) })]); this.show('card', false); await wait(500) }
   /** A question asked face to face. Three answers, no right one. Keys 1 to 3, or tap. */
   choose(who: string, text: string, options: string[]): Promise<number> {
     this.hush(); return new Promise((resolve) => {
       const box = $('choose'); box.replaceChildren(); const b = document.createElement('b'), p = document.createElement('p'), row = document.createElement('div'); b.textContent = who; p.textContent = text; box.append(b, p, row)
-      const end = (i: number) => { removeEventListener('keydown', key, true); this.show('choose', false); resolve(i) }, key = (e: KeyboardEvent) => { const i = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code); if (i >= 0 && i < options.length) { e.preventDefault(); e.stopPropagation(); end(i) } }
+      const t0 = performance.now(), end = (i: number) => { if (performance.now() - t0 < 450) return; removeEventListener('keydown', key, true); this.show('choose', false); resolve(i) }, key = (e: KeyboardEvent) => { const i = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code); if (i >= 0 && i < options.length) { e.preventDefault(); e.stopPropagation(); end(i) } }
       options.forEach((o, i) => { const q = document.createElement('button'), k = document.createElement('kbd'); q.type = 'button'; k.textContent = String(i + 1); q.append(k, o); q.onclick = () => end(i); row.append(q) }); addEventListener('keydown', key, true); this.show('choose', true)
     })
   }
@@ -78,13 +104,12 @@ export class UI {
     this.hush(); this.show('ask', false); this.show('care', true)
     return new Promise((r) => { $('careback').onclick = () => { this.show('care', false); r() } })
   }
-  end(rows: { realm: string; excuse: string; truth: string }[], again: () => void, note = '') {
-    $('note').textContent = note
-    const list = $('ledger'); list.replaceChildren()
-    for (const r of rows) {
-      const d = document.createElement('div'), n = document.createElement('h3'), a = document.createElement('p'), b = document.createElement('p')
-      n.textContent = r.realm; a.className = 'was'; a.textContent = r.excuse; b.className = 'is'; b.textContent = r.truth; d.append(n, a, b); list.append(d)
-    }
+  end(o: { thing: string; rows: { excuse: string; did: string; truth: string }[]; all: boolean; note: string; step: string }, again: () => void) {
+    $('lead').textContent = `You kept putting off ${o.thing}.`; $('sub').textContent = o.all ? 'These were your excuses, and this is what you finally admitted.' : 'These were your excuses. You have not told the truth about all of them yet.'
+    $('note').textContent = o.note; $('endline').textContent = o.step
+    const list = $('ledger'); list.replaceChildren(), row(list, 'head', 'The excuse', 'What you did', 'What you admitted')
+    for (const r of o.rows) row(list, r.truth ? '' : 'kept', r.excuse, r.did, r.truth || 'You did not say it. The mask stayed on.')
     this.show('end', true); $('again').onclick = again
   }
 }
+function row(list: HTMLElement, cls: string, a: string, b: string, c: string) { const d = document.createElement('div'); d.className = cls; for (const [tag, k, t] of [['h3', '', a], ['p', 'was', b], ['p', 'is', c]] as const) { const e = document.createElement(tag); e.className = k; e.textContent = t; d.append(e) } list.append(d) }

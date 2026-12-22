@@ -2,7 +2,7 @@
 
 **Play it: https://obviously.live** (Chrome, Edge or Safari on a laptop, headphones on)
 
-A dark, playable story about the excuses we make. Seven people were left to guard a city. Each of them put one small thing off, and the sun stopped. You walk in with a lamp, and the final boss is, obviously, you.
+Everyone in this city kept saying "later", and the sun stopped. You carry the last lamp. Beat three excuses, bring the morning back, and face the one who makes them: obviously, you.
 
 Built solo by Victor Isaac for Larpathon, 22 December 2026.
 
@@ -12,33 +12,34 @@ This week I was in a holiday mood. I got lazy, I kept putting my college work of
 
 ## What it does
 
-You type one real thing you have been avoiding. The game breaks it into five stones and builds a realm out of it. Then you walk.
+The first question is "What is one thing you keep putting off?". You pick an answer or type your own, and the game turns it into small steps cut into stone. Then you walk. A line at the top always says what to do now and how many excuses are beaten, and every place that matters carries its name. After each door the game says in one line what you did in there and what it means.
+
+A full run asks four questions: one at the start, and one for each excuse at the last guard. Each one says why it is asked.
 
 | Place | What you do | What it is about |
 |---|---|---|
-| The shore | People hold out a hand. You can stop, or walk past. | Small careless acts |
+| The shore | Break your first small step, or walk past it and meet it again, bigger. People hold out a hand. You can stop, or walk past. | The first step |
 | The Crossing | A hub. Three doors, any order. | Where the realms connect |
-| The Unrisen Nave (Sloth) | Break your five stones, or press **L** for Later. | Putting things off |
-| The Counting House (Greed) | Carry gold and get slower. A child follows you. | What you hold on to |
-| The Won Field (Wrath) | Hit the shades and they split. Stand still and they fade. | Blame |
-| The Still Water | The Other repeats your own excuses. Hitting it does nothing. | You |
+| The Unrisen Nave (Sloth) | Break your five stones. The ones you leave for later come back bigger. | "Later" |
+| The Counting House (Greed) | Carry gold and get slower. A child follows you. | "I wanted something else more" |
+| The Won Field (Wrath) | Hit the angry men and they split. Hold up your lamp and they burn out. | "It is their fault" |
+| The Still Water | The last guard is you. Hit him and you hurt yourself. Stop his blows with your light, then answer him. | You |
 
 Envy, Pride, Gluttony, Lust and one who "only obeyed" are keepers you can find and talk to off the main path. They ask you questions, and what you answer comes back at the end.
 
-**Controls:** WASD or arrows to walk, mouse to look, J or click to strike, E to hold the light or speak, L for Later. Touch controls appear on phones.
+**Controls:** WASD or arrows to walk, Shift to run, mouse to look, left click to hit, right click to block, E to talk, help and block. When E does something, the game says what, right where you are looking. Any key skips a scene. The game is made for a laptop or desktop.
 
 ## The twist
 
-You cannot win the last fight by fighting. The Other wears a white mask, and a piece of it only breaks when you say plainly what *you* did, without handing it to anyone else. Underneath is the same iron face you have been wearing. You do not kill him. You give him your lamp.
+You cannot win the last fight by fighting. The Other wears a white mask, and a piece of it only breaks when you say plainly what *you* did, without handing it to anyone else. You can pick your answer or write it. Two of the four choices are honest and two are one more excuse, and the game does not say which. If you are not ready, you can leave the mask on and still finish, and the end screen will say so. Underneath is the same iron face you have been wearing. You do not kill him. You give him your lamp.
 
 ## The AI mode
 
-AI has four jobs, all in [`api/oracle.ts`](api/oracle.ts):
+AI has three jobs, all in [`api/oracle.ts`](api/oracle.ts):
 
-1. **stones**: break the thing you typed into five real, small steps
-2. **choose**: pick which written question fits what you just did in a realm
-3. **voice**: let The Other speak your own excuse back to you
-4. **read**: read your answer and report whether you named it, owned it, or blamed someone
+1. **stones**: turn the thing you keep putting off into five small steps, and write the answers you can choose from at the end, about your thing
+2. **voice**: let The Other defend each excuse, using what you put off and what you did behind that door
+3. **read**: when you write your own answer, read it and report whether it answers the question, and whether you named it, owned it, or blamed someone
 
 **The AI reads. The code decides.** The model never decides whether the mask breaks. It returns a reading, and [`shared/rules.ts`](shared/rules.ts) applies the rule.
 
@@ -46,15 +47,16 @@ If a model is slow or down, the next one answers: Claude Sonnet 5.6, then Claude
 
 ## Scoring
 
-There is no number. The game keeps a ledger: who you helped on the shore and who you passed, which stones you put off, what you carried, how often you struck. The end screen shows the excuse you gave in each realm and what you finally said instead.
+There is no number. The game keeps a ledger: who you helped on the shore and who you passed, which stones you put off, what you carried, how often you struck. The end screen shows each excuse, what you did behind its door, and what you finally admitted.
 
 ## How the questions are checked
 
-- The realm questions and keeper lines are written by us and fixed in the repo. The AI picks from the list and cannot invent one.
-- When the AI quotes you, the quote is only accepted if those exact words are in what you typed.
+- The questions and keeper lines are written by us and fixed in the repo ([`shared/picks.ts`](shared/picks.ts)). The AI writes only the choices under them, and code checks each one: an "honest" choice has to start with "I" and blame nobody, or a written one is used in its place.
+- Random, copied or off-topic text never counts as an honest answer. The game asks again in simpler words, with an example, and there is always a way on.
+- When the AI points at your words, they only count if you really typed them.
 - Every AI answer must match a strict schema and pass our own check, or the next provider is asked.
 - If something you write sounds like you may be in danger, the character is dropped and the game says so plainly. This runs before the model and again after it.
-- `npm test` checks the rule for breaking the mask, the quote check, the reader used without AI, the safety check, and that every keeper line has a recorded voice.
+- `npm test` checks the rule for breaking the mask, the quote check, the reader used without AI, the check for random text, the check on the choices, the safety check, and that every keeper line has a recorded voice.
 - During the build, an automated player walked the game with the AI switched off to find places where a path gets stuck.
 
 ## Run it
@@ -74,14 +76,17 @@ The AI jobs run as a Vercel function and need `ANTHROPIC_API_KEY` and/or `GROQ_A
 - **Text AI in the game:** Claude Sonnet 5.6, Claude Haiku 5.5, `openai/gpt-oss-120b` on Groq (free)
 - **Voices:** generated with Gemini TTS. **Score:** generated in Google Flow Music, prompted for acoustic instruments.
 - **Trailer:** every shot was recorded inside the running game. The camera moves, four key lights and the colour grade were made for the trailer; the world, characters and fights are the game's own.
-- **Hero armour:** concept image from Gemini, shape from Hunyuan3D-2, rigged during the build. **Skeleton and walk cycles:** Mixamo's Xbot from the three.js examples.
+- **Hero armour:** concept image from Gemini, shape from Hunyuan3D-2, rigged during the build. **Skeleton and walk cycles:** Mixamo's Xbot from the three.js examples. **Sword moves, hits and falls:** motion capture clips from Mixamo.
 - **Textures, statues and props:** Poly Haven (CC0). **Architecture:** modelled with Blender scripts.
+
+## Changed after the deadline
+
+The version that was submitted at 6 PM on 22 December is kept on the branch [`submitted-larpathon-2026-12-22`](https://github.com/victorisaacchinta-eng/obviously/tree/submitted-larpathon-2026-12-22). What came after is from watching the first people play it: a fight that could never end, a last guard they could not reach, questions they did not understand, and walking that took too long.
 
 ## Known limits
 
 - Three of the seven sins are full realms. The other four are people you meet.
-- It needs a real graphics chip. It lowers its own quality to stay smooth, but old phones will struggle.
-- Best on a laptop with a mouse. Touch works but is less comfortable.
+- It needs a real graphics chip and a keyboard. It is not made for phones.
 - English only.
 - The game does not store what you type. While you play, it is sent to the AI providers above to be read.
 - It is a game. It is not therapy and it does not diagnose anyone.

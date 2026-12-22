@@ -7,6 +7,7 @@ import * as sets from './sets.js'
 import { LINES } from './lines.js'
 import { KEEPERS, OTHER, PASSAGE, STONES, VESPER, WRITINGS, type Keeper } from '../shared/keepers.js'
 import * as oracle from './oracle.js'
+import { PLAIN, THINGS, isThing, looksRandom, tidy } from '../shared/picks.js'
 import type { RealmId } from '../shared/rules.js'
 
 type Mix = Parameters<import('./score.js').Score['only']>
@@ -23,20 +24,25 @@ let posts: { x: number; z: number; r: number; on: () => boolean }[] = [], bound:
 const solid = (x: number, z: number, rad: number, on = () => true) => posts.push({ x, z, r: rad, on })
 let blocks: { z: number; r: number; on: () => boolean }[] = []
 const weight = { road: 0, roadLit: 0, ignored: 0, helped: 0, later: 0, coins: 0, blows: 0 }
-interface Row { realm: RealmId; label: string; excuse: string; answer: string; facts: string; truth: string; q: string }
+interface Row { realm: RealmId; did: string; facts: string; truth: string }
 const ledger: Row[] = []
 
 // ---------------------------------------------------------------- the camera
 const orbit = { yaw: 0, pitch: 0, idle: 9 }
 let assist = true // the road pulls the eye back when you simply walk
+/** Who to keep in the picture during a fight, and how far to the side he may be. */
+let watch: null | (() => { x: number; z: number; slack: number } | null) = null
 const cam = { yaw: 0, pitch: 0, pos: new V(), look: new V(), dist: 4.4, side: 0.85, high: 1.85, aim: 2.0, shot: null as null | { p: THREE.Vector3; l: THREE.Vector3; k: number; p2?: THREE.Vector3; l2?: THREE.Vector3; t: number; d: number }, blend: 0 }
 function shot(p: [number, number, number], l: [number, number, number], d = 0, p2?: [number, number, number], l2?: [number, number, number], k = 2.2) { cam.shot = { p: new V(...p), l: new V(...l), p2: p2 && new V(...p2), l2: l2 && new V(...l2), t: 0, d, k } }
 function camera(dt: number, snap = false) {
   const lk = you.locked ? 0 : 1, tx = input.turn.x, ty = input.turn.y; input.turn.x = input.turn.y = 0
   if (lk && input.enabled) { // the mouse turns the world; walking sideways swings the camera round after you
-    orbit.yaw -= tx * 0.0026; orbit.pitch = clamp(orbit.pitch + ty * 0.0021, -0.55, 0.62); orbit.idle = tx || ty ? 0 : orbit.idle + dt; const ax = input.axis(); if (orbit.idle > 0.5) orbit.yaw -= ax.x * dt * 1.15
+    orbit.yaw -= tx * 0.0026; orbit.pitch = clamp(orbit.pitch + ty * 0.0021, -0.55, 0.62); orbit.idle = tx || ty ? 0 : orbit.idle + dt; const ax = input.axis(), foe = watch?.()
+    if (foe) { // in a fight the eye stays on the one who is about to swing, unless the player is looking somewhere on purpose
+      const want = Math.atan2(you.x - foe.x, you.z - foe.z), off = Math.atan2(Math.sin(want - orbit.yaw), Math.cos(want - orbit.yaw)); if (orbit.idle > 0.5 && Math.abs(off) > foe.slack) orbit.yaw += (off - Math.sign(off) * foe.slack) * (1 - Math.exp(-3.4 * dt)); if (orbit.idle > 1) orbit.pitch = damp(orbit.pitch, 0, 0.8, dt)
+    } else if (orbit.idle > 0.5) orbit.yaw -= ax.x * dt * 1.15
     if (!input.locked && input.fresh && Math.abs(input.look.x) > 0.86 && !TEST) orbit.yaw -= Math.sign(input.look.x) * (Math.abs(input.look.x) - 0.86) * dt * 9
-    if (assist && orbit.idle > 1.6 && ax.y < -0.3 && Math.abs(ax.x) < 0.2) { orbit.yaw = damp(orbit.yaw, Math.round(orbit.yaw / (Math.PI * 2)) * Math.PI * 2, 0.9, dt); orbit.pitch = damp(orbit.pitch, 0, 0.6, dt) } }
+    if (assist && !foe && orbit.idle > 1.6 && ax.y < -0.3 && Math.abs(ax.x) < 0.2) { orbit.yaw = damp(orbit.yaw, Math.round(orbit.yaw / (Math.PI * 2)) * Math.PI * 2, 0.9, dt); orbit.pitch = damp(orbit.pitch, 0, 0.6, dt) } }
   cam.yaw = damp(cam.yaw, orbit.yaw - input.look.x * 0.35 * lk, 9, dt); cam.pitch = damp(cam.pitch, orbit.pitch + input.look.y * 0.3 * lk, 9, dt)
   const c = Math.cos(cam.yaw), s = Math.sin(cam.yaw), p = new V(you.x + cam.side * c + cam.dist * s, hero.pos.y + cam.high + cam.pitch * 0.7, you.z - cam.side * s + cam.dist * c), l = new V(you.x - 9 * s, hero.pos.y + cam.aim - cam.pitch * 1.5, you.z - 9 * c)
   for (const b of posts) if (b.r > 0.9 && b.on()) { const dx = p.x - b.x, dz = p.z - b.z, d = Math.hypot(dx, dz), m = b.r + 0.35; if (d < m) { p.x = b.x + (dx / (d || 1)) * m; p.z = b.z + (dz / (d || 1)) * m } }
@@ -55,7 +61,7 @@ function move(dt: number) {
   const a = input.axis(); let ax = 0, az = 0
   if (!you.locked && you.stun <= 0) { const c = Math.cos(cam.yaw), s = Math.sin(cam.yaw); ax = a.x * c + a.y * s; az = -a.x * s + a.y * c; const l = Math.hypot(ax, az); if (l > 1) { ax /= l; az /= l } }
   you.stun -= dt; const holding = !you.locked && input.held.has('hold'); you.guard = damp(you.guard, holding ? 1 : 0, 10, dt); hero.hold = damp(hero.hold, Math.max(holding ? 0.9 : 0, poseHold), 8, dt)
-  const sp = 4.3 * you.speed * (1 - you.heavy * 0.62) * (holding ? 0.35 : 1) * (hero.striking ? 0.4 : 1)
+  const sp = 5.4 * (input.held.has('run') && !holding ? 1.55 : 1) * you.speed * (1 - you.heavy * 0.62) * (holding ? 0.35 : 1) * (hero.striking ? 0.4 : 1)
   you.vx = damp(you.vx, ax * sp, 8, dt); you.vz = damp(you.vz, az * sp, 8, dt)
   let nx = clamp(you.x + you.vx * dt, you.minX, you.maxX), nz = clamp(you.z + you.vz * dt, you.minZ, you.maxZ)
   for (const b of blocks) if (b.on() && you.z > b.z && nz < b.z + b.r) { nz = Math.max(nz, b.z + b.r); you.vz *= 0.2 }
@@ -67,8 +73,21 @@ function move(dt: number) {
 }
 let poseHold = 0, focus: null | (() => THREE.Vector3) = null
 const others: Figure[] = []
+/** What to do now, always on screen, and where: every place that matters carries its name. */
+type Place = { x: number; y?: number; z: number; label: string }
+let quest: { text: string; at?: () => Place[] } | null = null
+const setGoal = (text: string, at?: () => Place[]) => { quest = text ? { text, at } : null }
+function guide() {
+  if (words && !you.locked && !talking) ui.mark(...words); else ui.mark(''); words = null
+  ui.cut = (you.locked || talking) && !solemn && input.enabled; document.body.classList.toggle('cut', ui.cut)
+  const on = !!quest && !you.locked && !talking && input.enabled; ui.goal(on ? quest!.text : ''); document.body.classList.toggle('free', !you.locked && !talking && input.enabled)
+  const c = world.cam, list = on && quest!.at ? quest!.at() : [], w = innerWidth, h = innerHeight; ui.places(list.slice(0, 3).map((q) => { const p = new V(q.x, q.y ?? groundY(q.x, q.z) + 3.4, q.z), d = Math.hypot(q.x - you.x, q.z - you.z), v = p.project(c); let x = v.x, y = v.y; const back = v.z > 1; if (back) { x = -x; y = -1 } const off = back || Math.abs(x) > 0.9 || y > 0.72 || y < -0.8; if (off) { const k = Math.max(Math.abs(x) / 0.9, y > 0 ? y / 0.72 : -y / 0.8, back ? 1 : 0.001); x /= Math.max(1, k); y /= Math.max(1, k); if (back && Math.abs(x) < 0.9) x = Math.sign(x || 1) * 0.9 } return { label: q.label, d: Math.round(d), x: ((x + 1) / 2) * w, y: ((1 - y) / 2) * h, turn: off ? (Math.abs(x) > 0.85 ? (x > 0 ? 0 : Math.PI) : y > 0 ? -Math.PI / 2 : Math.PI / 2) : null } }))
+}
+/** Put words beside something in the world. */
+let words: null | [string, number, number, boolean] = null
+const at3 = (p: THREE.Vector3, html: string, hot = false) => { const q = p.clone().project(world.cam), away = q.z > 1 ? -1 : 1; words = [html, 0.5 + (q.x * away) / 2, away < 0 ? 0.72 : 0.5 - q.y / 2, hot] }
 /** Put words beside someone's head. */
-const beside = (f: Figure, html: string, hot = false, up = 0.35) => { if (!html) { ui.mark(''); return } const c = world.cam, p = f.face.clone(); p.y += up; const r = new V(1, 0, 0).applyQuaternion(c.quaternion).multiplyScalar(0.95); p.add(r); const q = p.project(c), away = q.z > 1 ? -1 : 1; ui.mark(html, 0.5 + (q.x * away) / 2, away < 0 ? 0.72 : 0.5 - q.y / 2, hot) }
+const beside = (f: Figure, html: string, hot = false, up = 0.35) => { if (!html) return; const p = f.face.clone(); p.y += up; at3(p.add(new V(1, 0, 0).applyQuaternion(world.cam.quaternion).multiplyScalar(0.95)), html, hot) }
 /** Two bodies cannot stand in the same place. */
 function shove(x: number, z: number, r = 0.95) { const dx = you.x - x, dz = you.z - z, d = Math.hypot(dx, dz) || 0.01; if (d < r) { you.x = x + (dx / d) * r; you.z = z + (dz / d) * r } }
 function warp(x: number, z: number, yaw = Math.PI) { you.x = x; you.z = z; you.vx = you.vz = you.y = you.vy = 0; hero.place(x, groundY(x, z), z, yaw) }
@@ -82,6 +101,11 @@ let auto: { x: number; z: number } | null = null
 const waits: { f: () => boolean; r: (ok: boolean) => void; t: number }[] = []
 const until = (f: () => boolean, max = Infinity) => new Promise<boolean>((r) => waits.push({ f, r, t: max }))
 const secs = (s: number) => { let t = 0; const e = world.time + (TEST ? s * 0.25 : s); return until(() => (t = world.time) >= e) }
+
+/** A pause in a scene. Any key ends it. The big moments use secs() instead, and cannot be hurried. */
+let hurried = 0; const beat = (s: number) => { const n = hurried; return until(() => hurried > n, TEST ? s * 0.25 : s) }
+let solemn = false
+for (const k of ['keydown', 'pointerdown'] as const) addEventListener(k, (e) => { if ((e as KeyboardEvent).repeat || !ui.cut) return; if (ui.skip()) { hurried++; sound.voices?.stop() } })
 
 // ---------------------------------------------------------------- effects
 class Bits { // stone and marble breaking
@@ -111,7 +135,7 @@ function carved(text: string, w: number, h: number, ink = 'rgba(12,14,18,.92)', 
 
 // ---------------------------------------------------------------- scenes
 async function enter(place: sets.Place, y: (x: number, z: number) => number, look: Partial<typeof you>) {
-  ui.mark(''); ui.call(''); ui.count('', null); brake = null; slow = 0; Object.assign(cam, { dist: 4.4, side: 0.85, high: 1.85, aim: 2 })
+  ui.mark(''); ui.call(''); ui.count('', null); setGoal(''); brake = null; slow = 0; watch = null; ui.foe('', null); Object.assign(cam, { dist: 4.4, side: 0.85, high: 1.85, aim: 2 })
   for (const o of others.splice(0)) o.remove(); blocks = []; tick = () => {}; auto = null; cam.shot = null; focus = null; poseHold = 0; world.sky.u.stars.value = 0
   Object.assign(you, { speed: 1, heavy: 0, face: null, stun: 0, locked: true, minX: -4, maxX: 4, minZ: -200, maxZ: 6 }, look); world.clear(); groundY = y; hero.add(world.scene); hero.offYaw = 0; hero.bow = 0; hero.lamp = 1; input.flush()
   bits.add(); prints.clear(); soft = place === 'shore' || place === 'sloth' || place === 'wrath'; prints.col.set(place === 'sloth' ? '#3a4a60' : '#0c0a09'); world.scene.add(dust.pts, sparks.pts, prints.mesh); sound.setMood(place === 'crossing' || place === 'void' ? 'self' : place); posts = []; bound = null; folk.length = 0; marks.length = 0; orbit.yaw = orbit.pitch = 0; cam.yaw = 0; assist = place !== 'crossing'; input.fresh = false; input.look.x = input.look.y = 0; shatter.add()
@@ -120,7 +144,9 @@ async function other(look: ConstructorParameters<typeof Figure>[0], x: number, z
 /** Compile and upload everything while the screen is still dark. */
 async function ready() { camera(0.016, true); world.follow(hero.pos); try { await world.renderer.compileAsync(world.scene, world.cam) } catch { /* the first frame will compile it */ } await secs(0.12) }
 async function care<T>(f: () => Promise<T>, plain: T): Promise<T> { try { return await f() } catch (e) { if (!(e instanceof oracle.Care)) throw e; ui.thinking(false); input.enabled = false; await ui.care(); input.enabled = true; return plain } }
-async function ask(o: Parameters<UI['ask']>[0]) { input.enabled = false; input.free(); input.flush(); ui.hint(''); if (TEST && !Q.has('hands')) { await secs(1); input.enabled = true; return Q.get('say') ?? 'was scared it would not be good enough so I hid from it' } const a = await ui.ask(o); input.enabled = true; input.grab(); return a }
+async function ask(o: Parameters<UI['ask']>[0]) { input.enabled = false; input.free(); input.flush(); ui.hint(''); if (TEST && !Q.has('hands')) { await secs(1); input.enabled = true; const say = Q.get('say'); return say ? { text: say, i: -1 } : { text: o.options[0] ?? '', i: o.options.length ? 0 : -2 } } const a = await ui.ask(o); input.enabled = true; input.grab(); return a }
+/** The same card everywhere: where the player is in the story, in words anyone can follow. Any key moves on. */
+async function card(small: string, big: string, lines: string[], ms = 6500) { you.locked = true; ui.hint(''); await ui.card(small, big, lines, TEST ? 400 : ms) }
 
 // ------------------------------------------------------------------ people off the path
 interface Soul { f: Figure; k: Keeper; met: boolean; hailed: boolean }
@@ -134,10 +160,12 @@ function face(f: Figure, side = 1, near = 1.5) { const h = f.face, dx = you.x - 
 function mine(f: Figure) { const h = hero.face, dx = f.pos.x - you.x, dz = f.pos.z - you.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d; focus = () => hero.face; shot([h.x + ux * 1.35 + uz * 0.5, h.y + 0.02, h.z + uz * 1.35 - ux * 0.5], [h.x, h.y - 0.08, h.z], 6, [h.x + ux * 1.15 + uz * 0.4, h.y, h.z + uz * 1.15 - ux * 0.4], [h.x, h.y - 0.06, h.z], 7); camera(0, true) }
 async function choose(who: string, text: string, opts: string[], voice?: string) { input.enabled = false; input.free(); input.flush(); if (voice) ui.voice('', voice); if (TEST && !Q.has('hands')) { await secs(1.4); input.enabled = true; return Number(Q.get('pick') ?? 1) } const i = await ui.choose(who, text, opts); input.enabled = true; input.grab(); return i }
 function stage(on: boolean) { talking = on; you.locked = on; ui.bars(on); ui.hint(''); if (!on) { cam.shot = null; focus = null } }
+/** Two people who talk stand a step apart, so neither blocks the view of the other. */
+function apart(x: number, z: number, gap = 1.95) { const dx = you.x - x, dz = you.z - z, d = Math.hypot(dx, dz) || 0.01; if (d >= gap) return; let nx = clamp(x + (dx / d) * gap, you.minX, you.maxX), nz = clamp(z + (dz / d) * gap, you.minZ, you.maxZ); if (bound) [nx, nz] = bound(nx, nz, you.x, you.z); warp(nx, nz, hero.yaw) }
 async function converse(s: Soul) {
-  const { f, k } = s; stage(true); auto = null; const back = hero.yawTo; hero.yawTo = Math.atan2(f.pos.x - you.x, f.pos.z - you.z); f.yawTo = hero.yawTo + Math.PI; f.bow = 0; sting('hook', 0.4, 0.9)
+  const { f, k } = s; stage(true); auto = null; apart(f.pos.x, f.pos.z); const back = hero.yawTo; hero.yawTo = Math.atan2(f.pos.x - you.x, f.pos.z - you.z); f.yawTo = hero.yawTo + Math.PI; f.bow = 0; sting('hook', 0.4, 0.9)
   face(f, 1); if (!s.hailed) { s.hailed = true; await ui.say(k.greet, 3000, k.name) }
-  face(f, -1, 1.35); const i = await choose(k.name, k.ask, k.choices.map((c) => c.say), k.id + 2), c = k.choices[i]; told.push({ name: k.name, told: c.told })
+  face(f, -1, 1.35); const i = await choose(k.name, k.ask, k.choices.map((c) => c.say), k.id === 'b' ? 'b4' : k.id + 2), c = k.choices[i]; told.push({ name: k.name, told: c.told })
   mine(f); await secs(1.3); face(f, 1, 1.2); hush(1.2); await ui.say(c.reply, 3200, k.name)
   f.lamp = 1; sound.play('light'); for (let n = 0; n < 24; n++) sparks.burst(f.lantern!.position.clone().lerp(hero.lantern!.position, n / 24), 2, 0.4, 0.06, 0.6); s.met = true; met.add(k.name.toLowerCase()); weight.helped++
   face(f, -1, 1.6); await ui.say(k.clue, 3400, k.name); hero.yawTo = back; stage(false); toast(`${k.name}, who was ${k.sin === 'The one who obeyed' ? 'only following orders' : k.sin}. Keepers found: ${met.size} of 5`)
@@ -152,7 +180,30 @@ function around(dt: number) {
     if (you.guard > 0.5 && d < 5 && Math.random() < dt * 24) sparks.burst(q.m.position.clone().add(new V(rand(-1, 1), rand(-0.5, 0.5), 0)), 1, 0.3, 0.1, 0.5); if (!q.done && q.k > 0.86) { q.done = true; seenMarks.add(q.t); sound.play('light'); sting('hook', 0.3); toast(`Writing on the wall. ${seenMarks.size} of 8`) } }
   if (talking || you.locked) return; let near: Soul | null = null, best = 3.1
   for (const s of folk) { const dx = you.x - s.f.pos.x, dz = you.z - s.f.pos.z, d = Math.hypot(dx, dz); if (d < 7.5) { s.f.yawTo = Math.atan2(dx, dz); s.f.bow = damp(s.f.bow, 0, 2, dt); if (!s.met && !s.hailed && d < 6.2) { s.hailed = true; sting('hook', 0.35, 0.94); void ui.say(s.k.greet, 3400, s.k.name) } } if (!s.met && d < best) { best = d; near = s } }
-  if (near) { ui.hint('{speak}'); ui.owner = 'soul'; if (input.tapped('hold')) void converse(near) } else if (ui.owner === 'soul') { ui.owner = ''; ui.hint('') }
+  if (!near && !words) { const q = marks.find((m) => !m.done && Math.hypot(m.m.position.x - you.x, m.m.position.z - you.z) < 4.6); if (q) at3(q.m.position.clone().setY(q.m.position.y - 0.9), you.guard > 0.4 ? 'Keep holding' : '{hold}hold to read the wall') }
+  if (near) { beside(near.f, `{hold}talk to ${near.k.name}`); if (input.tapped('hold')) void converse(near) }
+}
+// ------------------------------------------------------------------ the stones: one small step each, with its words cut into it
+interface Stone { g: THREE.Group; x: number; z: number; hp: number; up: number; to: number; dead: boolean; text: string; big: number; shake: number; hit: number; glow: THREE.Group }
+let slab: THREE.Material | null = null
+const wide = (s: Stone) => !s.dead && s.up > 0.4
+function mkStone(text: string, x: number, z: number, big = 1): Stone {
+  slab ??= scanned('dark_rock_02', { tint: '#a9b0b8', cover: 0.85, coverCol: '#e8eef6', macro: 0.6, normal: 1.3 }); const g = new THREE.Group(), m = new THREE.Mesh(kit.slab, slab); m.castShadow = m.receiveShadow = true; const t = carved(text, 2.3, 1.35); t.position.set(0, 2.32, 0.36); g.add(m, t); g.scale.setScalar(1.3 * big); g.position.set(x, -9, z)
+  const glow = shaft(new V(x, 26, z), new V(0, -1, 0), 1.6, 27, '#ffb468', big > 1 ? 0 : 0.13); world.scene.add(g, glow); return { g, x, z, hp: big > 1 ? 4 : 3, up: 0, to: 0, dead: false, text, big, shake: 0, hit: 0, glow }
+}
+/** It rises when you come near and shakes when it is hit. True when you are close enough to hit it. */
+function stand(s: Stone, dt: number): boolean {
+  const d = Math.hypot(you.x - s.x, you.z - s.z), gy = groundY(s.x, s.z); if (!s.dead && s.to === 0 && d < 13 && s.big === 1) { s.to = 1; sound.play('rise'); world.shake = Math.max(world.shake, 0.45) }
+  s.up = damp(s.up, s.dead ? 0 : s.to, 3.2, dt); s.shake = Math.max(0, s.shake - dt * 4); s.g.position.set(s.x + Math.sin(world.time * 60) * s.shake * 0.06, gy - 0.25 - (1 - s.up) * 4.6 * s.big, s.z); s.g.visible = s.up > 0.02 && !s.dead; s.glow.visible = !s.dead
+  if (s.to && s.up < 0.9 && !s.dead && Math.random() < dt * 60) { dust.burst(new V(s.x + rand(-1.4, 1.4), gy + 0.3, s.z + 0.3), 3, 0.9, 0.2, 0.8); bits.burst(new V(s.x + rand(-1.4, 1.4), gy + 0.2, s.z + 0.4), 1, 0.12, 2) }
+  return !s.dead && s.up > 0.5 && d < 3.8 * (s.big > 1 ? 1.15 : 1)
+}
+/** The two things you can do to it, written where you are looking. */
+const tag = (n: Stone) => at3(new V(n.x + 1.9 * n.big, groundY(n.x, n.z) + 2.5 * n.big, n.z + 0.4), n.big > 1 ? '{hit}click to hit it' : '{hit}click to hit it<small>or walk past, and leave it for later</small>')
+/** One blow. */
+function chip(n: Stone, broken: () => void) {
+  hero.strike(); hero.yawTo = Math.atan2(n.x - you.x, n.z - you.z); sound.play('swing'); sound.effort('swing'); after(0.19, () => { if (n.dead) return; n.hp--; n.hit++; n.shake = 1; const last = n.hp <= 0, gy = groundY(n.x, n.z), sg = Math.sign(you.z - n.z) || 1, c = new V(n.x + rand(-0.6, 0.6), gy + 1.7, n.z + 0.5 * sg); impact(last ? 0.2 : 0.08, last ? 1 : 0.65); world.shake = 0.6; sound.play('stone'); bits.burst(c, 14, 0.15 * n.big, 3.4); dust.burst(c, 18, 1.6, 0.3); sparks.burst(c, 26, 3.6, 0.1); shatter.crack(new V(n.x, 0, n.z), 1.3 * n.big, n.hit, gy - 0.25)
+    if (last) { n.dead = true; n.up = 0; world.shake = 1; sound.play('break'); shatter.burst(new V(n.x, 0, n.z), gy - 0.2, 1.3 * n.big, new V(you.x, 0, you.z)); bits.burst(c, 60, 0.26 * n.big, 6, 1.1); dust.burst(c, 90, 3.2, 1.2); sparks.burst(c, 90, 5, 0.6, 0.6); ui.flash('warm'); broken() } })
 }
 // ------------------------------------------------------------------ stone that truly comes apart
 class Shatter {
@@ -173,31 +224,43 @@ class Shatter {
 let shatter!: Shatter
 
 /** The kneeling. Hold the lamp out to share the light. Nothing tells you when you ignored them. */
-function pleaders(k: sets.Kneelers, opt: { on?: (i: number) => void; teach?: boolean }) {
+function pleaders(k: sets.Kneelers, opt: { on?: (i: number) => void }) {
   const t = k.spots.map(() => 0), done = k.spots.map(() => false), seen = k.spots.map(() => false); let near = -1
   return { done, count: () => done.filter(Boolean).length, get near() { return near }, tick(dt: number) {
     near = -1; let best = 2.9; k.lamps.forEach((p, i) => { const d = Math.hypot(p.x - you.x, p.z - you.z); if (!done[i] && d < best) { best = d; near = i } if (d < 4) seen[i] = true })
     if (near >= 0 && you.guard > 0.6) { t[near] += dt; if (Math.random() < dt * 30) sparks.burst(hero.lantern!.position.clone().lerp(k.lamps[near], Math.random()), 1, 0.25, 0.05, 0.6); if (t[near] > 0.9) { done[near] = true; k.light(near); weight.helped++; sound.play('light'); sparks.burst(k.lamps[near].clone().setY(k.lamps[near].y + 0.3), 26, 1.3, 0.1, 0.9); opt.on?.(near) } }
-    k.tick(dt) }, ignored: () => done.filter((d, i) => !d && seen[i]).length }
+    if (near >= 0 && !you.locked) at3(k.lamps[near].clone().setY(k.lamps[near].y + 1.1), you.guard > 0.4 ? 'Keep holding' : '{hold}hold to light the lamp'); k.tick(dt) }, ignored: () => done.filter((d, i) => !d && seen[i]).length }
 }
 
 // ================================================================ The Ash Shore
-let given = { name: 'the thing you put off', steps: [] as string[] }, stonesReady: Promise<unknown> = Promise.resolve()
+let given: oracle.Stones = oracle.NOTHING, stonesReady: Promise<unknown> = Promise.resolve()
+/** "my DBMS assignment" is said back as "your DBMS assignment". Anything harder to turn around is quoted as it was typed. */
+const yours = (t: string) => (/\b(i|i'm|i've|me|mine|myself|we|our)\b/i.test(t) ? `“${t}”` : /\bmy\b/i.test(t) ? t.replace(/\bmy\b/gi, 'your') : /^(the|a|an|\w{2,}ing)\b/i.test(t) ? t[0].toLowerCase() + t.slice(1) : `“${t}”`)
+/** The first thing that happens. Everything after it is about what the player says here. */
+async function confess() {
+  const o = { question: 'What is one thing you keep putting off?', help: 'Why we ask: the excuses you are about to fight are your own. This makes them about something real.', options: THINGS.map((t) => t.say), own: 'Something else', skip: null, button: 'Start', placeholder: 'For example: my maths homework' }
+  you.locked = true; shot([0.15, 0.95, -20.5], [0, 4.6, -60], 40, [-0.25, 1.35, -26.0], [0, 4.2, -60], 6); camera(0, true); void ui.fade(false, 900)
+  await card('Who you are', 'You carry the last lamp.', ['Everyone in this city kept saying “later”. So the sun stopped, and it has been night ever since.', 'Beat three excuses, and you bring the morning back.'], 12000)
+  let a = await ask(o); if (a.i === -1 && !isThing(a.text)) a = await ask({ ...o, help: 'Name one real thing, in a few words. For example: “my maths homework”.', open: true })
+  const t = THINGS[a.i], own = a.text.replace(/^(i (keep|kept|always) (putting|put) off|i put off)\s+/i, '').replace(/[.!]+$/, '').trim(), plain: oracle.Stones = t ? { ...oracle.NOTHING, name: t.name, steps: t.steps } : { ...oracle.NOTHING, name: isThing(own) ? yours(own) : oracle.NOTHING.name }
+  given = plain; stonesReady = care(() => oracle.stones(t ? t.say : plain.name === oracle.NOTHING.name ? null : own, plain), plain).then((s) => { given = t ? { ...s, name: t.name, steps: t.steps } : plain.name[0] !== '“' && plain.name.split(' ').length < 7 && plain.name !== oracle.NOTHING.name ? { ...s, name: plain.name } : s }) // their own words, when they already fit the sentence
+  await card('What you have to do', `You keep putting off ${plain.name}.`, ['Three excuses stop you: “Later”, “I wanted something else more”, and “It is their fault”.', 'Each one waits behind a door in the city. Beat all three, then face the one who makes them.'], 11000); await ui.fade(true, 400)
+}
 async function shore(set: Awaited<ReturnType<typeof sets.buildShore>>) {
-  you.minX = -2.9; you.maxX = 2.9; warp(0, 3); const pl = pleaders(set.kn, {}); let step = 0, tFlash = 4
+  you.minX = -2.9; you.maxX = 2.9; warp(0, 3); const pl = pleaders(set.kn, {}); let step = 0, tFlash = 4, one: Stone | null = null, big: Stone | null = null
+  const gate = () => setGoal('Walk to the city gate', () => [{ x: 0, y: 7, z: -95, label: 'The gate' }])
+  const later = (s: Stone) => { s.dead = true; shatter.hide(); weight.later++; sound.play('later'); ui.call('You left it for later. It will come back, and it will be bigger.', 'loud'); after(4, () => ui.call('')); big = mkStone(s.text, 0, -68, 1.45); blocks.push({ z: -68, r: 1.2, on: () => wide(big!) }); gate() }
   music({ unlit: 0.42 }, { tone: 9000, fade: 6 })
-  tick = (dt) => { pl.tick(dt); tFlash -= dt; if (tFlash < 0) { tFlash = rand(9, 17); flicker = 1; if (Math.random() < 0.8) setTimeout(() => sound.play('thunder'), rand(700, 2200)) }
-    if (step === 1 && you.z < -24) { step = 2; void ui.say('These are the ones who said tomorrow.', 4200) }
-    if (step === 2 && you.z < -31) { step = 3; ui.hint('Hold {hold} beside someone to share your flame') }
-    if (step === 3 && (pl.count() > 0 || you.z < -52)) { step = 4; ui.hint(''); music({ shore: 0.62 }, { from: 40, fade: 9 }); if (pl.count()) void ui.say('It costs you nothing. That is why it is easy to forget.', 4200) } }
-  cam.shot = null; shot([3.2, 0.85, -21], [-1, 3.2, -60], 7, [1.6, 2.1, 9.5], [0, 3.2, -30], 9); camera(0, true); auto = null; const moved = () => { const a = input.axis(); return Math.hypot(a.x, a.y) > 0.3 }
-  void ui.fade(false, 1600); void (async () => { await ui.say('Long ago the city had eight keepers, one for each night of the lamp.', 5200); await ui.say('One of them said: obviously, one night changes nothing.', 5000) })(); await secs(2.2); await until(moved, 8.6); step = 1; cam.shot = null; you.locked = false
-  ui.hint('{walk}. {look}'); await until(() => you.z < -5 || step > 1); ui.hint('')
-  void ui.say('The sun has not moved since. You carry the last light.', 4600)
-  await until(() => you.z < -86); you.locked = true; ui.hint(''); void walkTo(0, -90.5, 0.5); shot([1.3, 1.5, -86.4], [0, 3.2, -96], 0, undefined, undefined, 1.6); await secs(1.1); hush(2.5); sound.play('bell'); await ui.say('The gate asks one thing before it lets you in.', 2600)
-  const put = await ask({ kicker: 'The gate of the city', question: 'What did you put off today?', placeholder: 'an email, the gym, a call to your mother', button: 'Tell it', skip: "I'd rather not say" })
-  stonesReady = care(() => oracle.stones(put), { name: 'the thing you put off', steps: ['Look at it', 'Open it', 'Do two minutes', 'Do the hard part', 'Tell someone'] }).then((s) => (given = s))
-  weight.road = set.kn.spots.length; weight.roadLit = pl.count(); await stonesReadyOr(); void ui.say('Then it is already waiting for you inside.', 3200); you.maxZ = 99; void walkTo(0, -97, 0.55); await secs(1.5); ui.flash('light'); await ui.fade(true, 900)
+  tick = (dt) => { pl.tick(dt); tFlash -= dt; if (tFlash < 0) { tFlash = rand(9, 17); flicker = 1; if (Math.random() < 0.8) after(rand(0.7, 2.2), () => sound.play('thunder')) }
+    if (!one && you.z < 0) { const s = (one = mkStone(given.steps[0], 0, -15)); solid(0, -15, 1.25, () => wide(s)); setGoal(`Break the stone. It is your first step: ${s.text.toLowerCase()}`, () => [{ x: 0, z: -15, label: 'Your first step' }]) }
+    if (big && big.to === 0 && you.z < -54) { big.to = 1; world.shake = 1; sound.play('rise'); sting('hook', 0.7); ui.call('This is what you left for later. It is bigger now. Hit it.', 'loud') }
+    for (const s of [one, big]) if (s && stand(s, dt) && !you.locked) { tag(s); if (input.tapped('strike') && !hero.striking) chip(s, () => { ui.call(s.big > 1 ? 'Done. It was easier when it was small.' : 'One step done. That is how you beat “later”.', 'loud'); after(4, () => ui.call('')); gate() }); if (s.big === 1 && input.tapped('later')) later(s) }
+    if (one && !one.dead && you.z < -21) later(one) // walking past it was also an answer
+    if (step === 1 && you.z < -28) { step = 2; void ui.say('These are the ones who said tomorrow.', 4200) }
+    if (step === 2 && (pl.count() > 0 || you.z < -50)) { step = 3; music({ shore: 0.62 }, { from: 40, fade: 9 }); if (pl.count()) void ui.say('It costs you nothing. That is why it is easy to forget.', 4200) } }
+  cam.shot = null; shot([3.2, 0.85, -21], [-1, 3.2, -60], 4.5, [1.6, 2.1, 9.5], [0, 3.2, -30], 9); camera(0, true); auto = null
+  void ui.fade(false, 1200); void ui.say('Long ago the city had eight keepers, one for each night of the lamp.', 5200); await beat(3); step = 1; cam.shot = null; you.locked = false; gate()
+  await until(() => you.z < -86 && !(big && wide(big))); you.locked = true; setGoal(''); weight.road = set.kn.spots.length; weight.roadLit = pl.count(); sound.play('bell'); void walkTo(0, -97, 0.9); shot([1.3, 1.5, -86.4], [0, 3.2, -96], 0, undefined, undefined, 1.6); await stonesReadyOr(); await beat(1.8); ui.flash('light'); await ui.fade(true, 700)
 }
 const stonesReadyOr = () => Promise.race([stonesReady, wait(9500)])
 let flicker = 0, stop = 0, punch = 0, slow = 0
@@ -209,14 +272,10 @@ const after = (s: number, f: () => void) => void until(() => false, s).then(f)
 function impact(t = 0.07, p = 1) { stop = Math.max(stop, t); punch = Math.max(punch, p) }
 
 // ================================================================ the reckoning, after every realm
-let turn = 0
-async function reckon(realm: RealmId, label: string, who: string, first: string, facts: string) {
-  you.locked = true; ui.hint(''); ui.meter('', null); music({ face: 0.34 }, { fade: 4, tone: 7000 }); sound.play('bell'); await secs(0.8)
-  const said = await ask({ kicker: who, question: first, prefix: 'Obviously, I', placeholder: '', button: 'Say it' }); ui.thinking(true)
-  const q = await care(() => oracle.choose(realm, facts, said, turn), (await import('../shared/questions.js')).QUESTIONS[realm][2]); turn++; ui.thinking(false); hush(1.6); await secs(0.5); sting('wail', 0.5)
-  const answer = await ask({ kicker: said ? `"Obviously, I ${said.replace(/[."]+$/, '')}."` : 'You said nothing. It heard that too.', question: q.text, placeholder: 'No one else will read this', button: 'Answer' })
-  let ok = answer; if (answer) ok = await care(async () => { if ((await import('../shared/rules.js')).soundsLikeDistress(answer)) throw new oracle.Care(); return answer }, null)
-  ledger.push({ realm, label, excuse: said ?? '', answer: ok ?? '', facts, truth: '', q: q.text }); await ui.say(ok ? 'Something in the stone lets go.' : 'Then carry it a little further.', 2600)
+async function reckon(realm: RealmId, facts: string, did: string) {
+  you.locked = true; ui.hint(''); ui.meter('', null); music({ face: 0.34 }, { fade: 4, tone: 7000 }); sound.play('bell'); await beat(0.7); const P = PLAIN[realm], left = 2 - done.size
+  ledger.push({ realm, did, facts, truth: '' }); ui.beaten(ledger.length)
+  await card(`Excuse ${done.size + 1} of 3, beaten`, `“${P.excuse}”`, [P.lesson, did, left > 0 ? `${left === 1 ? 'One more excuse' : 'Two more excuses'}. Then you face the one who makes them.` : 'That was the last one. Now face the one who makes them: you.'], 10000)
 }
 
 // ================================================================ Sloth
@@ -226,34 +285,32 @@ async function sloth() {
   const kn = await sets.Kneelers.make([[-3.9, 0, -20, 1.5, 1], [12.4, 0, -26, -1.6, 1], [-12.6, 0, -54, 1.6, 1], [3.9, 0, -68, -1.5, 1]].map(([x, , z, r, k]) => [x, sets.snowY(x, z) - 0.05, z, r, k]), '#6f7680', 0.7); world.scene.add(kn.group)
   await keeper('invara', 12.2, -47, -Math.PI / 2); await keeper('superba', -12.4, -79, Math.PI / 2); writing(WRITINGS.sloth[0], -15.2, 3.0, -31, Math.PI / 2, 3.4); writing(WRITINGS.sloth[1], 15.2, 3.0, -72, -Math.PI / 2, 3.4)
   let warm = 1; const pl = pleaders(kn, { on: () => { warm = Math.min(1, warm + 0.12); void ui.say('He breathes on his hands, and stands a little straighter.', 3000) } }), steps = given.steps.length === 5 ? given.steps : ['Look at it', 'Open it', 'Do two minutes', 'Do the hard part', 'Tell someone']
-  const mat = scanned('dark_rock_02', { tint: '#a9b0b8', cover: 0.85, coverCol: '#e8eef6', macro: 0.6, normal: 1.3 })
-  interface Stone { g: THREE.Group; x: number; z: number; hp: number; up: number; to: number; dead: boolean; text: string; big: number; shake: number; hit: number; glow: THREE.Group }
-  const mk = (text: string, x: number, z: number, big = 1): Stone => { const g = new THREE.Group(), m = new THREE.Mesh(kit.slab, mat); m.castShadow = m.receiveShadow = true; const t = carved(text, 2.3, 1.35); t.position.set(0, 2.32, 0.36); g.add(m, t); g.scale.setScalar(1.3 * big); g.position.set(x, -9, z); const glow = shaft(new V(x, 26, z), new V(0, -1, 0), 1.6, 27, '#ffb468', big > 1 ? 0 : 0.13); world.scene.add(g, glow); return { g, x, z, hp: big > 1 ? 4 : 3, up: 0, to: 0, dead: false, text, big, shake: 0, hit: 0, glow } }
   // five steps, anywhere in the hall, in any order
-  const spots = [[0, -14], [11.8, -13], [-12, -36], [1.5, -52], [11.6, -66]] as const, st = steps.map((t, i) => mk(t, spots[i][0], spots[i][1])), late: Stone[] = []; let returned = false, broke = 0
-  const wide = (s: Stone) => !s.dead && s.up > 0.4; st.forEach((s) => solid(s.x, s.z, 1.25, () => wide(s))); let cold0 = 0
+  const spots = [[0, -14], [11.8, -13], [-12, -36], [1.5, -52], [11.6, -66]] as const, st = steps.map((t, i) => mkStone(t, spots[i][0], spots[i][1])), late: Stone[] = []; let returned = false, broke = 0
+  st.forEach((s) => solid(s.x, s.z, 1.25, () => wide(s)))
   bound = (x, z) => [z < -84 ? clamp(x, -4.2 - Math.max(0, z + 88) * 3, 4.2 + Math.max(0, z + 88) * 3) : x, z]
   tick = (dt) => {
-    pl.tick(dt); warm = Math.max(0, warm - dt / 190); you.speed = 0.8 + 0.2 * smooth(0, 0.35, warm); hero.lamp = 0.35 + 0.65 * warm; world.film.mOut.uniforms.ex.value = sets.MOODS.sloth.exposure * (0.62 + 0.38 * smooth(0, 0.4, warm)); ui.meter('Warmth', you.locked ? null : warm); let near: Stone | null = null; void cold0
-    for (const s of [...st, ...late]) { const d = Math.hypot(you.x - s.x, you.z - s.z); if (!s.dead && s.to === 0 && d < 13 && s.big === 1) { s.to = 1; sound.play('rise'); world.shake = Math.max(world.shake, 0.45) } s.up = damp(s.up, s.dead ? 0 : s.to, 3.2, dt); s.shake = Math.max(0, s.shake - dt * 4); const gy = sets.snowY(s.x, s.z); s.g.position.set(s.x + Math.sin(world.time * 60) * s.shake * 0.06, gy - 0.25 - (1 - s.up) * 4.6 * s.big, s.z); s.g.visible = s.up > 0.02 && !s.dead; s.glow.visible = !s.dead; if (s.to && s.up < 0.9 && !s.dead && Math.random() < dt * 60) { dust.burst(new V(s.x + rand(-1.4, 1.4), gy + 0.3, s.z + 0.3), 3, 0.9, 0.2, 0.8); bits.burst(new V(s.x + rand(-1.4, 1.4), gy + 0.2, s.z + 0.4), 1, 0.12, 2) } if (!s.dead && s.up > 0.5 && d < 3.8 * (s.big > 1 ? 1.15 : 1)) near = s }
-    if (near && !you.locked) { const n = near as Stone; if (ui.owner !== 'toast' || n.hit) ui.hint(n.big > 1 ? '{strike}. It is heavier now' : '{strike}, or {later}')
-      if (input.tapped('strike') && !hero.striking) { hero.strike(); hero.yawTo = Math.atan2(n.x - you.x, n.z - you.z); sound.play('swing'); sound.effort('swing'); setTimeout(() => { if (n.dead) return; n.hp--; n.hit++; n.shake = 1; const last = n.hp <= 0, gy = sets.snowY(n.x, n.z), sg = Math.sign(you.z - n.z) || 1, c = new V(n.x + rand(-0.6, 0.6), gy + 1.7, n.z + 0.5 * sg); impact(last ? 0.2 : 0.08, last ? 1 : 0.65); world.shake = 0.6; sound.play('stone'); bits.burst(c, 14, 0.15 * n.big, 3.4); dust.burst(c, 18, 1.6, 0.3); sparks.burst(c, 26, 3.6, 0.1); shatter.crack(new V(n.x, 0, n.z), 1.3 * n.big, n.hit, gy - 0.25)
-          if (last) { n.dead = true; n.up = 0; broke++; world.shake = 1; sound.play('break'); shatter.burst(new V(n.x, 0, n.z), gy - 0.2, 1.3 * n.big, new V(you.x, 0, you.z)); bits.burst(c, 60, 0.26 * n.big, 6, 1.1); dust.burst(c, 90, 3.2, 1.2); sparks.burst(c, 90, 5, 0.6, 0.6); ui.flash('warm'); warm = Math.min(1, warm + 0.3); wake(n); if (n.big === 1) void ui.say(STONES[(told0++) % 5], 4200) } }, 190) }
-      if (n.big === 1 && input.tapped('later')) { n.dead = true; shatter.hide(); weight.later++; sound.play('later'); dust.burst(new V(n.x, sets.snowY(n.x, n.z) + 0.6, n.z), 50, 1.2, 1); late.push(mk(n.text, 0, 0, 1.45)); void ui.say(['Later. The snow closes over it as if it was never there.', 'Later. That was easy.', 'Later. You are getting good at this.', 'Later. Nobody saw.', 'Later.'][Math.min(4, late.length - 1)], 3000) } ; ui.owner = 'stone' }
-    else if (!you.locked && ui.owner === 'stone') { ui.hint(''); ui.owner = '' }
-    if (!returned && you.z < -84) { returned = true; for (const s of st) if (!s.dead) { s.dead = true; weight.later++; late.push(mk(s.text, 0, 0, 1.45)) } // walking past it was also an answer
-      if (late.length) { late.forEach((s, i) => { s.z = -89.5 - i * 2.2; s.to = 1 }); blocks.push(...late.map((s) => ({ z: s.z, r: 1.2, on: () => wide(s) }))); hush(1.1); setTimeout(() => sting('hook', 0.85, 0.94), 700); world.shake = 1; sound.play('break'); void ui.say(late.length === 1 ? 'Later is here.' : `Later is here. All ${late.length} of them.`, 4000, '', 'n14') } else void ui.say('Nothing is waiting for you here. How strange that feels.', 4000) }
+    pl.tick(dt); warm = Math.max(0, warm - dt / 190); you.speed = 0.8 + 0.2 * smooth(0, 0.35, warm); hero.lamp = 0.35 + 0.65 * warm; world.film.mOut.uniforms.ex.value = sets.MOODS.sloth.exposure * (0.62 + 0.38 * smooth(0, 0.4, warm)); ui.meter('Warmth', you.locked ? null : warm); let near: Stone | null = null
+    for (const s of [...st, ...late]) if (stand(s, dt)) near = s
+    if (near && !you.locked) { const n = near as Stone; tag(n)
+      if (input.tapped('strike') && !hero.striking) chip(n, () => { broke++; warm = Math.min(1, warm + 0.3); wake(n); if (n.big === 1) void ui.say(STONES[(told0++) % 5], 4200); aim() })
+      if (n.big === 1 && input.tapped('later')) { n.dead = true; shatter.hide(); weight.later++; sound.play('later'); dust.burst(new V(n.x, sets.snowY(n.x, n.z) + 0.6, n.z), 50, 1.2, 1); late.push(mkStone(n.text, 0, 0, 1.45)); ui.call('It will come back at the end, bigger.', 'soft'); after(3.4, () => ui.call('')); void ui.say(['Later. The snow closes over it as if it was never there.', 'Later. That was easy.', 'Later. You are getting good at this.', 'Later. Nobody saw.', 'Later.'][Math.min(4, late.length - 1)], 3000); aim() } }
+    if (!returned && you.z < -84) { returned = true; for (const s of st) if (!s.dead) { s.dead = true; weight.later++; late.push(mkStone(s.text, 0, 0, 1.45)) } // walking past it was also an answer
+      if (late.length) { late.forEach((s, i) => { s.z = -89.5 - i * 2.2; s.to = 1 }); blocks.push(...late.map((s) => ({ z: s.z, r: 1.2, on: () => wide(s) }))); hush(1.1); after(0.7, () => sting('hook', 0.85, 0.94)); world.shake = 1; sound.play('break'); void ui.say(late.length === 1 ? 'Later is here.' : `Later is here. All ${late.length} of them.`, 4000, '', 'n14'); ui.call(`Everything you left for later is here, and it is bigger. Break ${late.length === 1 ? 'it' : 'them'}.`, 'loud'); after(5, () => ui.call('')); aim() } else void ui.say('Nothing is waiting for you here. How strange that feels.', 4000) }
     if (warm < 0.02 && !cold) { cold = true; void ui.say('It would be so easy to sit down in the snow.', 3600) }
   }
   let told0 = 0; const warmed: THREE.PointLight[] = []
+  /** Which stone next, and how many are left. */
+  function aim() { const left = [...st, ...late].filter((s) => !s.dead), n = st.length - left.filter((s) => s.big === 1).length - late.filter((s) => !s.dead).length; if (left.length) setGoal(`Break the stones. Each one is a step you put off. ${Math.max(0, n)}\u00a0of\u00a05`, () => left.filter((s) => s.big === 1 || returned).map((s) => ({ x: s.x, z: s.z, label: 'Stone' })).sort((a, b) => Math.hypot(a.x - you.x, a.z - you.z) - Math.hypot(b.x - you.x, b.z - you.z)).slice(0, 1).concat(left.some((s) => s.big === 1 || returned) ? [] : [{ x: 0, z: -100, label: 'The end of the hall' }])); else setGoal('All the steps are done. Walk to the end of the hall', () => [{ x: 0, z: -100, label: 'The end of the hall' }]) }
+  aim()
   /** The hall answers. A window catches, and stays lit. */
   function wake(n: Stone) { const q = n.x < 0 ? -1 : 1, z = Math.round((n.z - 3) / 10) * 10 + 3, beam = shaft(new V(q * 15, 30, z), new V(-q * 0.55, -0.8, 0.1).normalize(), 6.5, 40, '#ffc07a', 0.2); world.scene.add(beam); const l = new THREE.PointLight('#ffb068', 0, 34, 1.4); l.position.set(q * 13, 9, z); if (warmed.length < 3) { world.scene.add(l); warmed.push(l) } const t0 = world.time, old = tick; tick = (dt) => { old(dt); const e = smooth(0, 2.4, world.time - t0); l.intensity = 160 * e } }
-  music({ unlit: 0.4 }, { rate: 0.9, tone: 5200, fade: 6 }); let cold = false; shot([0, 21, -44], [0, 14, -110], 6.5, [1.2, 3.0, 8.6], [0, 4.5, -30], 9); await ready(); void ui.fade(false, 1500); void ui.title('The Unrisen Nave', 'Here sleeps Dormis, who only meant to rest his eyes'); await secs(5.4); cam.shot = null; you.locked = false
-  void ui.say(`Someone has cut ${given.name === 'the thing you put off' ? 'the thing you put off' : `"${given.name}"`} into five stones.`, 4400, '', 'n8')
-  await until(() => you.z < -99.5); weight.ignored += pl.ignored(); shatter.hide(); you.locked = true; void walkTo(0, -101, 0.5); shot([2.4, 1.1, -95.5], [0.3, 9.5, -116], 7, [1.6, 1.4, -96.5], [0.3, 11, -116], 1.8); await secs(1)
+  music({ unlit: 0.4 }, { rate: 0.9, tone: 5200, fade: 6 }); let cold = false; shot([0, 21, -44], [0, 14, -110], 3.2, [1.2, 3.0, 8.6], [0, 4.5, -30], 9); await ready(); void ui.fade(false, 900); void ui.title('The Unrisen Nave', 'Here sleeps Dormis, who only meant to rest his eyes'); await beat(3); cam.shot = null; you.locked = false
+  void ui.say(`Someone has cut ${given.name} into five stones.`, 4400, '', 'n8')
+  await until(() => you.z < -99.5); weight.ignored += pl.ignored(); shatter.hide(); you.locked = true; setGoal(''); void walkTo(0, -101, 0.7); shot([2.4, 1.1, -95.5], [0.3, 9.5, -116], 7, [1.6, 1.4, -96.5], [0.3, 11, -116], 1.8); await beat(0.8)
   const L = late.length, facts = `${L ? `said "later" to ${L} of the 5 steps of ${given.name}` : `faced all five steps of ${given.name} without saying later`}. ${pl.ignored() ? `Walked past ${pl.ignored()} freezing people who held out a hand.` : 'Stopped for everyone who held out a hand.'}`
   await ui.say(L ? 'You said it so softly. Later. I said it too.' : 'You did not say later once. I have not seen that in a long time. So tell me about yesterday.', 4600, 'Dormis')
-  await reckon('sloth', 'Sloth', 'Dormis is listening', L ? 'Why did you leave it for later?' : 'When you do put it off, what do you tell yourself?', facts); await ui.fade(true, 1100)
+  await reckon('sloth', facts, L ? `You left ${L} of the 5 steps for later, and ${L === 1 ? 'it' : 'they'} came back bigger.` : 'You broke all 5 steps, and left nothing for later.'); await ui.fade(true, 1100)
 }
 
 // ================================================================ Greed
@@ -265,13 +322,14 @@ async function greed() {
   // coins, in tempting lines
   const coins: { x: number; z: number; y: number; got: boolean }[] = []; for (let i = 0; i < 16; i++) { const z = -5 - i * 5.4, m = i % 4; for (let k = 0; k < 6; k++) coins.push({ x: m === 0 ? 0 : m === 1 ? Math.sin(k * 0.9) * 1.6 : m === 2 ? -1.7 : k % 2 ? 1.5 : -1.5, z: z - k * 0.8, y: 0.95, got: false }) }
   const cm = many(kit.coin, set.gold, coins.map((c) => at(c.x, c.y, c.z, 0, 0.6))); cm.frustumCulled = false; world.scene.add(cm)
-  const child = await other({ cloak: '#8a5a3c', scale: 0.64 }, 0.9, 5.4, Math.PI); let held = 0, best = 0, dropped = 0, stranded = false, told = false, tMend = 0, lookBack = 0, chain = 0, tCoin = 0, called = 0
+  const child = await other({ cloak: '#8a5a3c', scale: 0.64 }, 0.9, 5.4, Math.PI); let held = 0, best = 0, dropped = 0, stranded = false, returned = false, told = false, tMend = 0, lookBack = 0, chain = 0, tCoin = 0, called = 0
   you.maxZ = 5; you.minX = -10; you.maxX = 10
   const side = many(kit.bridge, set.stone, [at(-5.6, 0, -41, Math.PI / 2), at(-9.4, 0, -41, Math.PI / 2), at(5.6, 0, -81, Math.PI / 2), at(9.4, 0, -81, Math.PI / 2)]); side.frustumCulled = false; world.scene.add(side)
   bound = (x, z, ox) => { if (Math.abs(x) < 3.3 && ((x > 0 && (z < -82.6 || z > -79.4)) || (x < 0 && (z < -42.6 || z > -39.4)))) return [clamp(x, -2.6, 2.6), z]; const L = z < -39.2 && z > -42.8, R = z < -79.2 && z > -82.8; if (ox < -2.7 || (L && x < -2.6)) return [clamp(x, -9.8, 2.6), x < -2.6 ? clamp(z, -42.6, -39.4) : z]; if (ox > 2.7 || (R && x > 2.6)) return [clamp(x, -2.6, 9.8), x > 2.6 ? clamp(z, -82.6, -79.4) : z]; return [clamp(x, -2.6, 2.6), z] }
   await keeper('gulan', -9.2, -41, Math.PI / 2); await keeper('luxen', 9.2, -81, -Math.PI / 2); writing(WRITINGS.greed[0], -9.55, 2.4, -32.0, Math.PI / 2 - 0.5, 2.6); writing(WRITINGS.greed[1], 9.55, 2.4, -62.0, -Math.PI / 2 + 0.5, 2.6)
+  let was = ''; const point = () => { const far = child.pos.z - you.z, now = you.z < -94 && held > 0 ? 'shut' : held > 0 && stranded && far > 4 ? 'stuck' : held === 0 && far > (was === 'wait' ? 4.5 : 9) && you.z < -20 ? 'wait' : 'go'; if (now === was) return; was = now; if (now === 'stuck') setGoal('The child is stuck behind you. Drop the gold and the bridge comes back', () => [{ x: child.pos.x, y: 1.9, z: child.pos.z, label: 'The child' }]); else if (now === 'shut') setGoal(`The gate is shut while you carry gold. Drop all of it${stranded ? ', and the child can follow' : ''}`, () => [{ x: 0, y: 6, z: -101, label: 'The gate' }]); else if (now === 'wait') setGoal('The road is whole again. Wait for the child, or go on alone', () => [{ x: child.pos.x, y: 1.9, z: child.pos.z, label: 'The child' }, { x: 0, y: 6, z: -101, label: 'The gate' }]); else setGoal('Cross the bridge, and do not leave the child behind', () => [{ x: 0, y: 6, z: -101, label: 'The gate' }]) }
   tick = (dt) => {
-    you.heavy = damp(you.heavy, clamp(held / 46), 4, dt); hero.bow = you.heavy * 0.55; ui.meter('Gold', you.locked ? null : clamp(held / 60), String(held)); tCoin -= dt; if (tCoin < 0) chain = 0
+    point(); you.heavy = damp(you.heavy, clamp(held / 46), 4, dt); hero.bow = you.heavy * 0.55; ui.meter('Gold', you.locked ? null : clamp(held / 60), String(held)); tCoin -= dt; if (tCoin < 0) chain = 0
     coins.forEach((c, i) => { if (!c.got && Math.hypot(c.x - you.x, c.z - you.z) < 0.95 && you.y < 1.2) { c.got = true; held++; best = Math.max(best, held); weight.coins++; chain++; tCoin = 1.1; sound.play('coin', chain); sparks.burst(new V(c.x, c.y, c.z), 7, 1.6, 0.1); if (held === 1) void ui.say('Take it. You earned it. Take all of it.', 3200, 'Aurex'); if (held === 22) void ui.say('Do not look back. Looking back is for people with nothing.', 3800, 'Aurex') }
       const s = c.got ? 0 : 1; o.position.set(c.x, c.y + Math.sin(world.time * 2 + i) * 0.06, c.z); o.rotation.set(Math.PI / 2, 0, world.time * 1.8 + i * 0.5); o.scale.setScalar(s * 0.62); o.updateMatrix(); cm.setMatrixAt(i, o.matrix) }); cm.instanceMatrix.needsUpdate = true
     // weight breaks the road behind you
@@ -280,22 +338,22 @@ async function greed() {
       o.position.set(s.t && !s.gone ? Math.sin(world.time * 50) * 0.02 : 0, s.y, 4 - i * 5); o.rotation.set(s.gone && s.t ? s.y * 0.012 : 0, 0, s.gone && s.t ? s.y * 0.02 : 0); o.scale.setScalar(1); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix) }); mesh.instanceMatrix.needsUpdate = true
     you.maxZ = Math.max(...[...Array(N).keys()].filter((i) => i > 0 && i < me && seg[i].gone).map((i) => 4 - i * 5 - 2.7).concat([-999])); if (you.maxZ < -900) you.maxZ = 5
     // the child
-    const want = you.z + 2.4 + held * 0.42, cs = segOf(child.pos.z - 2.6), hole = seg[cs].gone && cs > 0 && child.pos.z - 2.6 < 4 - cs * 5 + 2.6; const dz = want - child.pos.z, dx = you.x * 0.5 + 0.7 - child.pos.x; let vz = dz < -0.25 && !hole ? clamp(dz * 1.6, -4.4, 0) : 0; const vx = clamp(dx * 1.5, -1, 1) * (vz ? 1 : 0.3)
+    const want = you.z + 2.4 + held * 0.42, cs = segOf(child.pos.z - 2.6), hole = seg[cs].gone && cs > 0 && child.pos.z - 2.6 < 4 - cs * 5 + 2.6; const dz = want - child.pos.z, dx = you.x * 0.5 + 0.7 - child.pos.x; let vz = dz < -0.25 && !hole ? clamp(dz * 1.6, -9, 0) : 0; const vx = clamp(dx * 1.5, -1, 1) * (vz ? 1 : 0.3)
     child.vel.set(vx, 0, vz); child.pos.x += vx * dt; child.pos.z += vz * dt; if (Math.abs(vz) > 0.2) child.yawTo = Math.atan2(vx, vz); else child.yawTo = Math.PI; child.pos.y = 0; child.hold = hole ? 0.7 : 0
-    if (hole && !stranded) { stranded = true; hush(3.2); void ui.say('Wait. I cannot jump that far.', 3800, 'The child'); lookBack = 2.8 } if (hole && stranded && you.z < child.pos.z - 26 && called < 1) { called = 1; void ui.say('It is alright. You go. You looked busy.', 4400, 'The child') } if (!hole && stranded && child.pos.z - you.z < 4) { stranded = false; void ui.say('You came back.', 3400, 'The child'); sound.play('light'); weight.helped++ }
+    if (hole && !stranded) { stranded = true; hush(3.2); void ui.say('Wait. I cannot jump that far.', 3800, 'The child'); lookBack = 2.8 } if (hole && stranded && you.z < child.pos.z - 26 && called < 1) { called = 1; void ui.say('It is alright. You go. You looked busy.', 4400, 'The child') } if (!hole && stranded && child.pos.z - you.z < 4) { stranded = false; void ui.say('You came back.', 3400, 'The child'); sound.play('light'); if (!returned) weight.helped++; returned = true }
     if (lookBack > 0) { lookBack -= dt; if (!cam.shot) shot([you.x + 0.7, 1.9, you.z - 1.6], [child.pos.x, 0.8, child.pos.z], 0, undefined, undefined, 6); if (lookBack <= 0) cam.shot = null }
     // letting go
     if (you.guard > 0.6 && held > 0) { tMend -= dt; if (tMend < 0) { tMend = 0.055; held--; dropped++; sound.play('drop', dropped % 20); const p = hero.chest; for (let k = 0; k < 2; k++) sparks.burst(p, 3, 1.8, 0.2, -0.4); if (held === 0) { seg.forEach((s) => { if (s.t) { s.t = 0; if (s.gone && s.y < -12) s.y = -12; if (!s.gone) s.y = 0 } }); sound.play('light'); void ui.say('The road comes back.', 3000) } } }
-    if (!told && held > 14 && !you.locked) { told = true; ui.hint('Hold {hold} to let the gold go'); setTimeout(() => ui.hint(''), 6000) }
-    if (you.z < -96 && held > 0 && !you.locked) ui.hint('The scales will not lift. Hold {hold} to let go'), (ui.owner = 'gate'); else if (ui.owner === 'gate') { ui.owner = ''; ui.hint('') }
+    if (!told && held > 14 && !you.locked) { told = true; ui.call('Your gold is breaking the bridge. Hold {hold} to drop it.', 'loud'); after(6, () => ui.call('')) }
+    if (you.z < -96 && held > 0 && !you.locked) ui.call('Hold {hold} to drop the gold.', 'loud'), (ui.owner = 'gate'); else if (ui.owner === 'gate') { ui.owner = ''; ui.call('') }
   }
   music({ behind: 0.42 }, { rate: 0.94, tone: 6000, fade: 6, from: 12 })
   blocks = [{ z: -98.5, r: 0.8, on: () => held > 0 }]
-  shot([5.5, 13, -58], [0, 6, -122], 6.5, [1.4, 2.8, 8.4], [0, 3.6, -30], 9); await ready(); void ui.fade(false, 1500); void ui.title('The Counting House', 'Aurex weighs every man, and every man is short'); await secs(5.4); cam.shot = null; you.locked = false; void ui.say('Can I walk with you? It is dark behind.', 4200, 'The child')
-  await until(() => you.z < -99.4); you.locked = true; const left = child.pos.z - you.z > 9; void walkTo(0, -101, 0.5); shot([2.6, 1.0, -95], [0.3, 9, -124], 7, [1.8, 1.3, -96], [0.3, 10.5, -124], 1.8); await secs(1); if (left) weight.ignored++
+  shot([5.5, 13, -58], [0, 6, -122], 3.2, [1.4, 2.8, 8.4], [0, 3.6, -30], 9); await ready(); void ui.fade(false, 900); void ui.title('The Counting House', 'Aurex weighs every man, and every man is short'); await beat(3); cam.shot = null; you.locked = false; void ui.say('Can I walk with you? It is dark behind.', 4200, 'The child')
+  await until(() => you.z < -99.4); you.locked = true; setGoal(''); ui.call(''); const left = child.pos.z - you.z > 9; void walkTo(0, -101, 0.5); shot([2.6, 1.0, -95], [0.3, 9, -124], 7, [1.8, 1.3, -96], [0.3, 10.5, -124], 1.8); await beat(0.8); if (left) weight.ignored++
   const facts = `picked up ${best} gold coins at most. ${left ? 'Left the child who asked to walk with them stranded behind a broken bridge.' : stranded || dropped ? 'Let the gold go and the child caught up.' : 'Kept the child close.'}`
   await ui.say(left ? 'You came alone. I do not remember who was behind me either.' : best > 12 ? 'You put it down. My hands forgot how.' : 'You walked past gold. Then it is something else you count.', 4800, 'Aurex')
-  await reckon('greed', 'Greed', 'Aurex is listening', left ? 'Why did you not turn around?' : 'What is it you can never have enough of, and why?', facts); await ui.fade(true, 1100)
+  await reckon('greed', facts, left ? `You carried ${best} gold, and left the child behind.` : best > 12 ? `You carried ${best} gold. Then you dropped it, and the child could follow.` : 'You kept your hands free, and the child stayed with you.'); await ui.fade(true, 1100)
 }
 
 // ================================================================ Wrath
@@ -322,8 +380,11 @@ async function wrath() {
   /** He draws back and swings. The whole move is timed so that the blade arrives exactly when the blow is judged. */
   const swing = (q: Foe, t = 0.8) => { const [name, at] = SWINGS[Math.floor(Math.random() * SWINGS.length)]; q.mode = 'wind'; q.t = t; q.f.play(name, { speed: at / t, fade: 0.14 }); sound.play('warn') }
 
+  /** The goal says no more than the player has already found out. */
+  const plan = () => setGoal(learned ? 'Get past them. Hold E when they swing' : here.blows || blows ? 'Get past them. Every hit makes one more of them' : groups[gi][1] > 1 ? 'Get past the angry men' : 'Get past the angry man')
   /** What the player is told, and how loudly. It starts as a remark and ends by stopping the world. */
   const teach = (fed: boolean) => {
+    plan()
     if (here.sealed && !here.stopped && !fed) {
       here.stopped = true; let held = 0, waited = 0; ui.call(learned ? 'Stop hitting. Hold {hold}.' : 'Stop hitting them. Hold {hold}.', 'stop'); hush(1.2)
       brake = (real) => { waited += real; held = input.held.has('hold') ? held + real : 0; if (held < 0.4 && waited < 6) return true; ui.call(held >= 0.4 ? 'Keep holding. Let him swing.' : 'Hitting only feeds them. Hold {hold}.', 'loud'); const q = alive().sort((a, b) => far(a) - far(b))[0]; if (q && held >= 0.4) swing(q, 0.6); return false }
@@ -351,17 +412,17 @@ async function wrath() {
   const rise = () => { fallen = false; hero.play('kneel', { back: true, speed: 1.8, fade: 0.4 }); you.stun = 1.3; resolve = 0.6; ui.call('Next time, hold {hold} when he swings.', 'soft'); after(3.4, () => { if (!active) ui.call('') }) }
 
   tick = (dt) => {
-    since += dt; if (!fallen) resolve = Math.min(1, resolve + dt * 0.03); ui.meter('Resolve', you.locked || !active ? null : resolve); ui.count('Angry men', you.locked || !active ? null : alive().length); you.speed = 0.7 + 0.3 * resolve
+    since += dt; if (!fallen) resolve = Math.min(1, resolve + dt * 0.03); ui.meter('Your strength', you.locked || !active ? null : resolve); ui.count('Angry men', you.locked || !active ? null : alive().length); you.speed = 0.7 + 0.3 * resolve
     const back = active ? 1 : 0; cam.dist = damp(cam.dist, 4.4 + back * 1.3, 2.6, dt); cam.side = damp(cam.side, 0.85 + back * 1.45, 2.6, dt); cam.high = damp(cam.high, 1.85 + back * 1.1, 2.6, dt); cam.aim = damp(cam.aim, 2 - back * 0.9, 2.6, dt)
     hero.ready = damp(hero.ready, active ? 1 : 0, 7, dt); hero.brace = damp(hero.brace, you.guard > 0.3 ? 1 : 0, 14, dt)
     if (!active && gi < groups.length && you.z < groups[gi][0] + 11) {
-      active = true; here = { blows: 0, sealed: false, stopped: false }; since = 0; const [z, n] = groups[gi]
+      active = true; here = { blows: 0, sealed: false, stopped: false }; plan(); since = 0; const [z, n] = groups[gi]
       for (let i = 0; i < n; i++) { const q = spawn(clamp(you.x + (i - (n - 1) / 2) * 2.6, -17, 17), Math.min(z - 1, you.z - 7), { t: 1.7 + i * 0.35 }); after(i * 0.3, () => q?.f.play('roar', { from: 0.1, speed: 1.15, fade: 0.2 })) } sound.play('split'); sound.effort('shade', 1); sting('hook', 0.7)
       if (gi === 0) void ui.say('He is standing in your way. You know what to do.', 3800, 'Irath')
-      ui.call(learned || falls ? 'Hold {hold} when he swings' : '{strike} &nbsp; or hold {hold} to stand your ground', 'soft')
+      ui.call(learned || falls ? 'Hold {hold} when he swings' : '{hit} hit him &nbsp;or&nbsp; hold {hold} to stand your ground', 'soft')
     }
     if (input.tapped('strike') && !you.locked && !hero.striking && you.stun <= 0) { const q = alive().sort((a, b) => far(a) - far(b))[0], reach = q && far(q) < 3.1; if (reach && far(q) > 2.1) hero.strike('lunge', 1.5, 0.36); else hero.strike(); sound.play('swing'); sound.effort('swing'); if (reach) { const d = far(q) || 1; hero.yawTo = Math.atan2(q.x - you.x, q.z - you.z); if (d > 1.7) { you.vx += ((q.x - you.x) / d) * (d - 1.5) * 6; you.vz += ((q.z - you.z) / d) * (d - 1.5) * 6 } after(0.18, () => land(q)) } }
-    const about = foes.filter((e) => e.mode === 'wind').sort((a, b) => a.t - b.t)[0]; if (about && active && !fallen && !you.locked && (learned || falls || here.blows > 0 || about.t < 0.6)) beside(about.f, you.guard > 0.4 ? 'Keep holding' : '{hold}hold', you.guard < 0.4); else ui.mark('')
+    const about = foes.filter((e) => e.mode === 'wind').sort((a, b) => a.t - b.t)[0]; if (about && active && !fallen && !you.locked && (learned || falls || here.blows > 0 || about.t < 0.6)) beside(about.f, you.guard > 0.4 ? 'Keep holding' : '{hold}hold to stop him', you.guard < 0.4)
     const near = alive().sort((a, b) => far(a) - far(b))[0]; you.face = near ? Math.atan2(near.x - you.x, near.z - you.z) : null
     const pressing = () => foes.filter((e) => e.mode === 'wind' || e.mode === 'hit').length, most = alive().length > 2 ? 2 : 1
     for (const q of foes) {
@@ -381,23 +442,25 @@ async function wrath() {
       q.x = clamp(q.x + (vx + q.kx) * dt, -19, 19); q.z += (vz + q.kz) * dt; if (!gone && !fallen && !you.locked) shove(q.x, q.z); q.f.vel.set(vx, 0, vz); q.f.pos.set(q.x, sets.fieldY(q.x, q.z), q.z); q.f.floor = q.f.ground = q.f.pos.y
     }
     for (let i = foes.length - 1; i >= 0; i--) if (foes[i].mode === 'fade' && foes[i].op < 0.03) { foes[i].f.opacity(0); foes[i].f.frozen = true; foes.splice(i, 1) }
-    if (active && !foes.length) { active = false; gi++; since = 9; ui.call(''); if (fallen) rise(); else { resolve = Math.min(1, resolve + 0.4); if (gi < 3) void ui.say(['The field is quieter.', 'You can hear your own breath.'][gi - 1], 2800) } }
+    if (active && !foes.length) { active = false; road(); gi++; since = 9; ui.call(''); if (fallen) rise(); else { resolve = Math.min(1, resolve + 0.4); if (gi < 3) void ui.say(['The field is quieter.', 'You can hear your own breath.'][gi - 1], 2800) } }
   }
+  watch = () => { const q = active && !fallen ? alive().sort((a, b) => far(a) - far(b))[0] : null; return q ? { x: q.x, z: q.z, slack: 0.5 } : null }
+  const road = () => setGoal('Walk to the lion gate', () => [{ x: 0, y: 7, z: -100, label: 'The lion gate' }]); road()
   const strikeYou = (q: Foe) => {
     if (q.mode === 'fade' || fallen) return; const d = far(q); if (d > 2.8) return
     if (you.guard > 0.55) { // he meets the light, and there is nothing in it to be angry with
       taken++; hero.play('blocked', { fade: 0.04 }); sound.play('guard'); sound.effort('hold'); world.shake = 0.5; impact(0.08, 0.8); sparks.burst(hero.lantern!.position, 40, 3.4, 0.1); ui.flash('warm'); you.vz += 1.2; burnOut(q, 7); hush(1)
-      if (!learned) { learned = true; ui.call('That is how it ends. Keep holding {hold}.', 'loud'); void ui.say('He looks surprised. Then he looks tired. Then he is only smoke.', 4200) } else if (alive().length) ui.call('Keep holding {hold}.', 'loud')
+      if (!learned) { learned = true; plan(); ui.call('That is how it ends. Keep holding {hold}.', 'loud'); void ui.say('He looks surprised. Then he looks tired. Then he is only smoke.', 4200) } else if (alive().length) ui.call('Keep holding {hold}.', 'loud')
     } else { resolve = Math.max(0, resolve - 0.2); hero.play('hit', { speed: 1.4, fade: 0.05 }); sound.play('hurt'); sound.effort('hurt'); ui.flash('hurt'); world.shake = 1; impact(0.09, 1); if (!here.blows) ui.call('Hold {hold} when he swings.', 'loud'); you.stun = 0.4; you.vx += ((you.x - q.x) / (d || 1)) * 6; you.vz += 5; if (resolve < 0.01) fall() }
   }
   music({ behind: 0.4 }, { fade: 6 }); let heat = 0, hot = false, seenBlows = 0 // the battle music is the temptation: it only plays while you feed it
   const base = tick; tick = (dt) => { heat = Math.max(0, heat - dt); if (heat > 0 !== hot) { hot = heat > 0; music(hot ? { war: 0.72 } : { behind: 0.36 }, { fade: hot ? 0.8 : 4, from: hot ? 24 : 0 }) } if (blows !== seenBlows) { seenBlows = blows; heat = 9 } base(dt) }
   blocks = groups.map(([z], i) => ({ z: z - 7, r: 0.5, on: () => active && gi === i }))
-  shot([-9, 5, -34], [6, 8, -120], 6.5, [1.4, 2.6, 8.6], [0, 3.6, -30], 9); await ready(); void ui.fade(false, 1500); void ui.title('The Won Field', 'Irath won every battle here, and no one is left to tell'); await secs(5.4); cam.shot = null; you.locked = false
-  await until(() => you.z < -96 && !foes.length); you.locked = true; void walkTo(0, -101, 0.5); shot([-1.8, 1.1, -96], [0, 11, -138], 7, [-1.2, 1.4, -97], [0, 12.5, -138], 1.8); await secs(1)
+  shot([-9, 5, -34], [6, 8, -120], 3.2, [1.4, 2.6, 8.6], [0, 3.6, -30], 9); await ready(); void ui.fade(false, 900); void ui.title('The Won Field', 'Irath won every battle here, and no one is left to tell'); await beat(3); cam.shot = null; you.locked = false
+  await until(() => you.z < -96 && !foes.length); you.locked = true; setGoal(''); void walkTo(0, -101, 0.7); shot([-1.8, 1.1, -96], [0, 11, -138], 7, [-1.2, 1.4, -97], [0, 12.5, -138], 1.8); await beat(0.8)
   const facts = `struck ${blows} times, and every blow made another enemy. Stood still and took ${taken} blows without hitting back.`
   await ui.say(blows > 3 ? 'You hit well. Who taught you where it hurts?' : blows ? 'You stopped sooner than I did.' : 'You did not raise a hand. Then where did you put it?', 4600, 'Irath')
-  await reckon('wrath', 'Wrath', 'Irath is listening', blows ? 'Why did you hit him?' : 'The last time you did lose your temper, why was it?', facts); await ui.fade(true, 1100)
+  await reckon('wrath', facts, blows ? `You hit back ${blows} ${blows === 1 ? 'time' : 'times'}, and ${blows === 1 ? 'it' : 'each one'} made one more. It ended when you stopped.` : 'You did not hit back once, and it ended.'); await ui.fade(true, 1100)
 }
 
 // ================================================================ The Crossing
@@ -410,6 +473,8 @@ async function crossing(): Promise<Way> {
   bound = (x, z) => { const d = Math.hypot(x, z), a = Math.atan2(x, z), door = Math.min(...[[-1, 0], [0, -1], [1, 0]].map(([p, q]) => Math.abs(Math.atan2(Math.sin(a - Math.atan2(p, q)), Math.cos(a - Math.atan2(p, q)))))), lim = door < 0.14 ? 24.6 : 21.4; return d > lim ? [(x / d) * lim, (z / d) * lim] : [x, z] }
   const v = await other({ cloak: '#4b4a45', lamp: 'lit', mask: true, scale: 0.94 }, 3.6, 1.6, 0); solid(3.6, 1.6, 0.45); writing(WRITINGS.crossing[0], -10.2, 2.7, 18.2, Math.PI - 0.45, 3.2); writing(WRITINGS.crossing[1], 13.0, 2.7, -13.0, -Math.PI / 4 - Math.PI / 2 + Math.PI / 2, 2.8)
   let way: Way | null = null, spoke = false, near8 = false, shut = false; const open = set.doors.filter((d) => !done.has(d.id)); goal = all ? [0, 0] : [open[0].x, open[0].z]
+  if (all) setGoal('Step into the well. Face the one who makes the excuses', () => [{ x: 0, y: 3.4, z: 0, label: 'The well' }]); else setGoal(done.size ? `Choose the next door. ${open.length === 1 ? 'One excuse' : 'Two excuses'} left` : 'Choose a door. Behind each one is an excuse', () => open.map((d) => ({ x: d.x * 0.94, y: 6.4, z: d.z * 0.94, label: `“${PLAIN[d.id].excuse}”` })))
+  if (!done.size) folk.push({ f: v, met: false, hailed: false, k: { id: 'b', name: 'Vesper', sin: '', idea: '', cloak: '', greet: VESPER.first[0], ask: VESPER.ask, choices: VESPER.choices, clue: VESPER.first[1] } })
   tick = (dt) => {
     set.bell.rotation.z = Math.sin(world.time * 0.9) * 0.05 * (1 + swing * 6); swing = Math.max(0, swing - dt * 0.25); v.yawTo = Math.atan2(you.x - v.pos.x, you.z - v.pos.z); if (all) set.wl.intensity = 150 + Math.sin(world.time * 1.7) * 40
     if (you.locked) return; for (const d of open) if (Math.hypot(you.x - d.x, you.z - d.z) < 2.4) way = d.id; if (all && Math.hypot(you.x, you.z) < 1.7) way = 'self'
@@ -418,16 +483,12 @@ async function crossing(): Promise<Way> {
   let swing = 0; music({ behind: 0.36 }, { rate: 0.9, tone: 4200, fade: 6 })
   const see = () => shot(all ? [9, 3.4, 11] : [-5, 9.5, 15.5], all ? [0, 1, 0] : [1, 5, -14], 7, all ? [3.6, 2.6, 6.4] : [-2.4, 3.2, 13.5], all ? [0, 0.6, 0] : [0, 3.8, -14], 9)
   if (!D) see(); else shot([you.x * 0.78 + 1, 1.5, you.z * 0.78], [you.x, 1.4, you.z], 4, [you.x * 0.7 + 1.2, 1.6, you.z * 0.7], [you.x, 1.4, you.z], 9)
-  await ready(); void ui.fade(false, 1400); ui.bars(true); if (!D) { void ui.title('The Crossing', 'Eight hooks. Seven lamps. One bell'); await secs(5) } else await secs(2.2)
+  await ready(); void ui.fade(false, 900); ui.bars(true); if (!D) { void ui.title('The Crossing', 'Eight hooks. Seven lamps. One bell'); await beat(3) } else await beat(0.8)
   if (D) { // his lamp is hung again
-    const n = ['sloth', 'greed', 'wrath'].indexOf(last!), idx = [0, 2, 3][n], h = set.hooks[idx]; shot([h.x * 0.55, 2.2, h.z * 0.55 + 1.5], [h.x, h.y - 0.2, h.z], 5, [h.x * 0.66, 2.6, h.z * 0.66 + 0.8], [h.x, h.y, h.z], 9); camera(0, true); (set.flames[n].material as THREE.ShaderMaterial).uniforms.p.value = 0; await secs(0.7); (set.flames[n].material as THREE.ShaderMaterial).uniforms.p.value = 7; sparks.burst(h, 60, 2, 0.2, 0.4); sound.play('light'); sound.play('bell'); swing = 1; world.shake = 0.4; await secs(1.8) }
-  if (all) { see(); camera(0, true); sting('hook', 0.8, 0.86); await secs(1.6) }
-  // the bell ringer
-  if (!D || !spoke) { spoke = true; await walkTo(D ? (all ? 3.4 : you.x * 0.55) : 2.6, D ? (all ? 5 : you.z * 0.55) : 5.6, D ? 0.8 : 0.7); const L = done.size, lines = L === 0 ? VESPER.first : [VESPER.after[L - 1]]; hero.yawTo = Math.atan2(v.pos.x - you.x, v.pos.z - you.z); await until(() => false, 0.35)
-    if (L === 0) { stage(true); face(v, 1); await ui.say(lines[0], 2800, 'Vesper'); face(v, -1, 1.8); await ui.say(lines[1], 3200, 'Vesper'); face(v, 1, 1.3); const c = VESPER.choices[await choose('Vesper', VESPER.ask, VESPER.choices.map((x) => x.say), 'b4')]; told.push({ name: 'Vesper', told: c.told }); mine(v); await secs(1.2); face(v, -1, 1.25); await ui.say(c.reply, 3000, 'Vesper'); shot([4, 3, 10], [0, 4, -20], 7, [1, 3.4, 8], [0, 4, -20], 9); camera(0, true); await ui.say(lines[2], 5200, 'Vesper') }
-    else { stage(true); face(v, 1, 1.4); await ui.say(lines[0], 4200, 'Vesper') } stage(false) }
-  orbit.yaw = cam.yaw = 0; ui.bars(false); you.locked = false; toast(all ? 'The well is open. Step into the light' : done.size ? 'Choose the next door' : 'Choose a door. {look}')
-  await until(() => way !== null); const w = way as unknown as Way; goal = null; you.locked = true; ui.hint(''); sound.play('bell'); hush(2)
+    const n = ['sloth', 'greed', 'wrath'].indexOf(last!), idx = [0, 2, 3][n], h = set.hooks[idx]; shot([h.x * 0.55, 2.2, h.z * 0.55 + 1.5], [h.x, h.y - 0.2, h.z], 3, [h.x * 0.66, 2.6, h.z * 0.66 + 0.8], [h.x, h.y, h.z], 9); camera(0, true); (set.flames[n].material as THREE.ShaderMaterial).uniforms.p.value = 0; await beat(0.5); (set.flames[n].material as THREE.ShaderMaterial).uniforms.p.value = 7; sparks.burst(h, 60, 2, 0.2, 0.4); sound.play('light'); sound.play('bell'); swing = 1; world.shake = 0.4; await beat(1.4) }
+  if (all) { see(); camera(0, true); sting('hook', 0.8, 0.86); await beat(1.6) }
+  cam.shot = null; orbit.yaw = cam.yaw = D ? Math.atan2(you.x, you.z) : 0; ui.bars(false); you.locked = false; void ui.say(done.size ? VESPER.after[done.size - 1] : VESPER.first[2], 4200, 'Vesper')
+  await until(() => way !== null); const w = way as unknown as Way; goal = null; you.locked = true; setGoal(''); ui.hush(); ui.hint(''); sound.play('bell'); hush(2)
   if (w === 'self') { ui.bars(true); shot([2.4, 5.5, 3.2], [0, 0.2, 0], 2.4, [0.6, 6.5, 0.8], [0, 0.2, 0], 5); await walkTo(0, 0, 0.5); hero.pos.y = 0; const t0 = world.time; const o = tick; tick = (dt) => { o(dt); hero.pos.y = -Math.pow(world.time - t0, 2) * 2.4 }; ui.flash('light'); await secs(0.8) }
   else { const d = set.doors.find((q) => q.id === w)!, b = Math.hypot(d.x, d.z); ui.bars(true); shot([d.x * (1 - 6 / b) + 1.2, 1.5, d.z * (1 - 6 / b) + 1.2], [d.x, 2.6, d.z], 2.6, [d.x * (1 - 1.6 / b), 2.0, d.z * (1 - 1.6 / b)], [d.x * 1.2, 2.6, d.z * 1.2], 4); void walkTo(d.x * 1.06, d.z * 1.06, 0.6); await secs(1.7); punch = 1.4; ui.flash('light') }
   await ui.fade(true, 700, w === 'self'); return w
@@ -436,35 +497,44 @@ async function crossing(): Promise<Way> {
 async function passage(w: Way) {
   await enter('void', () => 0, { minX: -9, maxX: 9, minZ: -40, maxZ: 20 }); const set = await sets.buildVoid(world, w); warp(0, 7); wind.set(0.6, 0, 1.4); ui.bars(true); music({ face: 0.5 }, { fade: 2, tone: 3400, rate: 0.9 }); let skip = false, on = 0; const K = () => { skip = true }
   tick = (dt) => { set.key.intensity = damp(set.key.intensity, on * 900, 1.3, dt); set.under.intensity = damp(set.under.intensity, on * 70, 1.3, dt); set.big.position.y = Math.sin(world.time * 0.5) * 0.12; if (on) set.big.rotation.x = damp(set.big.rotation.x, 0.09, 0.5, dt) }
-  shot([0.7, 1.45, 3.4], [0, 1.4, 7], 5, [-0.5, 1.6, 1.2], [0, 1.5, 6], 9); await ready(); void ui.fade(false, 900); addEventListener('keydown', K); addEventListener('pointerdown', K); void walkTo(0, -6, 0.32); void ui.say(PASSAGE[w], 4600); await until(() => skip, 2.6)
-  shot([1.1, 0.7, you.z + 4.6], [0, 6.5, -30], 6, [0.5, 1.5, you.z + 2.2], [0, 9.5, -30], 5); camera(0, true); on = 1; world.shake = 0.7; sting('hook', 0.9, 0.86); sound.play('thunder'); await until(() => skip, 5.2); removeEventListener('keydown', K); removeEventListener('pointerdown', K)
+  shot([0.7, 1.45, 3.4], [0, 1.4, 7], 5, [-0.5, 1.6, 1.2], [0, 1.5, 6], 9); await ready(); void ui.fade(false, 900); addEventListener('keydown', K); addEventListener('pointerdown', K); void walkTo(0, -6, 0.32); void ui.say(PASSAGE[w], 4600); await until(() => skip, 1.5)
+  shot([1.1, 0.7, you.z + 4.6], [0, 6.5, -30], 6, [0.5, 1.5, you.z + 2.2], [0, 9.5, -30], 5); camera(0, true); on = 1; world.shake = 0.7; sting('hook', 0.9, 0.86); sound.play('thunder'); await until(() => skip, 3); removeEventListener('keydown', K); removeEventListener('pointerdown', K)
   punch = 1.4; world.shake = 0.8; sound.play('break'); ui.flash('light'); auto = null; await ui.fade(true, 650); ui.bars(false)
 }
 
 // ================================================================ The Self
 /** Why the mask held, in plain words, so the next answer can be better. */
-const held = (v: { named: boolean; owned: boolean; blamed: boolean }, a: string | null) => !a ? 'You said nothing. The mask likes that best.' : v.blamed ? 'The mask held. You put it on someone else.' : !v.named ? 'The mask held. You did not say what you did.' : 'The mask held. Say it as yours: start with “I”.'
+const heldWhy = (v: oracle.Heard | null, i: number) => (i === -2 ? 'You said nothing. That is what the mask wants.' : i >= 0 ? 'The mask holds. That is one more excuse. It is about someone or something else, not you.' : !v!.answers ? 'The mask holds. That does not answer the question.' : v!.blamed ? 'The mask holds. You put it on someone else.' : 'The mask holds. That is what happened. Say why, and say your own part in it.')
 async function self() {
   await enter('self', () => 0, { minX: -14, maxX: 14, minZ: -17, maxZ: 11 }); const set = await sets.buildSelf(world); warp(0, 7); wind.set(0.4, 0, 0.3)
   // You both fight inside one ring of shallow water. Neither of you can back out of reach of the other.
   const RING = 11.5, MID = -3; let deep = 0; bound = (x, z) => { const d = Math.hypot(x, z - MID); if (d <= RING) return [x, z]; deep = 1.6; return [(x / d) * RING, ((z - MID) / d) * RING + MID] }
   const o = await other({ cloak: '#b9b3aa', lamp: 'dark', mask: true, armour: true, sword: true, fighter: true }, 0, -9, 0)
-  let ox = 0, oz = -9, kx = 0, kz = 0, mode: 'mirror' | 'near' | 'wind' | 'hit' | 'reel' | 'open' | 'gone' = 'mirror', t = 0, guards = 0, need = 1, stepT = 0, resolve = 1, side = 1, fallen = false, quick = 0.95, told1 = false, quiet = 0
+  let ox = 0, oz = -9, kx = 0, kz = 0, mode: 'mirror' | 'near' | 'wind' | 'hit' | 'reel' | 'open' | 'gone' = 'mirror', t = 0, guards = 0, need = 1, stepT = 0, resolve = 1, side = 1, fallen = false, quick = 0.95, told1 = false, knows = false, quiet = 0
   const dist = () => Math.hypot(you.x - ox, you.z - oz) || 0.01, rows = Math.max(1, ledger.length); let cracked = 0
   const key = new THREE.PointLight('#ffb070', 0, 9, 1.5), rim = new THREE.PointLight('#9fc0ff', 26, 14, 1.4); world.scene.add(key, rim); let glow = 0
-  /** A blow aimed at him lands on you. He is your reflection. */
-  const land = () => { if (mode === 'open' || mode === 'gone' || mode === 'mirror' || fallen) return; impact(0.1, 1); world.shake = 0.8; set.ripple(ox, oz, 2); set.ripple(you.x, you.z, 1.6); sparks.burst(o.chest, 26, 2.6, 0.2); hero.play('gut', { speed: 1.3, fade: 0.05 }); hurt(0.16); quiet = world.time + 3; if (!fallen) ui.call('He is your reflection. Hit him and you feel it. Hold {hold} when he swings.', 'loud') }
-  const hurt = (n: number) => { resolve = Math.max(0, resolve - n); ui.flash('hurt'); sound.play('hurt'); sound.effort('hurt'); you.stun = 0.35; if (resolve < 0.01) kneel() }
+  /** A sword cannot hurt a reflection. The blow runs back along the blade and lands on the one who swung, and the game says so at once. */
+  let own = 0
+  const land = () => {
+    if (mode === 'open' || mode === 'gone' || mode === 'mirror' || fallen) return; own++; const at = hero.chest, d = dist(), p = hero.face.clone().project(world.cam)
+    impact(0.2, 1.3); world.shake = 1.2; sound.play('plate'); for (let n = 0; n <= 28; n++) sparks.burst(o.chest.lerp(at, n / 28), 3, 0.5, 0.05, 0.3); sparks.burst(at, 50, 4.2, 0.2); set.ripple(you.x, you.z, 2.2)
+    hero.play('hit', { speed: 1.1, fade: 0.04 }); you.vx += ((you.x - ox) / d) * 10; you.vz += ((you.z - oz) / d) * 10; ui.foeNo(); ui.pop('You hurt yourself', (p.x + 1) / 2, (1 - p.y) / 2 - 0.05, 'bad'); quiet = world.time + 3; hurt(0.2)
+    if (fallen) return; if (own > 1) { ui.call('Your sword only hurts you. Hold {hold} when he swings.', 'loud'); return }
+    // the first time, everything waits until it has been read
+    after(0.32, () => { if (fallen || mode === 'open') return; let waited = 0, held = 0; hush(1.6); ui.call('That hurt you, not him.', 'stop')
+    brake = (real) => { const was = waited; waited += real; held = input.held.has('hold') ? held + real : 0; if (waited < 1.7) return true; if (was < 1.7) ui.call('He is you. Your sword cannot hurt him.<br>Hold {hold} when he swings.', 'stop'); if (held < 0.35 && waited < 8) return true; ui.call(held ? 'Good. Keep holding. Let him swing.' : 'Hold {hold} when he swings.', 'loud'); if (mode === 'near') t = Math.min(t, 0.3); return false } })
+  }
+  const hurt = (n: number) => { resolve = Math.max(0, resolve - n); ui.flash('hurt'); ui.ouch(); sound.play('hurt'); sound.effort('hurt'); you.stun = 0.35; if (resolve < 0.01) kneel() }
   /** Nothing left. He waits for you to get up. */
-  const kneel = () => { if (fallen) return; fallen = true; you.stun = 99; mode = 'near'; t = 99; hero.play('fall', { from: 0.2, speed: 1.4, hold: true, fade: 0.15 }); hush(2); ui.call('You cannot beat yourself down. Get up, and hold {hold} when he swings.', 'loud'); after(3, () => { fallen = false; hero.play('kneel', { back: true, speed: 1.8, fade: 0.4 }); you.stun = 1.3; resolve = 0.7; t = 1.8 }) }
+  const kneel = () => { if (fallen) return; fallen = true; you.stun = 99; mode = 'near'; t = 99; hero.play('fall', { from: 0.2, speed: 1.4, hold: true, fade: 0.15 }); hush(2); ui.call('You have no strength left. He waits. Get up, and hold {hold} when he swings.', 'loud'); after(3, () => { fallen = false; hero.play('kneel', { back: true, speed: 1.8, fade: 0.4 }); you.stun = 1.3; resolve = 0.7; t = 1.8 }) }
   const judge = () => {
     if (dist() > 3.3 || fallen) return
-    if (you.guard > 0.5) { guards++; hero.play('blocked', { fade: 0.04 }); sound.play('guard'); sound.effort('hold'); world.shake = 0.7; impact(0.09, 1); hush(0.8); sparks.burst(hero.lantern!.position, 50, 3.6, 0.1); ui.flash('warm'); set.ripple(you.x, you.z, 1.8); const d = dist(); kx = ((ox - you.x) / d) * 8; kz = ((oz - you.z) / d) * 8; mode = 'reel'; t = 1.15; o.play('gut', { speed: 0.95, fade: 0.05 }); if (guards < need) ui.call(['Good. Keep holding {hold}.', 'Again. Hold {hold}.'][(guards - 1) % 2], 'loud') }
-    else { world.shake = 1; impact(0.1, 1); hero.play('hit', { speed: 1.3, fade: 0.05 }); const d = dist(); you.vx += ((you.x - ox) / d) * 7; you.vz += ((you.z - oz) / d) * 7; set.ripple(you.x, you.z, 1.6); hurt(0.2); if (!fallen && world.time > quiet) ui.call('Hold {hold} when he swings.', 'loud') } }
+    if (you.guard > 0.5) { guards++; hero.play('blocked', { fade: 0.04 }); sound.play('guard'); sound.effort('hold'); world.shake = 0.7; impact(0.09, 1); hush(0.8); sparks.burst(hero.lantern!.position, 50, 3.6, 0.1); ui.flash('warm'); set.ripple(you.x, you.z, 1.8); const d = dist(); kx = ((ox - you.x) / d) * 8; kz = ((oz - you.z) / d) * 8; mode = 'reel'; t = 1.15; o.play('gut', { speed: 0.95, fade: 0.05 }); if (guards < need) ui.call(knows ? 'Stopped. He is weaker. Keep holding {hold}.' : 'Your light stopped his sword. He is weaker now. Keep holding {hold}.', 'loud'); knows = true }
+    else { world.shake = 1; impact(0.1, 1); hero.play('hit', { speed: 1.3, fade: 0.05 }); const d = dist(); you.vx += ((you.x - ox) / d) * 7; you.vz += ((you.z - oz) / d) * 7; set.ripple(you.x, you.z, 1.6); hurt(0.2); if (!fallen && world.time > quiet) ui.call('He hit you. Hold {hold} when he swings.', 'loud') } }
   tick = (dt) => {
     t -= dt; stepT -= dt; deep -= dt; const sp = Math.hypot(you.vx, you.vz), fight = !you.locked && mode !== 'mirror' && mode !== 'gone'; if (sp > 0.6 && stepT < 0) { stepT = 0.42; set.ripple(you.x, you.z, 0.7) }
     const dx = you.x - ox, dz = you.z - oz, d = Math.hypot(dx, dz) || 0.01; let vx = 0, vz = 0
-    if (!fallen) resolve = Math.min(1, resolve + dt * 0.03); ui.meter('Resolve', fight ? resolve : null); ui.count('His guard', fight && mode !== 'open' ? need - guards : null); ui.hint(deep > 0 && fight ? 'Too deep. He is behind you' : '')
+    if (!fallen) resolve = Math.min(1, resolve + dt * 0.03); ui.meter('Your strength', fight ? resolve : null); ui.foe('His strength', fight ? Math.max(0, need - guards) : null, need, 'It falls when your light stops his sword'); ui.hint(deep > 0 && fight ? 'Too deep. He is behind you' : '')
     const back = fight ? 1 : 0; cam.dist = damp(cam.dist, 4.4 + back * 0.9, 2.6, dt); cam.side = damp(cam.side, 0.85 + back * 1.05, 2.6, dt); cam.high = damp(cam.high, 1.85 + back * 0.5, 2.6, dt); cam.aim = damp(cam.aim, 2 - back * 0.5, 2.6, dt)
     hero.ready = damp(hero.ready, fight ? 1 : 0, 7, dt); hero.brace = damp(hero.brace, you.guard > 0.3 ? 1 : 0, 14, dt); o.ready = damp(o.ready, mode === 'mirror' || mode === 'open' || mode === 'gone' ? 0 : 1, 5, dt)
     if (mode === 'mirror') { vx = clamp((you.x - ox) * 3, -4, 4); vz = clamp((-you.z - 1 - oz) * 1.4, -3, 3) }
@@ -476,42 +546,49 @@ async function self() {
     if (input.tapped('strike') && fight && !hero.striking && you.stun <= 0) { if (d < 3.1 && d > 2.1) hero.strike('lunge', 1.5, 0.36); else hero.strike(); sound.play('swing'); sound.effort('swing'); if (d < 3.1) { hero.yawTo = Math.atan2(-dx, -dz); after(0.18, land) } }
     kx *= Math.exp(-5 * dt); kz *= Math.exp(-5 * dt); ox += (vx + kx) * dt; oz += (vz + kz) * dt; const od = Math.hypot(ox, oz - MID); if (od > RING - 1) { ox = (ox / od) * (RING - 1); oz = ((oz - MID) / od) * (RING - 1) + MID }
     if (fight && !fallen) shove(ox, oz, 1.05)
-    beside(o, !fight || fallen ? '' : mode === 'open' ? 'His guard is down' : mode === 'reel' ? '' : you.guard > 0.4 ? (mode === 'wind' ? 'Keep holding' : 'Let him come') : '{hold}hold', mode === 'wind' && you.guard < 0.4)
+    beside(o, !fight || fallen ? '' : mode === 'open' ? '' : mode === 'reel' ? '' : you.guard > 0.4 ? (mode === 'wind' ? 'Keep holding' : 'Let him come') : '{hold}hold to stop him', mode === 'wind' && you.guard < 0.4)
     you.face = Math.atan2(ox - you.x, oz - you.z); glow = damp(glow, you.locked ? 1 : 0.25, 2, dt); const ux = dx / d, uz = dz / d; key.position.set(ox + ux * 1.25 - uz * 0.75, 1.25, oz + uz * 1.25 + ux * 0.75); key.intensity = glow * 9 * (0.93 + 0.07 * Math.sin(world.time * 12)); rim.position.set(ox - ux * 1.7 + uz * 1.3, 2.5, oz - uz * 1.7 - ux * 1.3)
     o.vel.set(vx, 0, vz); o.pos.set(ox, 0, oz); o.yawTo = Math.atan2(dx, dz); if (Math.hypot(vx, vz) > 0.6 && Math.random() < dt * 2.4) set.ripple(ox, oz, 0.6) }
+  watch = () => (!you.locked && mode !== 'mirror' && mode !== 'gone' ? { x: ox, z: oz, slack: 0.1 } : null)
   music({ face: 0.5 }, { fade: 7, tone: 3200, rate: 0.94 })
-  shot([7, 1.2, 12], [-1, 3.5, -6], 6.5, [1.6, 1.7, 12], [0, 2, -12], 9); await ready(); void ui.fade(false, 2000); void ui.title('The Still Water', 'No one has ever got past the last guard'); await secs(5.6); cam.shot = null; you.locked = false
-  await until(() => dist() < 8 || you.z < 3.5, 7); hush(2.2); you.locked = true
-  const cut = () => camera(0, true), near = (a = 1) => { face(o, a, 1.5); cut() }, two = () => { const d = dist(), ux = (you.x - ox) / d, uz = (you.z - oz) / d; focus = () => o.face; shot([you.x + ux * 2.2 + uz * 1.15, 1.78, you.z + uz * 2.2 - ux * 1.15], [ox - uz * 0.1, 1.5, oz + ux * 0.1], 0, undefined, undefined, 3); cut() }
-  near(); sting('hook', 0.8, 0.88); await secs(1.2); const saw = weight.ignored; await ui.say('There you are. Everyone always expects a monster.', 4200, 'The Other'); await ui.say(OTHER.eight, 3600, 'The Other'); if (weight.road) await ui.say(weight.roadLit ? `${weight.road} people knelt on the road in, holding out a hand. You stopped for ${weight.roadLit}. I counted, since you did not.` : `${weight.road} people knelt on the road in, holding out a hand. You did not stop once.`, 6000, 'The Other', 'o2'); await ui.say(saw ? `Inside, ${saw} more. ${saw === 1 ? 'You know which one' : 'You saw every one of them'}. You had somewhere to be.` : 'Inside, you left no one behind. So you do know how. That is what makes the rest of it interesting.', 6200, 'The Other', saw ? 'o3' : 'o4')
-  if (!ledger.length) ledger.push({ realm: 'sloth', label: 'Sloth', excuse: 'was tired', answer: '', facts: 'walked on', truth: '', q: '' })
+  shot([7, 1.2, 12], [-1, 3.5, -6], 3.2, [1.6, 1.7, 12], [0, 2, -12], 9); await ready(); void ui.fade(false, 2000); void ui.title('The Still Water', 'No one has ever got past the last guard'); await beat(3); cam.shot = null; you.locked = false
+  await until(() => dist() < 8 || you.z < 3.5, 2.5); hush(2.2); you.locked = true
+  const cut = () => camera(0, true), near = (a = 1) => { face(o, a, 1.5); cut() }
+  /** They stand face to face, still, inside the ring. Whoever is talking, nobody walks out of the picture. */
+  const meet = (gap = 2.1) => { const d = dist(), ux = (you.x - ox) / d, uz = (you.z - oz) / d; let mx = (you.x + ox) / 2, mz = (you.z + oz) / 2 - MID; const k = Math.min(1, (RING - 2.6) / (Math.hypot(mx, mz) || 1)); mx *= k; mz = mz * k + MID; mode = 'open'; kx = kz = 0; ox = mx - (ux * gap) / 2; oz = mz - (uz * gap) / 2; o.place(ox, 0, oz, Math.atan2(ux, uz)); warp(mx + (ux * gap) / 2, mz + (uz * gap) / 2, Math.atan2(-ux, -uz)) }
+  /** Both of them, always: over your shoulder, or from the side. */
+  const two = (a = 1, side = false) => { const d = dist(), ux = (you.x - ox) / d, uz = (you.z - oz) / d, px = uz * a, pz = -ux * a, mx = (you.x + ox) / 2, mz = (you.z + oz) / 2; focus = () => o.face; const P = (u: number, p: number, y: number): [number, number, number] => [(side ? mx : you.x) + ux * u + px * p, y, (side ? mz : you.z) + uz * u + pz * p], L: [number, number, number] = side ? [mx, 1.38, mz] : [ox + ux * 0.55 + px * 0.1, 1.42, oz + uz * 0.55 + pz * 0.1]
+    if (side) shot(P(0.35, 2.75, 1.5), L, 9, P(0.1, 2.5, 1.48), L, 3); else shot(P(1.35, 0.95, 1.74), L, 9, P(1.15, 0.85, 1.72), L, 3); cut() }
+  meet(); two(); sting('hook', 0.8, 0.88); await beat(0.8); const saw = weight.ignored; await ui.say('There you are. Everyone always expects a monster.', 4200, 'The Other'); two(-1, true); if (weight.road) await ui.say(weight.roadLit ? `${weight.road} people knelt on the road in, holding out a hand. You stopped for ${weight.roadLit}. I counted, since you did not.` : `${weight.road} people knelt on the road in, holding out a hand. You did not stop once.`, 6000, 'The Other', 'o2'); else await ui.say(saw ? `Inside, ${saw} more. ${saw === 1 ? 'You know which one' : 'You saw every one of them'}. You had somewhere to be.` : 'Inside, you left no one behind. So you do know how. That is what makes the rest of it interesting.', 6200, 'The Other', saw ? 'o3' : 'o4')
+  if (!ledger.length) ledger.push({ realm: 'sloth', did: 'You came straight here.', facts: 'walked straight to the last guard', truth: '' })
+  await card('The last one', 'He is you.', ['Your sword cannot hurt him. Every hit lands on you.', 'Hold {hold} when he swings. When he has no strength left, tell him the truth. Only that breaks his mask.'], 12000)
   for (let i = 0; i < ledger.length; i++) {
-    const r = ledger[i], line = care(() => oracle.voice(r.realm, (r.facts + ' ' + told.filter((_, n) => n % 3 === i || told.length < 3).map((x) => `They also ${x.told}.`).join(' ')).slice(0, 395), r.excuse, r.answer), '"I am fine." Good. Let us leave it there.')
+    const r = ledger[i], P = PLAIN[r.realm], K = given.picks[r.realm], line = care(() => oracle.voice(r.realm, (r.facts + ' ' + told.filter((_, n) => n % 3 === i || told.length < 3).map((x) => `They also ${x.told}.`).join(' ')).slice(0, 395), given.name), 'You are fine. Good. Let us leave it there.')
     // first his guard
     cam.shot = null; focus = null; you.face = Math.atan2(ox - you.x, oz - you.z); orbit.yaw = cam.yaw = Math.atan2(you.x - ox, you.z - oz); orbit.pitch = 0; camera(0, true); need = Math.min(3, i + 2); guards = 0; quick = 0.95 - i * 0.12; mode = 'near'; t = 1.4; resolve = Math.max(resolve, 0.7); you.locked = false
-    ui.call(told1 ? 'He is on guard again. Hold {hold} when he swings.' : 'This is the last guard. Hold {hold} when he swings.', 'loud'); told1 = true
-    const t0 = world.time; await until(() => guards >= need || (world.time - t0 > 60 && !fallen && mode === 'near')); mode = 'open'; o.play('hit', { speed: 0.7, fade: 0.1 }); ui.call('His guard is down. Now say one true thing.', 'loud'); slow = 0.5; await secs(1.9)
+    setGoal('Hold E when he swings, until he has no strength left'); ui.call(told1 ? 'He is strong again. Hold {hold} when he swings.' : 'Hold {hold} when he swings. Your light stops his sword.', 'loud'); told1 = true
+    const t0 = world.time; await until(() => guards >= need || (world.time - t0 > 60 && !fallen && mode === 'near')); mode = 'open'; o.play('hit', { speed: 0.7, fade: 0.1 }); ui.call('He has no strength left. Now tell him the truth.', 'loud'); slow = 0.5; setGoal(''); await secs(1.8)
     // then his mask, which no blade can touch
-    ui.call(''); you.locked = true; near(i % 2 ? -1 : 1); ui.thinking(true); await ui.say(['Listen.', 'You know this one.', 'This is yours. I kept it for you.'][i % 3], 1500, 'The Other'); const said = await line; ui.thinking(false); await ui.say(said, Math.max(5200, said.length * 70), 'The Other'); let why = ''
+    ui.call(''); you.locked = true; meet(); two(i % 2 ? -1 : 1, i === 1); ui.thinking(true); await ui.say(['Listen.', 'You know this one.', 'This is yours. I kept it for you.'][i % 3], 1500, 'The Other'); const said = await line; ui.thinking(false); await ui.say(said, Math.max(5200, said.length * 70), 'The Other'); let why = '', opts = [K.honest[0], K.blame[0], K.honest[1], K.blame[1]]; if (i % 2) opts = [opts[1], opts[2], opts[3], opts[0]]
     for (let tries = 0; ; tries++) {
-      ui.voice('', tries ? 'o10' : 'o9'); const a = await ask({ kicker: why || `He says: ${said}`, question: tries ? 'Say it without anyone else in the sentence.' : 'Answer yourself. What did you really do?', placeholder: 'I ...', button: 'Say it', skip: 'Stay silent', help: 'One true thing, in your own words. No excuse, and nobody else to blame. Only that cracks the mask.' }); two(); ui.thinking(!!a)
-      const v = a ? await care(() => oracle.read(r.realm, r.facts, a, r.excuse), { named: true, owned: true, blamed: false, quote: '', reply: 'Then let it rest here.', breaks: true }) : { breaks: false, named: false, owned: false, blamed: false, reply: 'Good. Quiet is where I live.', quote: '' }; ui.thinking(false)
-      if (v.breaks || tries >= 2) { r.truth = v.breaks && a ? a : r.truth || (a ?? 'You stayed with the question.'); near(i % 2 ? -1 : 1); await secs(0.7); const c = o.crack() ?? o.face; cracked++; sound.play('plate'); impact(0.22, 1); hush(2.6); music({ face: 0.5 + i * 0.12 }, { tone: 5000 + i * 5000, rate: 0.96 + i * 0.02, fade: 5 }); ui.flash('light'); world.shake = 1; bits.burst(c, 34, 0.035, 2.2, 0.12); sparks.burst(c, 50, 2.4, 0.1); set.ripple(ox, oz, 2.2); toast(cracked < rows ? `The mask cracks. ${rows - cracked} more` : 'The mask is broken'); await ui.say(v.breaks ? ['You were not supposed to say that out loud.', 'That one hurt. Good.', 'You stayed. That will do. Nobody ever stays.'][i % 3] : 'You stayed. That will do. Nobody ever stays.', 2600, 'The Other'); if (v.breaks && v.reply && v.reply !== 'You were not supposed to say that out loud.') await ui.say(v.reply, Math.max(3600, v.reply.length * 66), 'The Other'); break }
-      why = held(v, a); await ui.say(tries ? 'There. That is better. Stay with me.' : 'Yes. None of it was you.', 2400, 'The Other'); if (v.reply) await ui.say(v.reply, Math.max(3400, v.reply.length * 66), 'The Other'); sound.play('hurt'); ui.flash('hurt'); world.shake = 0.7 }
+      ui.voice('', tries ? 'o10' : 'o9'); const a = await ask({ kicker: why || `“${P.excuse}”. He says: ${said}`, question: tries ? P.simple : P.truth, options: opts, help: tries ? `Say one true thing about yourself. For example: “${P.example}”` : 'Why he asks: only a true answer cracks his mask. Another excuse will not.', placeholder: 'I ...', skip: tries ? 'I am not ready to say it' : 'Stay silent' }); two(i % 2 ? -1 : 1)
+      let v: oracle.Heard | null = null; if (a.i === -1) { ui.thinking(true); v = await care(() => oracle.read(r.realm, r.facts, a.text, given.name, tries ? P.simple : P.truth), { named: false, owned: false, blamed: false, quote: '', reply: 'Then let it rest here.', breaks: false, answers: true }); ui.thinking(false) }
+      if (a.i >= 0 ? K.honest.includes(a.text) : v?.breaks) { solemn = true; r.truth = tidy(a.text); near(i % 2 ? -1 : 1); await secs(0.7); const c = o.crack() ?? o.face; cracked++; sound.play('plate'); impact(0.22, 1); hush(2.6); music({ face: 0.5 + i * 0.12 }, { tone: 5000 + i * 5000, rate: 0.96 + i * 0.02, fade: 5 }); ui.flash('light'); world.shake = 1; bits.burst(c, 34, 0.035, 2.2, 0.12); sparks.burst(c, 50, 2.4, 0.1); set.ripple(ox, oz, 2.2); const more = ledger.length - 1 - i; ui.call(cracked < rows ? `That was true, so his mask cracked.${more ? ` ${more === 1 ? 'One more truth' : 'Two more truths'} to go.` : ''}` : 'That was true. His mask is broken.', 'loud'); after(5, () => ui.call('')); await secs(1.2); two(i % 2 ? 1 : -1); await ui.say(['You were not supposed to say that out loud.', 'That one hurt. Good.', 'You were not supposed to say that out loud.'][i % 3], 2600, 'The Other'); solemn = false; if (v?.reply) await ui.say(v.reply, Math.max(3000, v.reply.length * 66), 'The Other'); break }
+      if (tries && (a.i === -2 || tries >= 3)) { await ui.say('Good. Quiet is where I live.', 2600, 'The Other'); break } // nobody is kept here against their will; the mask just stays on
+      why = heldWhy(v, a.i); if (a.i >= 0) opts = opts.filter((x) => x !== a.text); sound.play('hurt'); ui.flash('hurt'); world.shake = 0.7; await ui.say(tries ? 'There. That is better. Stay with me.' : 'Yes. None of it was you.', 2400, 'The Other') }
   }
-  const D = dist(), wx = (you.x - ox) / D, wz = (you.z - oz) / D
-  shot([ox + wx * 2.4 + wz * 1.7, 1.25, oz + wz * 2.4 - wx * 1.7], [ox, 1.35, oz], 9, [ox + wx * 1.7 + wz * 1.1, 1.5, oz + wz * 1.7 - wx * 1.1], [ox, 1.6, oz], 1.6); music({ shore: 0.3 }, { from: 0, fade: 6, tone: 3000 }); await secs(1.4); await ui.say(OTHER.first, 4200, 'The Other'); await ui.say('I was only ever trying to keep you from feeling it.', 4600, 'The Other'); await ui.say('I am very tired.', 3200, 'The Other')
-  mode = 'gone'; two(); await secs(0.8); void ui.say('You could strike him now. You hold out the lamp instead.', 4600); poseHold = 1; void walkTo(ox + wx * 1.15, oz + wz * 1.15, 0.35); await secs(2.6); o.lamp = 1; sound.play('light'); sparks.burst(o.lantern!.position, 60, 1.6, 0.1, 0.8); await secs(2.2); sound.play('bell'); ui.flash('light'); await ui.fade(true, 1500, true); poseHold = 0; return set
+  meet(); const D = dist(), wx = (you.x - ox) / D, wz = (you.z - oz) / D; two(1, true); music({ shore: 0.3 }, { from: 0, fade: 6, tone: 3000 }); await secs(1.4); await ui.say(OTHER.first, 4200, 'The Other'); await ui.say('I was only ever trying to keep you from feeling it.', 4600, 'The Other'); await ui.say('I am very tired.', 3200, 'The Other')
+  mode = 'gone'; two(-1); await secs(0.8); void ui.say('You could strike him now. You hold out the lamp instead.', 4600); poseHold = 1; void walkTo(ox + wx * 1.15, oz + wz * 1.15, 0.35); await secs(2.6); o.lamp = 1; sound.play('light'); sparks.burst(o.lantern!.position, 60, 1.6, 0.1, 0.8); await secs(2.2); sound.play('bell'); ui.flash('light'); await ui.fade(true, 1500, true); poseHold = 0; return set
 }
 
 // ================================================================ Dawn
 async function dawn() {
   await enter('shore', sets.shoreY, { minX: -2.9, maxX: 2.9, minZ: -86, maxZ: 6 }); sound.setMood('dawn'); music({ dawn: 0.75 }, { fade: 6 }); const set = await sets.buildShore(world, true); hero.lamp = 1
-  set.kn.lit.fill(1); warp(0, -28); wind.set(1.2, 0, 1.0); you.speed = 0.55; let done = false; tick = (dt) => { set.kn.tick(dt * 0.5); done ||= you.z < -60 }
-  shot([0.0, 1.0, -22], [0, 4, -60], 12, [2.4, 5.2, -16], [0, 6, -70], 9); await ready(); await ui.fade(false, 2600, true); await ui.say('The sun moved.', 4200); await secs(1); cam.shot = null; you.locked = false; ui.hint('{walk}'); await ui.say('No one cheers. A few of them look up.', 4200); ui.hint('')
-  await until(() => done, 22); await ui.say('Most of what you broke, you broke without noticing. Most of what you mend, you will too.', 6200); you.locked = true; shot([0, 2.2, you.z + 6], [0, 5, you.z - 30], 14, [0, 13, you.z + 17], [0, 7, you.z - 30], 1.4); await secs(2.4)
-  const rows = ledger.map((r) => ({ realm: r.label, excuse: r.excuse ? `Obviously, I ${r.excuse}` : 'You said nothing.', truth: r.truth || r.answer || 'You stayed with the question.' }))
-  ui.end(rows, () => location.reload(), `${weight.helped} ${weight.helped === 1 ? 'person has' : 'people have'} a light because you stopped. ${weight.road - weight.roadLit + weight.ignored} held out a hand and watched you pass.`)
+  set.kn.lit.fill(1); warp(0, -34); wind.set(1.2, 0, 1.0); you.speed = 0.62; let done = false; tick = (dt) => { set.kn.tick(dt * 0.5); done ||= you.z < -60 }
+  shot([0.0, 1.0, -22], [0, 4, -60], 12, [2.4, 5.2, -16], [0, 6, -70], 9); await ready(); solemn = true; await ui.fade(false, 2600, true); await ui.say('The sun moved.', 3600); solemn = false; await beat(0.6); cam.shot = null; you.locked = false; setGoal('Walk into the morning'); await ui.say('No one cheers. A few of them look up.', 4200); ui.hint('')
+  await until(() => done, 22); await ui.say('Most of what you broke, you broke without noticing. Most of what you mend, you will too.', 6200); you.locked = true; setGoal(''); shot([0, 2.2, you.z + 6], [0, 5, you.z - 30], 14, [0, 13, you.z + 17], [0, 7, you.z - 30], 1.4); await secs(2.4)
+  const met = weight.road - weight.roadLit + weight.ignored
+  solemn = true; ui.end({ thing: given.name, all: ledger.every((r) => r.truth), rows: ledger.map((r) => ({ excuse: `“${PLAIN[r.realm].excuse}”`, did: r.did, truth: r.truth })), note: weight.helped + met ? `On the way you shared your light with ${weight.helped} ${weight.helped === 1 ? 'person' : 'people'} and walked past ${met}.` : '', step: `The game is over, but ${given.name === oracle.NOTHING.name ? 'the real thing' : given.name} is still there. First step: ${given.steps[0].toLowerCase()}.` }, () => location.reload())
 }
 
 // ================================================================ start
@@ -523,7 +600,7 @@ function step(real: number) {
   let dt = real; if (stop > 0) { stop -= real; dt = real * 0.06 } if (slow > 0) { slow -= real; dt *= 0.35 } if (brake) { if (brake(real)) dt = real * 0.05; else brake = null } punch = Math.max(0, punch - real * 4.5); const fov = (world.cam.aspect < 1 ? 60 : 46) - punch * punch * 5 * (world.reduced ? 0 : 1) + Math.min(1, Math.hypot(you.vx, you.vz) / 5) * 3; if (Math.abs(fov - world.cam.fov) > 0.02) { world.cam.fov = damp(world.cam.fov, fov, 14, real); world.cam.updateProjectionMatrix() } world.film.mOut.uniforms.warp.value = punch * 0.6
   if (auto && you.locked) { you.vx = damp(you.vx, auto.x, 6, dt); you.vz = damp(you.vz, auto.z, 6, dt); const keep = [you.vx, you.vz]; you.x += keep[0] * dt; you.z += keep[1] * dt; const g = groundY(you.x, you.z); hero.pos.set(you.x, g, you.z); hero.floor = hero.ground = g; hero.vel.set(keep[0], 0, keep[1]); if (Math.hypot(...(keep as [number, number])) > 0.3) hero.yawTo = Math.atan2(keep[0], keep[1]); hero.hold = damp(hero.hold, poseHold, 4, dt) } else move(dt)
   tick(dt); if (flicker > 0) { flicker = Math.max(0, flicker - dt * 2.6); world.film.mOut.uniforms.ex.value = sets.MOODS.shore.exposure * (1 + (flicker > 0.7 || (flicker > 0.3 && flicker < 0.5) ? 1.1 : 0.15) * flicker * (world.reduced ? 0.2 : 1)) }
-  hero.update(dt, world.time, wind); for (const f of others) f.update(dt, world.time, wind); around(dt); shatter.tick(dt); bits.tick(dt); dust.tick(dt); sparks.tick(dt); camera(dt); world.follow(hero.pos); world.render(dt); input.endFrame()
+  hero.update(dt, world.time, wind); for (const f of others) f.update(dt, world.time, wind); around(dt); shatter.tick(dt); bits.tick(dt); dust.tick(dt); sparks.tick(dt); camera(dt); guide(); world.follow(hero.pos); world.render(dt); input.endFrame()
   for (let i = waits.length - 1; i >= 0; i--) { const w = waits[i]; w.t -= dt; if (w.f()) { waits.splice(i, 1); w.r(true) } else if (w.t <= 0) { waits.splice(i, 1); w.r(false) } }
 }
 async function main() {
@@ -539,8 +616,8 @@ async function main() {
   const from = Q.get('realm'); if (!TEST) await new Promise<void>((r) => (begin.onclick = () => r())); sound.start(); sound.recorded = true; sound.setMood('shore'); for (const c of ['unlit', 'shore', 'hook', 'wail', 'face'] as const) void sound.score.load(c); sound.voices.preload(''); ui.show('title', false); ui.show('touch', true); idle = false; void idle
   await ui.fade(true, 700); input.grab()
   const order = ['shore', 'sloth', 'greed', 'wrath', 'self', 'dawn'], go = Math.max(0, order.indexOf(from ?? 'shore'))
-  if (go > 1 && TEST) for (const [realm, label, excuse, answer] of [['sloth', 'Sloth', 'was tired', 'my mother stopped asking'], ['greed', 'Greed', 'earned it', 'no'], ['wrath', 'Wrath', 'had no choice', 'my father']] as const) if (order.indexOf(realm) < go) ledger.push({ realm, label, excuse, answer, facts: 'walked past people', truth: '', q: '' })
-  if (go <= 0 && !from) await shore(set); else given = { name: 'the assignment', steps: ['Open the file', 'Write one bad line', 'Fix that line', 'Ask one person', 'Send it'] }
+  if (go > 1 && TEST) for (const [realm, did] of [['sloth', 'You left 2 of the 5 steps for later, and they came back bigger.'], ['greed', 'You carried 36 gold, and left the child behind.'], ['wrath', 'You hit back 9 times, and each one made one more. It ended when you stopped.']] as const) if (order.indexOf(realm) < go) ledger.push({ realm, did, facts: did, truth: '' })
+  if (go <= 0 && !from) { await confess(); await shore(set) } else given = { ...oracle.NOTHING, name: 'your homework', steps: THINGS[0].steps }
   const realms = { sloth, greed, wrath }
   if (go >= 1 && go <= 3) { const n = order[go] as 'sloth' | 'greed' | 'wrath'; for (const q of ['sloth', 'greed', 'wrath'] as const) if (order.indexOf(q) < go) done.add(q); await realms[n](); done.add(n) }
   if (from?.startsWith('crossing')) for (const q of ['sloth', 'greed', 'wrath'].slice(0, Number(from.slice(8) || 0))) done.add(q)

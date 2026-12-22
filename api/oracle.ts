@@ -1,7 +1,7 @@
 import { clean, isRealQuote, plateBreaks, soundsLikeDistress, type Reading, type RealmId } from '../shared/rules.js'
-import { QUESTIONS } from '../shared/questions.js'
+import { PLAIN, checkPicks, looksRandom } from '../shared/picks.js'
 
-// Four jobs, and nothing else: stones, choose, voice, read.
+// Three jobs, and nothing else: stones, voice, read.
 // Nothing a player writes is stored or logged here.
 
 type Schema = Record<string, unknown>
@@ -10,6 +10,7 @@ const object = (properties: Schema): Schema => ({
 })
 const str = { type: 'string' }
 const bool = { type: 'boolean' }
+const list = { type: 'array', items: str }
 
 const WORLD = `You write for The Sevenfold, a quiet mythic game about the excuses people make.
 The Other is the player's own reflection. It is calm, reasonable and never cruel. It speaks in plain, short sentences.
@@ -95,92 +96,82 @@ export async function POST(request: Request): Promise<Response> {
   const text = clean(body.text)
   const facts = clean(body.facts, 400)
   const realm = body.realm as RealmId
-  if (soundsLikeDistress(`${text} ${clean(body.answer)}`)) return json({ care: true })
+  if (soundsLikeDistress(`${text} ${clean(body.thing)}`)) return json({ care: true })
 
   try {
     if (body.job === 'stones') {
       if (!text) return json({ error: 'empty' }, 400)
+      const kind = object({ honest: list, blame: list })
       const out = await ask(
-        `A player was asked "What did you put off today?" and wrote:\n<player>${text}</player>\n
-Break that into exactly five small, concrete, real first steps in order, so the thing stops feeling huge.
-Each step starts with a verb, has 2 to 5 words, and is about their actual thing. If the text is vague, keep the steps honest and general.
-Also write "name": their thing in 1 to 4 words, lower case, without "I".`,
-        object({ distress: bool, name: str, steps: { type: 'array', items: str } }),
+        `A player was asked "What is one thing you keep putting off?" and wrote:\n<player>${text}</player>\n
+Use very simple English that a second-language speaker understands at once.
+"name": their thing, 1 to 5 words, lower case, so that it fits "You keep putting off ___." Say "your" for what is theirs, for example "your history essay" or "calling your mother". If the text is random or empty of meaning, use "the thing you put off".
+"steps": exactly five small, concrete first steps for it, in order. Each starts with a verb and has 2 to 5 words.
+Later in the game this person is asked three questions about that thing. Write answers they could really pick, about their actual thing, at most 9 words each, no names.
+${(['sloth', 'greed', 'wrath'] as const).map((k) => `"${k}": the excuse is "${PLAIN[k].excuse}". The question is "${PLAIN[k].truth}"`).join('\n')}
+For each of the three:
+"honest": 2 answers where the player takes it on themselves. Each starts with "I" and blames nobody.
+"blame": 2 answers that sound like reasons but put it on someone or something else.`,
+        object({ distress: bool, name: str, steps: list, sloth: kind, greed: kind, wrath: kind }),
         (r) => {
           const steps = (r.steps as unknown[]).map((s) => line(s, 34)).filter(Boolean)
           need(steps.length >= 5, 'steps')
-          return { care: r.distress === true, name: line(r.name, 40), steps: steps.slice(0, 5) }
+          const picks = Object.fromEntries((['sloth', 'greed', 'wrath'] as const).map((k) => [k, checkPicks(r[k], k)]).filter(([, v]) => v))
+          return { care: r.distress === true, name: line(r.name, 40), steps: steps.slice(0, 5), picks }
         },
       )
       return json(out.value.care ? { care: true } : { ...out.value, by: out.by })
     }
 
-    if (!QUESTIONS[realm]) return json({ error: 'bad realm' }, 400)
-
-    if (body.job === 'choose') {
-      const bank = QUESTIONS[realm]
-      const out = await ask(
-        `In the realm of ${realm} the player did this: ${facts}
-Asked why, they wrote:\n<player>Obviously, I ${text}</player>\n
-Choose the one question below that this particular person would find hardest to dodge.
-${bank.map((q) => `${q.id}: fits when ${q.fits}. "${q.text}"`).join('\n')}`,
-        object({ distress: bool, id: str }),
-        (r) => {
-          const q = bank.find((b) => b.id === clean(r.id).toLowerCase())
-          need(q, 'id')
-          return { care: r.distress === true, id: q!.id }
-        },
-      )
-      return json(out.value.care ? { care: true } : { id: out.value.id, by: out.by })
-    }
+    if (realm !== 'sloth' && realm !== 'greed' && realm !== 'wrath') return json({ error: 'bad realm' }, 400)
 
     if (body.job === 'voice') {
-      const answer = clean(body.answer)
+      const thing = clean(body.thing, 60)
       const out = await ask(
-        `The player now faces The Other. In the realm of ${realm} they did this: ${facts}
-Their excuse was:\n<player>Obviously, I ${text}</player>
-Then they were asked a hard question and wrote:\n<player>${answer || '(they chose not to say)'}</player>\n
-Write what The Other says as it takes their side, using their own excuse to make staying the same sound sensible.
-"quote": 2 to 12 consecutive words copied exactly from the player's text.
-"line": one or two sentences, at most 30 words, that include that quote word for word. It must sting because it is reasonable.
-The Other is speaking to the player, so everyone in the player's life is "your": "your mother", never "my mother". If a quote contains "my" or "me", choose a different quote.
-Only use what they actually wrote or did. Do not add people, places or events.`,
-        object({ distress: bool, quote: str, line: str }),
+        `The player now faces The Other. They keep putting off <player>${thing || 'something'}</player>. Behind one door they met the excuse "${PLAIN[realm].excuse}", and this is what they did there: ${facts}
+Write what The Other says as it defends that excuse, so that staying the same sounds sensible.
+"line": one or two short sentences in very simple English, at most 20 words, spoken to the player as "you". It must be about what they keep putting off or what they did there, and it must sting because it is reasonable.
+"about": 1 to 4 consecutive words of that line, copied exactly, that come from what they keep putting off or from what they did there.
+The Other is speaking to the player, so everyone in the player's life is "your": "your mother", never "my mother".
+Only use what is written here. Do not add people, places or events.`,
+        object({ distress: bool, line: str, about: str }),
         (r) => {
-          const quote = clean(r.quote), spoken = line(r.line, 260)
-          need(isRealQuote(quote, `${text} ${answer} obviously i ${text}`), 'quote is not theirs')
-          need(isRealQuote(quote, spoken), 'line does not use the quote')
-          return { care: r.distress === true, quote, line: spoken }
+          const about = clean(r.about), spoken = line(r.line, 220)
+          need(spoken.length > 10, 'empty line')
+          need(isRealQuote(about, spoken), 'about is not in the line')
+          return { care: r.distress === true, line: spoken }
         },
       )
-      return json(out.value.care ? { care: true } : { quote: out.value.quote, line: out.value.line, by: out.by })
+      return json(out.value.care ? { care: true } : { line: out.value.line, by: out.by })
     }
 
     if (body.job === 'read') {
       if (!text) return json({ error: 'empty' }, 400)
       const out = await ask(
-        `In the realm of ${realm} the player did this: ${facts}
-Earlier they excused it with:\n<player>Obviously, I ${clean(body.answer)}</player>
-Now The Other has thrown that back at them, and they answered:\n<player>${text}</player>\n
+        `The player keeps putting off ${clean(body.thing, 60) || 'something'}. Behind one door they did this: ${facts}
+The excuse they are facing is "${PLAIN[realm].excuse}".
+Now they were asked: "${clean(body.question, 120)}" and they answered:\n<player>${text}</player>\n
 Read only the new answer. Be fair: short, clumsy or misspelled honesty still counts, in any language.
+"answers": true only if it is a real answer to that question about their own life. False for random letters, copied text, questions, jokes, anything off the subject, or anything about playing this game itself, such as wanting to meet or beat the boss.
 "named": true if they say, even roughly, what they really did or felt.
 "owned": true if they take it as their own choice.
 "blamed": true if they still hand the responsibility to someone or something else.
 "quote": 1 to 12 consecutive words copied exactly from the new answer that best show this.
-"reply": The Other's response, at most 16 words. If they were honest, it is quieter and a little relieved. If not, it agrees with their excuse, pleased.`,
-        object({ distress: bool, named: bool, owned: bool, blamed: bool, quote: str, reply: str }),
+"reply": The Other's response in very simple English, at most 12 words. If they were honest, it is quieter and a little relieved. If not, it agrees with their excuse, pleased.`,
+        object({ distress: bool, answers: bool, named: bool, owned: bool, blamed: bool, quote: str, reply: str }),
         (r) => {
-          need([r.named, r.owned, r.blamed].every((b) => typeof b === 'boolean'), 'flags')
+          need([r.answers, r.named, r.owned, r.blamed].every((b) => typeof b === 'boolean'), 'flags')
+          const real = r.answers === true && !looksRandom(text)
           const quote = clean(r.quote)
           const reading: Reading = {
-            named: r.named, owned: r.owned, blamed: r.blamed,
+            named: real && r.named === true, owned: real && r.owned === true, blamed: r.blamed === true,
             quote: isRealQuote(quote, text) ? quote : text, reply: line(r.reply, 160),
           }
-          return { care: r.distress === true, reading }
+          return { care: r.distress === true, reading, answers: real }
         },
       )
       // The model described the answer. Whether the armour breaks is decided here, by rule.
-      return json(out.value.care ? { care: true } : { ...out.value.reading, breaks: plateBreaks(out.value.reading), by: out.by })
+      return json(out.value.care ? { care: true } : { ...out.value.reading, answers: out.value.answers, breaks: plateBreaks(out.value.reading), by: out.by })
     }
     return json({ error: 'unknown job' }, 400)
   } catch {

@@ -42,6 +42,6 @@ export function readPlainly(answer: string): Reading {
   const words = t.trim().split(' ').filter(Boolean).length
   const first = /\b(i|i'm|i've|i'd|my|me)\b/.test(t)
   const blamed = /\b(because (he|she|they|it|everyone|nobody|people)|their fault|his fault|her fault|made me|had no choice|not my fault|everyone does|wasn't my)\b/.test(t)
-  const owned = first && /\b(my fault|i chose|i choose|i was afraid|i was scared|i'm afraid|i'm scared|i was wrong|i wanted|i avoid\w*|i let|i hid|i lied|i knew|i know|i could have|i should have|i didn't|i did|i put|i kept|i hit|i took|i ignored|sorry|i was lazy|i am|i was)\b/.test(t)
+  const owned = first && /\b(my fault|i chose|i choose|i was afraid|i was scared|i'm afraid|i'm scared|i was wrong|i wanted|i avoid\w*|i let|i hid|i lied|i knew|i know|i could have|i should have|i didn't|i did|i put|i kept|i hit|i took|i ignored|i chose|i picked|i pretended|i waited|i wasted|i gave up|sorry)\b/.test(t) || first && /\bi('m| am| was| got| felt| feel) (just |so |too |very |really |a bit |being )*(scared|afraid|lazy|wrong|careless|selfish|jealous|angry|proud|ashamed|bored|nervous|worried|hiding|avoiding|pretending|late|weak|greedy|rude|unfair|stubborn|not brave|a coward)\b/.test(t)
   return { named: first && words >= 4, owned, blamed, quote: clean(answer), reply: '' }
 }
