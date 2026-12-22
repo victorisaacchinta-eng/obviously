@@ -185,13 +185,13 @@ async function greed() {
   const segOf = (z: number) => clamp(Math.round((4 - z) / 5), 0, N - 1), o = new THREE.Object3D()
   // coins, in tempting lines
   const coins: { x: number; z: number; y: number; got: boolean }[] = []; for (let i = 0; i < 16; i++) { const z = -5 - i * 5.4, m = i % 4; for (let k = 0; k < 6; k++) coins.push({ x: m === 0 ? 0 : m === 1 ? Math.sin(k * 0.9) * 1.6 : m === 2 ? -1.7 : k % 2 ? 1.5 : -1.5, z: z - k * 0.8, y: 0.95, got: false }) }
-  const cm = many(kit.coin, set.gold, coins.map((c) => at(c.x, c.y, c.z))); cm.frustumCulled = false; world.scene.add(cm)
+  const cm = many(kit.coin, set.gold, coins.map((c) => at(c.x, c.y, c.z, 0, 0.6))); cm.frustumCulled = false; world.scene.add(cm)
   const child = await other({ cloak: '#8a5a3c', scale: 0.64 }, 0.9, 5.4, Math.PI); let held = 0, best = 0, dropped = 0, stranded = false, told = false, tMend = 0, lookBack = 0, chain = 0, tCoin = 0, called = 0
   you.maxZ = 5
   tick = (dt) => {
     you.heavy = damp(you.heavy, clamp(held / 46), 4, dt); hero.bow = you.heavy * 0.55; ui.meter('Gold', you.locked ? null : clamp(held / 60), String(held)); tCoin -= dt; if (tCoin < 0) chain = 0
     coins.forEach((c, i) => { if (!c.got && Math.hypot(c.x - you.x, c.z - you.z) < 0.95 && you.y < 1.2) { c.got = true; held++; best = Math.max(best, held); weight.coins++; chain++; tCoin = 1.1; sound.play('coin', chain); sparks.burst(new V(c.x, c.y, c.z), 7, 1.6, 0.1); if (held === 1) void ui.say('Take it. You earned it. Take all of it.', 3200, 'Aurex'); if (held === 22) void ui.say('Do not look back. Looking back is for people with nothing.', 3800, 'Aurex') }
-      const s = c.got ? 0 : 1; o.position.set(c.x, c.y + Math.sin(world.time * 2 + i) * 0.06, c.z); o.rotation.set(Math.PI / 2, 0, world.time * 1.8 + i * 0.5); o.scale.setScalar(s * 1.05); o.updateMatrix(); cm.setMatrixAt(i, o.matrix) }); cm.instanceMatrix.needsUpdate = true
+      const s = c.got ? 0 : 1; o.position.set(c.x, c.y + Math.sin(world.time * 2 + i) * 0.06, c.z); o.rotation.set(Math.PI / 2, 0, world.time * 1.8 + i * 0.5); o.scale.setScalar(s * 0.62); o.updateMatrix(); cm.setMatrixAt(i, o.matrix) }); cm.instanceMatrix.needsUpdate = true
     // weight breaks the road behind you
     const me = segOf(you.z); if (held > 12) { const back = me - 1; if (back >= 1 && back < N - 4 && !seg[back].gone && !seg[back].t) { seg[back].t = 0.001; sound.play('crack') } }
     seg.forEach((s, i) => { if (s.t && !s.gone) { s.t += dt; if (Math.random() < dt * 14) dust.burst(new V(rand(-2.5, 2.5), -0.4, 4 - i * 5 + rand(-2, 2)), 2, 0.6); if (s.t > 0.7) { s.gone = true; s.v = 0; world.shake = Math.max(world.shake, 0.6); sound.play('break') } } if (s.gone && !s.t) { /* mending */ s.y = damp(s.y, 0, 3, dt); if (s.y > -0.05) { s.y = 0; s.gone = false } } else if (s.gone) { s.v -= 9 * dt; s.y = Math.max(-60, s.y + s.v * dt) }
@@ -313,7 +313,7 @@ async function main() {
   const begin = $('begin') as HTMLButtonElement; $('mute').onclick = () => { $('mute').textContent = sound.toggle() ? 'Sound off' : 'Sound on' }; $('ideas').onclick = () => { $('ideatext').hidden = !$('ideatext').hidden }
   await Promise.all([loadKit(), document.fonts.ready])
   prints = new Prints(); bits = new Bits(260, scanned('worn_rock_natural_01', { tint: '#9aa0a8', macro: 0.4 })); dust = new Puff(420, '#c9d2dc', 0.34, false, 0.25); sparks = new Puff(420, '#ff9a3d', 0.03, true, 0.7)
-  hero = await new Figure({ cloak: '#75604f', lamp: 'lit' }).build(); hero.onStep = () => { sound.play('step'); if (!soft) return; foot = -foot; const c = Math.cos(hero.yaw), q = Math.sin(hero.yaw), x = hero.pos.x + c * 0.1 * foot + q * 0.12, z = hero.pos.z - q * 0.1 * foot + c * 0.12, y = groundY(x, z); prints.add(x, y, z, hero.yaw, 0); dust.burst(new V(x, y + 0.04, z), world.mood === sets.MOODS.sloth ? 5 : 2, 0.32, 0.07, 0.5) }
+  hero = await new Figure({ cloak: '#75604f', lamp: 'lit', sword: true }).build(); hero.onStep = () => { sound.play('step'); if (!soft) return; foot = -foot; const c = Math.cos(hero.yaw), q = Math.sin(hero.yaw), x = hero.pos.x + c * 0.1 * foot + q * 0.12, z = hero.pos.z - q * 0.1 * foot + c * 0.12, y = groundY(x, z); prints.add(x, y, z, hero.yaw, 0); dust.burst(new V(x, y + 0.04, z), world.mood === sets.MOODS.sloth ? 5 : 2, 0.32, 0.07, 0.5) }
   await enter('shore', sets.shoreY, {}); const set = await sets.buildShore(world); warp(0, -27); let idle = true; tick = (dt) => set.kn.tick(dt)
   shot([0.15, 0.95, -20.5], [0, 4.6, -60], 26, [-0.25, 1.35, -24.0], [0, 4.2, -60], 6); camera(0, true); world.follow(hero.pos); try { await world.renderer.compileAsync(world.scene, world.cam) } catch { /* compiled on first frame */ } last = performance.now(); requestAnimationFrame(frame)
   void ui.fade(false, 1800); begin.disabled = false; begin.textContent = 'Carry the lamp'; document.title = 'The Sevenfold'; if (TEST) Object.assign(window, { READY: 1 })

@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
-import { air, bake, clamp, damp, flame, kit, model, prop, scanned, tex, weather } from './engine.js'
+import { air, bake, clamp, copyMat, damp, flame, kit, model, prop, scanned, tex, weather } from './engine.js'
 
 // ---------------------------------------------------------------- the cloak: simulated cloth
 const COLS = 40, ROWS = 21, V = THREE.Vector3
@@ -60,8 +60,9 @@ class Cloak {
 }
 
 // ---------------------------------------------------------------- a person
-export interface Look { cloak: string; lamp?: 'lit' | 'dark' | null; mask?: boolean; pose?: 'walk' | 'kneel'; heat?: number; scale?: number; cover?: number; coverCol?: string }
+export interface Look { cloak: string; lamp?: 'lit' | 'dark' | null; mask?: boolean; pose?: 'walk' | 'kneel'; heat?: number; scale?: number; cover?: number; coverCol?: string; sword?: boolean }
 const B = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'LeftArm', 'LeftForeArm', 'LeftHand', 'RightArm', 'RightForeArm', 'RightHand', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'RightUpLeg', 'RightLeg', 'RightFoot', 'LeftShoulder', 'RightShoulder'] as const
+type V3 = [number, number, number]
 type Bone = (typeof B)[number]
 let maskParts: THREE.BufferGeometry[] | null = null
 /** Cut the face out of the scanned marble bust and break it into plates. */
@@ -80,7 +81,7 @@ export class Figure {
   private mixer!: THREE.AnimationMixer; private acts: Record<string, THREE.AnimationAction> = {}; private bones = {} as Record<Bone, THREE.Object3D>; private cloak!: Cloak; private hood!: THREE.Group
   private caps: Cap[] = []; private acc = 0; lantern: THREE.Group | null = null; light: THREE.PointLight | null = null; fire: THREE.Mesh | null = null; private lv = new V(); private lp = new V(); plates: THREE.Mesh[] = []; inner: THREE.Mesh | null = null
   hold = 0; swing = 0; lamp = 1; private swingT = 9; kneel = 0; bow = 0; frozen = false; floor = 0; ground = 0; vy = 0; mats: THREE.MeshStandardMaterial[] = []; private phase = 0; onStep?: () => void; private fall: { m: THREE.Mesh; v: THREE.Vector3; w: THREE.Vector3; t: number }[] = []; offYaw = 0; headTurn = 0
-  private center = new V()
+  private center = new V(); blade: THREE.Group | null = null; private bd = new V(0.15, -0.75, -0.65)
   constructor(public look: Look) {}
   async build() {
     const L = this.look, src = await model('body'), body = clone(src.scene) as THREE.Group; this.root.add(body); this.root.scale.setScalar(L.scale ?? 1)
@@ -90,12 +91,21 @@ export class Figure {
     this.mats.push(cloth, under)
     body.traverse((o) => { const n = o.name.replace('mixamorig', '').replace(':', '') as Bone; if ((B as readonly string[]).includes(n)) this.bones[n] = o; const m = o as THREE.SkinnedMesh; if (m.isSkinnedMesh) { m.material = under; m.castShadow = m.receiveShadow = true; m.frustumCulled = false } })
     this.mixer = new THREE.AnimationMixer(body); for (const c of src.animations) { const a = this.mixer.clipAction(c); this.acts[c.name] = a; if (['idle', 'walk', 'run'].includes(c.name)) { a.play(); a.setEffectiveWeight(c.name === 'idle' ? 1 : 0) } }
-    this.cloak = new Cloak(cloth, L.pose === 'kneel' ? 0.05 : 0.42, L.pose === 'kneel' ? 0.4 : 0.2); this.world.add(this.cloak.mesh)
+    const torn = L.pose === 'kneel' ? cloth : scanned('rough_linen', { tint: L.cloak, normal: 2.2, side: THREE.DoubleSide, body: this.center, rag: true, ...S, macro: 0.6 }); if (torn !== cloth) { torn.aoMap = null; if (L.heat) { torn.emissive.copy(cloth.emissive); torn.emissiveIntensity = cloth.emissiveIntensity; torn.emissiveMap = cloth.emissiveMap } this.mats.push(torn) }
+    this.cloak = new Cloak(torn, L.pose === 'kneel' ? 0.05 : L.mask ? 0.12 : 0.42, L.pose === 'kneel' ? 0.4 : 0.2); this.world.add(this.cloak.mesh)
     this.hood = new THREE.Group(); const h = new THREE.Mesh(L.mask || L.lamp === 'lit' ? kit.hood : kit.hoodfar, cloth); h.castShadow = h.receiveShadow = true; this.hood.add(h); this.world.add(this.hood)
     const dark = new THREE.Mesh(new THREE.SphereGeometry(0.118, 16, 12), new THREE.MeshBasicMaterial({ color: L.mask ? '#120a05' : '#020202' })); dark.position.set(0, 0.2, L.mask ? -0.045 : -0.02); dark.scale.set(1.0, 1.25, 0.95); this.hood.add(dark)
+    if (L.mask) { // wrapped at the throat
+      const g = new THREE.LatheGeometry([[0.2, -0.13], [0.185, -0.08], [0.15, -0.045], [0.158, -0.02], [0.128, 0.012], [0.135, 0.035], [0.1, 0.062], [0.075, 0.05]].map(([a, b]) => new THREE.Vector2(a, b)), 40), p = g.attributes.position
+      for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getX(i), p.getZ(i)), k = 1 + 0.05 * Math.sin(a * 5 + p.getY(i) * 40) + 0.03 * Math.sin(a * 11); p.setXYZ(i, p.getX(i) * k, p.getY(i) + 0.012 * Math.sin(a * 2 + 1) - 0.01 * Math.cos(a), p.getZ(i) * k * 0.86 - 0.012) } g.computeVertexNormals()
+      const w = new THREE.Mesh(g, scanned('rough_linen', { tint: '#4a3d33', normal: 2, repeat: 2, side: THREE.DoubleSide, macro: 0.7 })); w.castShadow = w.receiveShadow = true; this.hood.add(w)
+    }
+    if (L.sword) {
+      this.blade = new THREE.Group(); const m = new THREE.Mesh(kit.sword, scanned('metal_plate_02', { tint: '#b9b6b2', metal: 1, rough: 0.8, repeat: 1, macro: 0.9 })); m.position.y = -12.5; m.castShadow = true; this.blade.add(m); this.world.add(this.blade)
+    }
     if (L.mask) {
       const parts = await maskGeometry(), mm = (await prop('marble_bust_01', { macro: 0.25 })), mat = ((mm.children[0] as THREE.Mesh).material ?? null) as THREE.MeshStandardMaterial | null; let mt = mat; mm.traverse((o) => { if ((o as THREE.Mesh).isMesh) mt = (o as THREE.Mesh).material as THREE.MeshStandardMaterial })
-      const k = mt!.clone(); k.side = THREE.DoubleSide; k.roughness = 0.6; weather(k, { macro: 0.4 })
+      const k = copyMat(mt!); k.side = THREE.DoubleSide; k.roughness = 0.6; weather(k, { macro: 0.4 })
       for (const p of parts) { const q = new THREE.Mesh(p, k); q.scale.setScalar(1.0); q.position.set(0, -0.2, 0.03); q.castShadow = true; this.hood.add(q); this.plates.push(q) }
       this.inner = flame(0.34, 0, '#ff8c33'); this.inner.position.set(0, 0.17, 0.07); this.hood.add(this.inner)
     }
@@ -133,10 +143,14 @@ export class Figure {
       this.aim(b.Spine, b.Spine2, new V(0, 1, 0.34), this.kneel); this.aim(b.Neck, b.Head, new V(0, 0.6, 0.9), this.kneel); this.aim(b.LeftArm, b.LeftForeArm, new V(0.35, -1, 0.35), this.kneel); this.aim(b.LeftForeArm, b.LeftHand, new V(-0.3, -0.35, 1), this.kneel)
     } else {
       this.aim(b.Spine, b.Spine2, new V(0, 1, 0.05 + wk * 0.05 + rn * 0.14 + this.bow * 0.5 - wind1 * 0.05), 0.75); if (this.bow > 0) this.aim(b.Neck, b.Head, new V(0, 1, 0.3 + this.bow * 0.7), 1)
-      this.aim(b.LeftArm, b.LeftForeArm, new V(0.28, -1, 0.1 + this.hold), 0.55)
+      if (this.blade) { // the free hand carries iron: trailing low, then up, across and through
+        const K: [number, V3, V3][] = [[0, [0.3, -1, -0.05], [0.12, -0.62, -0.78]], [0.09, [0.75, 0.55, -0.25], [0.35, 0.75, -0.75]], [0.2, [-0.05, 0.1, 1], [-0.35, -0.05, 1]], [0.3, [-0.45, -0.55, 0.75], [-1, -0.45, 0.35]], [0.62, [0.3, -1, -0.05], [0.12, -0.62, -0.78]]]
+        let i = 0; while (i < K.length - 2 && s > K[i + 1][0]) i++; const u = s > 0.62 ? 1 : clamp((s - K[i][0]) / (K[i + 1][0] - K[i][0])), e = u * u * (3 - 2 * u), A2 = new V(...K[i][1]).lerp(new V(...K[i + 1][1]), e); this.bd.set(...K[i][2]).lerp(new V(...K[i + 1][2]), e).normalize()
+        if (s >= 0.62) A2.z += Math.sin(ph * Math.PI * 2) * 0.12 * wk; this.aim(b.LeftArm, b.LeftForeArm, A2, 0.95); this.aim(b.LeftForeArm, b.LeftHand, A2.clone().add(new V(-0.12, 0.05, 0.22)), 0.95)
+      } else this.aim(b.LeftArm, b.LeftForeArm, new V(0.28, -1, 0.1 + this.hold), 0.55)
     }
     if (this.lantern) { // the lamp arm
-      const sway = Math.sin(ph * Math.PI * 2) * 0.05 * wk, up = this.hold, sl = wind1
+      const sway = Math.sin(ph * Math.PI * 2) * 0.05 * wk, up = this.hold, sl = this.blade ? 0 : wind1
       this.aim(b.RightArm, b.RightForeArm, new V(-0.42 + sl * 0.8, -0.86 + up * 0.75 + sl * 0.7, 0.42 + up * 0.5 + sl * 0.5), 1); this.aim(b.RightForeArm, b.RightHand, new V(-0.12 + sl * 0.9 + sway, 0.02 + up * 0.5 - sl * 0.4, 1), 1)
     } else if (wind1 > 0) { this.aim(b.RightArm, b.RightForeArm, new V(-0.2, 0.1, 1), wind1); this.aim(b.RightForeArm, b.RightHand, new V(0.3, -0.1, 1), wind1) }
     
@@ -152,6 +166,7 @@ export class Figure {
     this.acc = Math.min(this.acc + dt, 0.05); const h = 1 / 90; let did = false; while (this.acc >= h) { this.cloak.step(this.m4, C, h, this.floor, time); this.acc -= h; did = true } if (did) this.cloak.publish()
     b.Head.scale.setScalar(0.001); const head = g('Head', new V()), hu = head.clone().sub(neck); if (this.headTurn) f2.applyAxisAngle(upv, this.headTurn)
     const hv = upv.clone().lerp(hu.clone().normalize(), 0.55).normalize(), hx = new V().crossVectors(hv, f2).normalize(), hz = new V().crossVectors(hx, hv), hq = this.q.setFromRotationMatrix(new THREE.Matrix4().makeBasis(hx, hv, hz)); this.hood.position.copy(neck).addScaledVector(hu, 0.15).addScaledVector(upv, 0.0); this.hood.quaternion.slerp(hq, this.lp.y < -8 ? 1 : 1 - Math.exp(-14 * dt)); this.hood.scale.setScalar(sc)
+    if (this.blade) { const h = g('LeftHand', new V()).addScaledVector(this.bd.clone().applyQuaternion(this.root.quaternion), 0.03 * sc), d = this.bd.clone().applyQuaternion(this.root.quaternion); this.blade.position.copy(h); this.blade.quaternion.setFromUnitVectors(new V(0, -1, 0), d); this.blade.rotateY(this.yaw + 1.2); this.blade.scale.setScalar(0.082 * sc) }
     if (this.lantern) { // a pendulum on the hand
       const hand = g('RightHand', new V()).addScaledVector(fwd, 0.07 * sc); if (this.lp.y < -8) { this.lp.copy(hand); this.lp.y -= 0.3; this.lv.set(0, 0, 0) }
       this.lv.y -= 9.8 * dt; this.lv.multiplyScalar(Math.exp(-1.6 * dt)); const o = this.lp.clone(); this.lp.addScaledVector(this.lv, dt); const d = this.lp.clone().sub(hand).setLength(0.3 * sc); this.lp.copy(hand).add(d); if (dt > 0) this.lv.copy(this.lp).sub(o).divideScalar(dt).clampLength(0, 4)

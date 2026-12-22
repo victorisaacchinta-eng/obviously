@@ -1,11 +1,13 @@
 import * as THREE from 'three'
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js'
 import { Figure } from './figure.js'
-import { air, at, bake, crows, Drift, flame, FOG, kit, many, mist, model, prop, scanned, seeded, shaft, tex, water, weather, type Mood, type World } from './engine.js'
+import { air, at, bake, copyMat, crows, Drift, flame, FOG, kit, many, mist, model, prop, scanned, seeded, shaft, tex, water, weather, type Mood, type Surf, type World } from './engine.js'
 
 type M4 = THREE.Matrix4
 const V = THREE.Vector3
 export type Place = 'shore' | 'sloth' | 'greed' | 'wrath' | 'self' | 'dawn'
+/** The same stone, with its top torn off. */
+function broken(m: THREE.MeshStandardMaterial, top: number, depth: number) { const k = copyMat(m); k.side = THREE.DoubleSide; return weather(k, { ...(m.userData.s as Surf), ruin: [top, depth] }) }
 export const MOODS: Record<Place, Mood> = {
   shore: { sky: 'shore', turn: 0.28, skyTint: '#b3bcc9', skyGain: 0.95, sat: 0.9, horizon: 5, fog: '#5d6872', fogSun: '#a9a79e', density: 0.0046, fall: 0.016, base: 0, tight: 6, sun: '#e2dccf', sunPower: 1.9, sunDir: [0.3, 0.3, -1], env: 0.75, exposure: 1.0, lift: '#05080d', gain: '#fff8ec', bloom: 0.11, rays: 0.2, contrast: 1.16, final: 0.95 },
   sloth: { sky: 'sloth', turn: 0.1, skyTint: '#c3d4ea', skyGain: 1.5, sat: 0.7, horizon: 3, fog: '#5d7288', fogSun: '#b9cbdd', density: 0.011, fall: 0.012, base: 0, tight: 5, sun: '#dce9ff', sunPower: 4.2, sunDir: [-0.62, 0.95, -0.55], env: 0.42, exposure: 1.02, lift: '#050a14', gain: '#f4f9ff', bloom: 0.15, rays: 0.22, contrast: 1.13, final: 0.88 },
@@ -74,11 +76,11 @@ export async function buildShore(w: World, dawn = false) {
   const [a, am] = await rock('moon_rock_01', '#4b4e52', { wet: 0.7, macro: 0.8 }), [b, bm] = await rock('moon_rock_03', '#4b4e52', { wet: 0.7, macro: 0.8 }), A: M4[] = [], Bm: M4[] = []
   for (let i = 0; i < 120; i++) { const z = 10 - r() * 190, side = r() < 0.5 ? -1 : 1, x = side * ((z < -20 ? 9.5 : 5.2) + r() * 10), k = 0.3 + r() * r() * 5.5; (r() < 0.5 ? A : Bm).push(at(x + Math.sin(z * 0.03) * 1.5, shoreY(x, z) * 0.5 - k * 0.09, z, r() * 6.3, k)) }
   s.add(many(a, am, A), many(b, bm, Bm))
-  const st = scanned('stone_tile_wall', { tint: '#8a8680', macro: 0.9, wet: 0.3, cover: 0.55, coverCol: '#6e7274' }), pier: M4[] = [], arch: M4[] = [], pin: M4[] = [], win: M4[] = []
+  const st = scanned('stone_tile_wall', { tint: '#8a8680', macro: 0.9, wet: 0.3, cover: 0.55, coverCol: '#6e7274' }), pier: M4[] = [], arch: M4[] = [], win: M4[] = []
   for (const [x, z, y, ry, ar] of [[-16, -30, -5, 1.05, 1], [17, -52, -7, -0.95, 1], [-22, -74, -5.5, 0.8, 1], [24, -84, -3.5, -1.1, 1]] as const) {
-    const c = Math.cos(ry), q = Math.sin(ry), e = Math.max(0, 1); pier.push(at(x - 5 * c, y, z + 5 * q, ry, 1, 0.02, 0.03)); pier.push(at(x + 5 * c, y - 0.6 * e, z - 5 * q, ry, 1, -0.03, 0.02)); if (ar) arch.push(at(x, y + 15.2, z, ry, 1, 0.02, 0.01)); pin.push(at(x - 5 * c, y + 23.4, z + 5 * q, ry, 1.1, 0.04, 0.05)); if (x < 0) win.push(at(x + 10.6 * c, y - 1, z - 10.6 * q, ry, 1, 0.03, -0.02))
+    const c = Math.cos(ry), q = Math.sin(ry), e = Math.max(0, 1); pier.push(at(x - 5 * c, y, z + 5 * q, ry, 1, 0.02, 0.03)); pier.push(at(x + 5 * c, y - 0.6 * e, z - 5 * q, ry, 1, -0.03, 0.02)); if (ar) arch.push(at(x, y + 15.2, z, ry, 1, 0.02, 0.01)); if (x < 0) win.push(at(x + 10.6 * c, y - 1, z - 10.6 * q, ry, 1, 0.03, -0.02))
   }
-  s.add(many(kit.pier, st, pier), many(kit.arcade, st, arch), many(kit.pinnacle, st, pin), many(kit.clere, st, win))
+  s.add(many(kit.pier, st, pier), many(kit.arcade, broken(st, 8.6, 3.6), arch), many(kit.clere, broken(st, 13.2, 6), win))
   const S = await prop('gothic_statue', { tint: '#8c8a86', macro: 0.7, wet: 0.25 }); S.scale.setScalar(15); S.position.set(-46, -9, -104); S.rotation.set(0, 0.75, 0.07); s.add(S)
   const S2 = S.clone(); S2.position.set(50, -14, -120); S2.rotation.set(0.05, -0.6, -0.16); s.add(S2)
   // the road of flagstones, the kneeling, and the gate
@@ -87,7 +89,7 @@ export async function buildShore(w: World, dawn = false) {
   const sp: [number, number, number, number, number?][] = []; for (let i = 0; i < 15; i++) for (const q of [-1, 1]) { const z = -30 - i * 3.5 + (r() - 0.5) * 0.7, x = q * (3.35 + r() * 0.35); sp.push([x, roadY(x, z) - 0.03, z, -q * Math.PI / 2 + (r() - 0.5) * 0.3, 0.98 + r() * 0.12]) ; if (i % 2 === 0) { const x2 = q * (5.0 + r() * 0.4), z2 = z - 1.6; sp.push([x2, roadY(x2, z2) - 0.05, z2, -q * Math.PI / 2 + (r() - 0.5) * 0.4, 0.98 + r() * 0.1]) } }
   const kn = await Kneelers.make(sp, '#6a5f57', 0.35, '#7b7e80'); s.add(kn.group)
   const gs = scanned('stone_tile_wall', { tint: '#77746f', macro: 0.95, wet: 0.2, cover: 0.5, coverCol: '#6e7274' }), gate = new THREE.Mesh(kit.rose, gs); gate.position.set(0, 16.1, -96); gate.castShadow = gate.receiveShadow = true; s.add(gate)
-  s.add(many(kit.pier, gs, [-11.8, 11.8, -17, 17].map((x) => at(x, -1.6, -96, 0, [1.15, 1.9, 1.15]))), many(kit.pinnacle, gs, [-11.8, 11.8, -17, 17].map((x) => at(x, Math.abs(x) > 12 ? 27.6 : 27.6, -96, 0, 1.7))), many(kit.clere, gs, [-22.4, 22.4].map((x) => at(x, -1, -96, 0, [1.05, 1.5, 1]))))
+  s.add(many(kit.pier, gs, [-11.8, 11.8, -17, 17].map((x) => at(x, -1.6, -96, 0, [1.15, 1.9, 1.15]))), many(kit.pinnacle, gs, [-11.8, 11.8, -17, 17].map((x) => at(x, Math.abs(x) > 12 ? 27.6 : 27.6, -96, 0, 1.7))), many(kit.clere, broken(gs, 13.2, 5), [-22.4, 22.4].map((x) => at(x, -1, -96, 0, [1.05, 1.5, 1]))))
   const door = fogDoor(5.2, 8, '#ffc27a', 1.5); door.position.set(0, 0.3, -96.2); s.add(door); const dl = new THREE.PointLight('#ffb066', 260, 34, 1.6); dl.position.set(0, 4, -92.5); s.add(dl)
   cages(s, [[-7.6, -0.4, -36, 0, 1], [7.8, -0.4, -50, Math.PI, 1.05], [-7.8, -0.4, -66, 0, 1.1], [7.6, -0.4, -80, Math.PI, 1]], '#5b5754')
   const t = await prop('dead_tree_trunk_02', { tint: '#77716c', wet: 0.4, macro: 0.6 }); for (const [x, z, ry, k] of [[4.4, -9, 0.5, 1], [-5.2, -17, 2.2, 1.1]]) { const q = t.clone(); q.position.set(x, shoreY(x, z) + 0.18, z); q.rotation.y = ry; q.scale.setScalar(k); s.add(q) }
@@ -108,7 +110,7 @@ export async function buildSloth(w: World) {
   const s = w.scene, r = seeded(5); await w.setMood(MOODS.sloth)
   const st = scanned('stone_tile_wall', { tint: '#9aa3ad', macro: 0.75, cover: 1, coverCol: '#e8eef6', low: 0.8 })
   nave(s, st, 13, [2, -4, 5, 6, -8, 9], [2, 3, 6, 9, 10])
-  const g = ground(40, 156, 120, 470, snowY, 4); const snow = new THREE.Mesh(g, scanned('snow_02', { tint: '#e6edf6', normal: 1.6, macro: 0.28 })); snow.receiveShadow = snow.castShadow = true; s.add(snow)
+  const g = ground(40, 156, 120, 470, snowY, 4); const snow = new THREE.Mesh(g, scanned('snow_02', { tint: '#e6edf6', normal: 1.6, macro: 0.28, cover: 0.62, coverCol: '#dbe4ef' })); snow.receiveShadow = snow.castShadow = true; s.add(snow)
   const rose = new THREE.Mesh(kit.rose, st); rose.position.set(0, 16, -128); rose.scale.setScalar(1.12); rose.castShadow = true; s.add(rose)
   const D = await prop('gothic_statue', { tint: '#aab2bb', macro: 0.5, cover: 1.25, coverCol: '#eaf0f7' }); D.scale.setScalar(11.5); D.position.set(0.6, -3.4, -116); D.rotation.set(0.1, 0, 0.05); s.add(D)
   const [a, am] = await rock('moon_rock_01', '#7d848c', { cover: 1.1, coverCol: '#e8eef6' }), [b, bm] = await rock('moon_rock_03', '#7d848c', { cover: 1.1, coverCol: '#e8eef6' }), A: M4[] = [], B: M4[] = []
@@ -150,7 +152,7 @@ export async function buildWrath(w: World) {
   s.add(many(kit.sword, iron, sw))
   const st = scanned('stone_tile_wall', { tint: '#6b5750', macro: 0.95 }), ar: M4[] = [], pr: M4[] = [], cl: M4[] = []
   for (const [x, z, ry] of [[-24, -30, 0.5], [26, -52, -0.6], [-28, -96, 0.35], [30, -92, -0.4]]) { const c = Math.cos(ry), q = Math.sin(ry); pr.push(at(x - 5 * c, -3, z + 5 * q, ry), at(x + 5 * c, -3, z - 5 * q, ry, 1, 0.04)); ar.push(at(x, 12.4, z, ry)); cl.push(at(x, 21, z, ry), at(x + 14 * c, -3, z - 14 * q, ry)) }
-  s.add(many(kit.pier, st, pr), many(kit.arcade, st, ar), many(kit.clere, st, cl)); const rose = new THREE.Mesh(kit.rose, st); rose.position.set(0, 14, -138); rose.scale.setScalar(1.3); s.add(rose)
+  s.add(many(kit.pier, st, pr), many(kit.arcade, broken(st, 8.6, 4), ar), many(kit.clere, broken(st, 13.2, 8), cl)); const rose = new THREE.Mesh(kit.rose, broken(st, 14, 6)); rose.position.set(0, 14, -138); rose.scale.setScalar(1.3); s.add(rose)
   const sh = await prop('kite_shield', { macro: 0.7 }); for (let i = 0; i < 16; i++) { const q = r() < 0.5 ? -1 : 1, x = q * (5 + r() * 9), z = -4 - r() * 112, c = sh.clone(); c.scale.setScalar(1.3); c.position.set(x, fieldY(x, z) + 0.45, z); c.rotation.set(-0.9 - r() * 0.5, r() * 6, r() * 0.5); s.add(c) }
   const L = await prop('lion_head', { tint: '#5a4b46', metal: 0.8, macro: 0.6 }); L.scale.setScalar(34); L.position.set(-20, -4.5, -122); L.rotation.set(0.15, 0.5, 0.18); s.add(L)
   const [a, am] = await rock('moon_rock_03', '#4b3b37', { macro: 0.8 }), A: M4[] = []; for (let i = 0; i < 80; i++) { const q = r() < 0.5 ? -1 : 1, x = q * (5.5 + r() * 28), z = 6 - r() * 130, k = 0.3 + r() * r() * 4; A.push(at(x, fieldY(x, z) - k * 0.1, z, r() * 6, k)) } s.add(many(a, am, A))

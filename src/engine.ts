@@ -29,13 +29,13 @@ vec3 breathe(vec3 c,vec3 wp){
   od*=mix(1.,.55+n*.9,smoothstep(0.,30.,L)*smoothstep(160.,40.,L));
   return mix(c,airCol(v),1.-exp(-od));
 }`
-export interface Surf { cover?: number; coverCol?: string; wet?: number; macro?: number; low?: number; air?: number; body?: THREE.Vector3 }
+export interface Surf { cover?: number; coverCol?: string; wet?: number; macro?: number; low?: number; air?: number; body?: THREE.Vector3; ruin?: [top: number, depth: number]; rag?: boolean }
 /** Teach a standard material about the air, snow or ash settling on it, damp and large scale staining. */
 export function weather<T extends THREE.MeshStandardMaterial>(m: T, s: Surf = {}): T {
   const u = { ...air, sCover: { value: s.cover ?? 0 }, sCol: { value: new THREE.Color(s.coverCol ?? '#dfe6ee') }, sWet: { value: s.wet ?? 0 }, sMacro: { value: s.macro ?? 0.5 }, sLow: { value: s.low ?? 0 }, sAir: { value: s.air ?? 1 } }
-  m.userData.u = u; const bu = s.body ? { cBody: { value: s.body } } : null
+  m.userData.u = u; m.userData.s = s; const ru = s.ruin ? { sRuin: { value: new THREE.Vector2(...s.ruin) } } : null; const bu = s.body ? { cBody: { value: s.body } } : null
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u, bu)
+    Object.assign(sh.uniforms, u, bu, ru)
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
       .replace('#include <fog_vertex>', `vec4 wp_=vec4(transformed,1.);
 #ifdef USE_INSTANCING
@@ -57,10 +57,29 @@ varying vec3 vWP; uniform float sCover,sWet,sMacro,sLow,sAir; uniform vec3 sCol;
       .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n gl_FragColor.rgb=mix(gl_FragColor.rgb,breathe(gl_FragColor.rgb,vWP),sAir);')
     // cloth is thin and lamps cast no shadow maps, so a body has to shade its own far side
     if (bu) sh.fragmentShader = sh.fragmentShader.replace('uniform vec3 sCol;', 'uniform vec3 sCol,cBody;').replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(/getPointLightInfo\([^;]*;/, (q) => q + ' { vec3 uv_=(viewMatrix*vec4(0.,1.,0.,0.)).xyz, cv_=(viewMatrix*vec4(cBody,1.)).xyz, a_=geometryPosition-cv_, b_=pointLight.position-cv_; a_-=uv_*dot(a_,uv_); b_-=uv_*dot(b_,uv_); directLight.color*=smoothstep(-.12,.32,dot(normalize(a_),normalize(b_))); }'))
+    // broken masonry: the top of a wall is eaten away brick by brick
+    if (ru) {
+      sh.vertexShader = sh.vertexShader.replace('varying vec3 vWP;', 'varying vec3 vWP; varying vec4 vLP;').replace('vWP=(modelMatrix*wp_).xyz;', `vWP=(modelMatrix*wp_).xyz;\n vLP=vec4(position,0.);\n#ifdef USE_INSTANCING\n vLP.w=instanceMatrix[3].x*.37+instanceMatrix[3].z*.21;\n#endif`)
+      sh.fragmentShader = sh.fragmentShader.replace('uniform vec3 sCol;', 'uniform vec3 sCol; uniform vec2 sRuin; varying vec4 vLP;').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+ float rw_=floor(vLP.y/.27), bx_=floor(vLP.x/.44+.5*mod(rw_,2.)); float rn_=smoothstep(.34,.66,texture2D(tNoise,vec2(bx_*.02+vLP.w,vLP.w*.7+floor(vLP.z/.5)*.013)).r)+.05*(fract(sin(bx_*12.9+vLP.w)*43758.5)-.5);
+ if((rw_+1.)*.27>sRuin.x-sRuin.y*max(rn_,.03)) discard;`).replace('#include <map_fragment>', '#include <map_fragment>\n if(!gl_FrontFacing) diffuseColor.rgb*=.32;')
+    }
+    // travelled cloth: torn hem, moth holes, mud, and dust that catches the light at the edges
+    if (s.rag) {
+      sh.vertexShader = sh.vertexShader.replace('varying vec3 vWP;', 'varying vec3 vWP; varying vec2 vRU;').replace('vWP=(modelMatrix*wp_).xyz;', 'vWP=(modelMatrix*wp_).xyz;\n vRU=uv;')
+      sh.fragmentShader = sh.fragmentShader.replace('varying vec3 vWP;', 'varying vec3 vWP; varying vec2 vRU;').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+ float ht_=vRU.y/2.565, r1_=texture2D(tNoise,vec2(vRU.x*.21,.37)).r, r2_=texture2D(tNoise,vec2(vRU.x*1.9,vRU.y*.12)).g, r3_=texture2D(tNoise,vRU*.42+.2).r;
+ float cut_=1.-(.015+.2*smoothstep(.42,.72,r1_)+.075*smoothstep(.4,.7,r2_)); if(ht_>cut_) discard; if(ht_>.5&&r3_>.735-ht_*.05) discard;`).replace('#include <map_fragment>', `#include <map_fragment>
+ float mud_=smoothstep(.55,1.,ht_+(r3_-.5)*.7); diffuseColor.rgb=mix(diffuseColor.rgb*(.72+.6*r2_),vec3(.045,.034,.025)*(.7+r3_),mud_*.8); diffuseColor.rgb*=mix(1.,.45,smoothstep(.05,.0,cut_-ht_));`)
+        .replace('#include <opaque_fragment>', 'outgoingLight+=(diffuseColor.rgb*.9+.02)*fCol*pow(1.-abs(dot(normal,normalize(vViewPosition))),3.)*.55;\n#include <opaque_fragment>')
+    }
   }
-  m.customProgramCacheKey = () => 'w' + m.type + (bu ? 'b' : '')
+  m.customProgramCacheKey = () => 'w' + m.type + (bu ? 'b' : '') + (ru ? 'r' : '') + (s.rag ? 'g' : '')
   return m
 }
+
+/** Material.clone() serialises userData, textures and all. Ours holds uniforms, so set it aside. */
+export function copyMat<T extends THREE.Material>(m: T): T { const u = m.userData; m.userData = {}; const k = m.clone() as T; m.userData = u; return k }
 
 // ---------------------------------------------------------------- loading
 const manager = new THREE.LoadingManager(), gl = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder), tl = new THREE.TextureLoader(manager), hl = new HDRLoader(manager)
