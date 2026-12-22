@@ -294,29 +294,34 @@ async function greed() {
 }
 
 // ================================================================ Wrath
-interface Foe { f: Figure; x: number; z: number; kx: number; kz: number; t: number; mode: 'wait' | 'come' | 'wind' | 'hit' | 'reel' | 'fade'; heat: number; flash: number; op: number; side: number }
+interface Foe { f: Figure; x: number; z: number; kx: number; kz: number; t: number; mode: 'wait' | 'come' | 'wind' | 'hit' | 'reel' | 'fade'; heat: number; flash: number; op: number; side: number; smoke?: boolean }
 /** Never more than this many at once. After the count has been reached, hitting them stops adding to it. */
 const CROWD = 5
+/** The ways he swings, and how far into each one the blade arrives. */
+const SWINGS = [['slash', 0.62], ['slash2', 0.72], ['lunge', 0.62]] as const
 async function wrath() {
   await enter('wrath', sets.fieldY, { minX: -19, maxX: 19, minZ: -106 }); await sets.buildWrath(world); await keeper('corvan', 14.5, -57, -Math.PI / 2); writing(WRITINGS.wrath[0], -15.5, 2.6, -28.5, 0.9, 3.2); writing(WRITINGS.wrath[1], -14, 2.6, -84, 0.7, 3.2); warp(0, 3); wind.set(2.6, 0, 2.2)
   const foes: Foe[] = [], pool: Figure[] = [], groups = [[-18, 1], [-44, 2], [-72, 3]] as const
   let gi = 0, active = false, resolve = 1, blows = 0, taken = 0, learned = false, falls = 0
   let here = { blows: 0, sealed: false, stopped: false }, since = 9, fallen = false
-  for (let i = 0; i < CROWD + 2; i++) { const f = await other({ cloak: '#241210', heat: 6, scale: 1.04, angry: true, sword: true }, 0, 60, 0); f.opacity(0); f.frozen = true; pool.push(f) }
+  for (let i = 0; i < CROWD + 3; i++) { const f = await other({ cloak: '#241210', heat: 6, scale: 1.04, angry: true, sword: true }, 0, 60, 0); f.opacity(0); f.frozen = true; pool.push(f) }
   const alive = () => foes.filter((q) => q.mode !== 'fade'), far = (q: { x: number; z: number }) => Math.hypot(q.x - you.x, q.z - you.z)
   const spawn = (x: number, z: number, o: Partial<Foe> = {}) => {
     const f = pool.find((p) => p.frozen); if (!f) return null
     const q: Foe = { f, x, z, kx: 0, kz: 0, t: rand(0.3, 1.1), mode: 'wait', heat: 1, flash: 0, op: 0, side: Math.random() < 0.5 ? -1 : 1, ...o }
-    f.frozen = false; f.place(x, sets.fieldY(x, z), z, Math.atan2(you.x - x, you.z - z)); f.opacity(Math.max(0.01, q.op)); f.ready = 1; f.cock = 0; foes.push(q); return q
+    f.frozen = false; f.place(x, sets.fieldY(x, z), z, Math.atan2(you.x - x, you.z - z)); f.opacity(Math.max(0.01, q.op)); f.ready = 1; f.release(0.01); foes.push(q); return q
   }
-  /** He goes out like a coal: thrown back, dark, then only smoke. */
-  const burnOut = (q: Foe, push = 3) => { if (q.mode === 'fade') return; const d = far(q) || 1; q.mode = 'fade'; q.heat = 0; q.kx = ((q.x - you.x) / d) * push; q.kz = ((q.z - you.z) / d) * push; q.f.cock = 0; sound.play('fade'); dust.burst(q.f.chest, 24, 0.9, 0.5, 0.9); sparks.burst(q.f.chest, 30, 1.6, 0.4, 1.2) }
+  /** The anger leaves him. He staggers, drops to his knees, and then there is only smoke. */
+  const burnOut = (q: Foe, push = 3) => { if (q.mode === 'fade') return; const d = far(q) || 1; q.mode = 'fade'; q.heat = 0; q.t = 0; q.kx = ((q.x - you.x) / d) * push; q.kz = ((q.z - you.z) / d) * push; q.f.play('fall', { from: 0.35, speed: 1.5, hold: true, fade: 0.12 }); sound.play('fade') }
+
+  /** He draws back and swings. The whole move is timed so that the blade arrives exactly when the blow is judged. */
+  const swing = (q: Foe, t = 0.8) => { const [name, at] = SWINGS[Math.floor(Math.random() * SWINGS.length)]; q.mode = 'wind'; q.t = t; q.f.play(name, { speed: at / t, fade: 0.14 }); sound.play('warn') }
 
   /** What the player is told, and how loudly. It starts as a remark and ends by stopping the world. */
   const teach = (fed: boolean) => {
     if (here.sealed && !here.stopped && !fed) {
       here.stopped = true; let held = 0, waited = 0; ui.call(learned ? 'Stop hitting. Hold {hold}.' : 'Stop hitting them. Hold {hold}.', 'stop'); hush(1.2)
-      brake = (real) => { waited += real; held = input.held.has('hold') ? held + real : 0; if (held < 0.4 && waited < 6) return true; ui.call(held >= 0.4 ? 'Keep holding. Let him swing.' : 'Hitting only feeds them. Hold {hold}.', 'loud'); const q = alive().sort((a, b) => far(a) - far(b))[0]; if (q && held >= 0.4) { q.mode = 'wind'; q.t = 0.3 } return false }
+      brake = (real) => { waited += real; held = input.held.has('hold') ? held + real : 0; if (held < 0.4 && waited < 6) return true; ui.call(held >= 0.4 ? 'Keep holding. Let him swing.' : 'Hitting only feeds them. Hold {hold}.', 'loud'); const q = alive().sort((a, b) => far(a) - far(b))[0]; if (q && held >= 0.4) swing(q, 0.6); return false }
     } else if (here.sealed && !fed) ui.call('Hitting only feeds them. Hold {hold}.', 'loud')
     else if (here.blows === 1 && !learned) { ui.call('You hit him. Now there are two.', 'soft'); slow = 0.8 }
     else ui.call('Every hit makes another one. Hold {hold} and let him swing.', 'loud')
@@ -325,11 +330,11 @@ async function wrath() {
     if (q.mode === 'fade' || fallen) return
     blows++; here.blows++; weight.blows++; since = 0; world.shake = 0.8; impact(0.1, 1); sound.play('split'); sound.effort('shade', 0.9); sparks.burst(q.f.chest, 40, 4, 0.3)
     const d = far(q) || 1, ux = (q.x - you.x) / d, uz = (q.z - you.z) / d; q.heat = 1; q.flash = 1
-    if (!here.sealed) { q.mode = 'reel'; q.t = 0.75; q.f.cock = 0 } // the first blows stagger him. Once there is a crowd they stop flinching, and it is the player who burns down
+    if (!here.sealed) { q.mode = 'reel'; q.t = 0.8; q.f.play('gut', { speed: 1.2, fade: 0.05 }) } // the first blows stagger him. Once there is a crowd they stop flinching, and it is the player who burns down
     else { resolve = Math.max(0, resolve - 0.06); if (resolve < 0.01) { fall(); return } }
     const fed = !here.sealed
     if (fed) { // he tears in two where he stands, and both halves are whole
-      const s = Math.random() < 0.5 ? -1 : 1, c = q.f.chest; q.kx = ux * 4 - uz * s * 9; q.kz = uz * 4 + ux * s * 9; spawn(q.x, q.z, { kx: ux * 4 + uz * s * 9, kz: uz * 4 - ux * s * 9, op: 1, flash: 1, mode: 'reel', t: 0.85 })
+      const s = Math.random() < 0.5 ? -1 : 1, c = q.f.chest; q.kx = ux * 4 - uz * s * 9; q.kz = uz * 4 + ux * s * 9; spawn(q.x, q.z, { kx: ux * 4 + uz * s * 9, kz: uz * 4 - ux * s * 9, op: 1, flash: 1, mode: 'reel', t: 0.95 })?.f.play('hit', { speed: 0.9, fade: 0.01 })
       for (let i = 0; i < 8; i++) sparks.burst(c.clone().setY(c.y - 1 + i * 0.28), 12, 1.8, 0.06, 0.2); const p = c.setY(c.y + 0.9).project(world.cam); ui.pop('+1', (p.x + 1) / 2, (1 - p.y) / 2)
       if (alive().length >= CROWD) here.sealed = true
     } else { q.kx = ux * 4; q.kz = uz * 4 }
@@ -337,36 +342,36 @@ async function wrath() {
     teach(fed)
   }
   /** Nothing left. He goes down on one knee, and without him to feed them they go out, one after another. */
-  const fall = () => { fallen = true; falls++; you.stun = 99; hero.ready = 0; sound.effort('hurt'); hush(2.5); ui.call('You have nothing left. They only burn while you hit them.', 'loud'); alive().forEach((q, i) => { q.mode = 'wait'; q.t = 99; q.f.cock = 0; after(1.8 + i * 0.7, () => burnOut(q, 0.6)) }) }
-  const rise = () => { fallen = false; you.stun = 0; resolve = 0.6; ui.call('Next time, hold {hold} when he swings.', 'soft'); after(3.4, () => { if (!active) ui.call('') }) }
+  const fall = () => { fallen = true; falls++; you.stun = 99; hero.play('fall', { from: 0.2, speed: 1.4, hold: true, fade: 0.15 }); sound.effort('hurt'); hush(2.5); ui.call('You have nothing left. They only burn while you hit them.', 'loud'); alive().forEach((q, i) => { q.mode = 'wait'; q.t = 99; after(1.7 + i * 0.45, () => burnOut(q, 0.6)) }) }
+  const rise = () => { fallen = false; hero.play('kneel', { back: true, speed: 1.8, fade: 0.4 }); you.stun = 1.3; resolve = 0.6; ui.call('Next time, hold {hold} when he swings.', 'soft'); after(3.4, () => { if (!active) ui.call('') }) }
 
   tick = (dt) => {
     since += dt; if (!fallen) resolve = Math.min(1, resolve + dt * 0.03); ui.meter('Resolve', you.locked || !active ? null : resolve); ui.count('Angry men', you.locked || !active ? null : alive().length); you.speed = 0.7 + 0.3 * resolve
     const back = active ? 1 : 0; cam.dist = damp(cam.dist, 4.4 + back * 1.3, 2.6, dt); cam.side = damp(cam.side, 0.85 + back * 1.45, 2.6, dt); cam.high = damp(cam.high, 1.85 + back * 1.1, 2.6, dt); cam.aim = damp(cam.aim, 2 - back * 0.9, 2.6, dt)
-    hero.kneel = damp(hero.kneel, fallen ? 1 : 0, fallen ? 5 : 7, dt); if (hero.kneel < 0.01) hero.kneel = 0; hero.ready = damp(hero.ready, active && !fallen && you.guard < 0.3 ? 1 : 0, 7, dt)
+    hero.ready = damp(hero.ready, active ? 1 : 0, 7, dt); hero.brace = damp(hero.brace, you.guard > 0.3 ? 1 : 0, 14, dt)
     if (!active && gi < groups.length && you.z < groups[gi][0] + 11) {
       active = true; here = { blows: 0, sealed: false, stopped: false }; since = 0; const [z, n] = groups[gi]
-      for (let i = 0; i < n; i++) spawn(clamp(you.x + (i - (n - 1) / 2) * 2.6, -17, 17), Math.min(z - 1, you.z - 7)); sound.play('split'); sting('hook', 0.7)
+      for (let i = 0; i < n; i++) { const q = spawn(clamp(you.x + (i - (n - 1) / 2) * 2.6, -17, 17), Math.min(z - 1, you.z - 7), { t: 1.7 + i * 0.35 }); after(i * 0.3, () => q?.f.play('roar', { from: 0.1, speed: 1.15, fade: 0.2 })) } sound.play('split'); sound.effort('shade', 1); sting('hook', 0.7)
       if (gi === 0) void ui.say('He is standing in your way. You know what to do.', 3800, 'Irath')
       ui.call(learned || falls ? 'Hold {hold} when he swings' : '{strike} &nbsp; or hold {hold} to stand your ground', 'soft')
     }
-    if (input.tapped('strike') && !you.locked && !hero.striking && you.stun <= 0) { hero.strike(); sound.play('swing'); sound.effort('swing'); const q = alive().sort((a, b) => far(a) - far(b))[0]; if (q && far(q) < 2.8) { hero.yawTo = Math.atan2(q.x - you.x, q.z - you.z); after(0.17, () => land(q)) } }
+    if (input.tapped('strike') && !you.locked && !hero.striking && you.stun <= 0) { const q = alive().sort((a, b) => far(a) - far(b))[0], reach = q && far(q) < 3.1; if (reach && far(q) > 2.1) hero.strike('lunge', 1.5, 0.36); else hero.strike(); sound.play('swing'); sound.effort('swing'); if (reach) { const d = far(q) || 1; hero.yawTo = Math.atan2(q.x - you.x, q.z - you.z); if (d > 1.7) { you.vx += ((q.x - you.x) / d) * (d - 1.5) * 6; you.vz += ((q.z - you.z) / d) * (d - 1.5) * 6 } after(0.18, () => land(q)) } }
     const near = alive().sort((a, b) => far(a) - far(b))[0]; you.face = near ? Math.atan2(near.x - you.x, near.z - you.z) : null
     const pressing = () => foes.filter((e) => e.mode === 'wind' || e.mode === 'hit').length, most = alive().length > 2 ? 2 : 1
     for (const q of foes) {
-      const dx = you.x - q.x, dz = you.z - q.z, d = Math.hypot(dx, dz) || 0.01, gone = q.mode === 'fade'; q.t -= dt; q.op = damp(q.op, gone ? 0 : 1, gone ? 1.7 : 4, dt); q.f.opacity(Math.min(1, q.op + 0.02)); q.flash = Math.max(0, q.flash - dt * 2.4)
+      const dx = you.x - q.x, dz = you.z - q.z, d = Math.hypot(dx, dz) || 0.01, gone = q.mode === 'fade'; q.t -= dt; if (gone && q.t < -1.15 && !q.smoke) { q.smoke = true; dust.burst(q.f.chest.setY(q.f.pos.y + 0.7), 34, 0.7, 0.45, 0.9); sparks.burst(q.f.chest, 26, 1.2, 0.35, 1.3) } q.op = damp(q.op, q.smoke ? 0 : 1, q.smoke ? 3.4 : 4, dt); q.f.opacity(Math.min(1, q.op + 0.02)); q.flash = Math.max(0, q.flash - dt * 2.4)
       if (!gone && since > 4 && !talking) { q.heat -= dt / 7; if (q.heat <= 0) burnOut(q, 0.8) } // left alone, he burns down by himself
       q.f.glow = damp(q.f.glow, gone ? 0 : 0.18 + q.heat * 0.95 + q.flash * 3.2, q.flash > 0.5 ? 30 : 5, dt); let vx = 0, vz = 0; if (!gone) q.f.yawTo = Math.atan2(dx, dz)
       if (you.locked || talking || gone) { /* he waits */ } else if (q.mode === 'wait') { if (q.t < 0) q.mode = 'come' }
       else if (q.mode === 'come') {
         const s = d > 1.75 ? 3.1 : 0; vx = (dx / d) * s; vz = (dz / d) * s; if (d < 3.4 && pressing() >= most) { vx = (-dz / d) * q.side * 1.3 + (dx / d) * (d - 2.6); vz = (dx / d) * q.side * 1.3 + (dz / d) * (d - 2.6) } // the others circle
         for (const e of foes) if (e !== q && e.mode !== 'fade') { const ex = q.x - e.x, ez = q.z - e.z, ed = Math.hypot(ex, ez) || 0.01; if (ed < 1.5) { vx += (ex / ed) * 1.8; vz += (ez / ed) * 1.8 } }
-        if (d <= 1.95 && pressing() < most) { q.mode = 'wind'; q.t = 0.62; sound.play('warn') }
+        if (d <= 2.1 && pressing() < most) swing(q)
       } else if (q.mode === 'wind') {
-        if (d > 1.7) { const s = Math.min(6, (d - 1.6) * 7); vx = (dx / d) * s; vz = (dz / d) * s } q.f.cock = damp(q.f.cock, 1, 12, dt); q.f.bow = 0.2; if (Math.random() < dt * 40) sparks.burst(q.f.chest, 1, 0.8, 0.3, 0.8)
-        if (q.t < 0) { q.mode = 'hit'; q.t = 0.9; q.f.cock = 0; q.f.bow = 0; q.f.strike(); after(0.19, () => strikeYou(q)) }
+        if (d > 1.7) { const s = Math.min(6, (d - 1.6) * 7); vx = (dx / d) * s; vz = (dz / d) * s } if (Math.random() < dt * 40) sparks.burst(q.f.chest, 1, 0.8, 0.3, 0.8)
+        if (q.t < 0) { q.mode = 'hit'; q.t = 0.8; q.f.tempo = 1.15; strikeYou(q) }
       } else if ((q.mode === 'hit' || q.mode === 'reel') && q.t < 0) { q.mode = 'come'; q.t = 0 }
-      q.kx *= Math.exp(-5 * dt); q.kz *= Math.exp(-5 * dt); if (Math.hypot(q.kx, q.kz) > 1.5) vx = vz = 0; q.f.bow = damp(q.f.bow, Math.hypot(q.kx, q.kz) > 1.5 ? -0.5 : q.mode === 'wind' ? 0.2 : 0, 12, dt)
+      q.kx *= Math.exp(-5 * dt); q.kz *= Math.exp(-5 * dt); if (Math.hypot(q.kx, q.kz) > 1.5) vx = vz = 0
       q.x = clamp(q.x + (vx + q.kx) * dt, -19, 19); q.z += (vz + q.kz) * dt; q.f.vel.set(vx, 0, vz); q.f.pos.set(q.x, sets.fieldY(q.x, q.z), q.z); q.f.floor = q.f.ground = q.f.pos.y
     }
     for (let i = foes.length - 1; i >= 0; i--) if (foes[i].mode === 'fade' && foes[i].op < 0.03) { foes[i].f.opacity(0); foes[i].f.frozen = true; foes.splice(i, 1) }
@@ -375,9 +380,9 @@ async function wrath() {
   const strikeYou = (q: Foe) => {
     if (q.mode === 'fade' || fallen) return; const d = far(q); if (d > 2.8) return
     if (you.guard > 0.55) { // he meets the light, and there is nothing in it to be angry with
-      taken++; sound.play('guard'); sound.effort('hold'); world.shake = 0.5; impact(0.08, 0.8); sparks.burst(hero.lantern!.position, 40, 3.4, 0.1); ui.flash('warm'); you.vz += 1.2; burnOut(q, 7); hush(1)
+      taken++; hero.play('blocked', { fade: 0.04 }); sound.play('guard'); sound.effort('hold'); world.shake = 0.5; impact(0.08, 0.8); sparks.burst(hero.lantern!.position, 40, 3.4, 0.1); ui.flash('warm'); you.vz += 1.2; burnOut(q, 7); hush(1)
       if (!learned) { learned = true; ui.call('That is how it ends. Keep holding {hold}.', 'loud'); void ui.say('He looks surprised. Then he looks tired. Then he is only smoke.', 4200) } else if (alive().length) ui.call('Keep holding {hold}.', 'loud')
-    } else { resolve = Math.max(0, resolve - 0.2); sound.play('hurt'); sound.effort('hurt'); ui.flash('hurt'); world.shake = 1; impact(0.09, 1); if (!here.blows) ui.call('Hold {hold} when he swings.', 'loud'); you.stun = 0.4; you.vx += ((you.x - q.x) / (d || 1)) * 6; you.vz += 5; if (resolve < 0.01) fall() }
+    } else { resolve = Math.max(0, resolve - 0.2); hero.play('hit', { speed: 1.4, fade: 0.05 }); sound.play('hurt'); sound.effort('hurt'); ui.flash('hurt'); world.shake = 1; impact(0.09, 1); if (!here.blows) ui.call('Hold {hold} when he swings.', 'loud'); you.stun = 0.4; you.vx += ((you.x - q.x) / (d || 1)) * 6; you.vz += 5; if (resolve < 0.01) fall() }
   }
   music({ behind: 0.4 }, { fade: 6 }); let heat = 0, hot = false, seenBlows = 0 // the battle music is the temptation: it only plays while you feed it
   const base = tick; tick = (dt) => { heat = Math.max(0, heat - dt); if (heat > 0 !== hot) { hot = heat > 0; music(hot ? { war: 0.72 } : { behind: 0.36 }, { fade: hot ? 0.8 : 4, from: hot ? 24 : 0 }) } if (blows !== seenBlows) { seenBlows = blows; heat = 9 } base(dt) }

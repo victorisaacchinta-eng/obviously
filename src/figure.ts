@@ -102,6 +102,26 @@ async function armour(): Promise<Part[]> {
     const P = p.geo.attributes.position, N = p.geo.attributes.normal, K = new Float32Array(P.count), q = new V(), n = new V(), c = new V(-0.012, 1.655, -0.045); for (let i = 0; i < P.count; i++) { q.fromBufferAttribute(P, i); const h = smooth(1.545, 1.585, q.y) * (Math.abs(q.x + 0.012) < 0.13 ? 1 : 0); K[i] = h * smooth(-0.03, 0.02, q.z); if (h > 0) { n.fromBufferAttribute(N, i); q.sub(c).multiply(new V(1, 0.6, 1)).normalize(); n.lerp(q, 0.72 * h).normalize(); N.setXYZ(i, n.x, n.y, n.z) } } p.geo.setAttribute('skin', new THREE.BufferAttribute(K, 1)) }
   return (suit = out)
 }
+// ---------------------------------------------------------------- captured motion
+// Mixamo clips, kept as turns away from the T-pose. The sword is in the left hand here, so sword clips were mirrored when they were packed.
+type Moves = Record<string, THREE.AnimationClip>
+let MOVES: Moves = {}, loading: Promise<Moves> | null = null
+/** When the edge is travelling fast enough to cut, in seconds of the clip. */
+const CUT: Record<string, [number, number]> = { slash: [0.42, 0.82], slash2: [0.5, 1.02], lunge: [0.46, 0.76] }
+export function loadMoves() {
+  return (loading ??= (async () => {
+    const b = await (await fetch('/m/moves.bin')).arrayBuffer(), n = new DataView(b).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))) as { body: string[]; fingers: string[]; clips: Record<string, { n: number; rate: number; at: number }> }, D = new Int16Array(b.slice(4 + n)), J = h.body.length, F = h.fingers.length
+    for (const [name, c] of Object.entries(h.clips)) {
+      const o = c.at / 2, T = Float32Array.from({ length: c.n }, (_, i) => i / c.rate), hips = new Float32Array(c.n * 3).map((_, i) => D[o + i] / 100), q0 = o + c.n * 3
+      const tracks: THREE.KeyframeTrack[] = [new THREE.VectorKeyframeTrack('mixamorigHips.position', T as never, hips as never)]
+      h.body.forEach((bone, j) => { const v = new Float32Array(c.n * 4); for (let i = 0; i < c.n; i++) for (let k = 0; k < 4; k++) v[i * 4 + k] = D[q0 + (i * J + j) * 4 + k] / 32767; tracks.push(new THREE.QuaternionKeyframeTrack(`mixamorig${bone}.quaternion`, T as never, v as never)) })
+      const f0 = q0 + c.n * J * 4; h.fingers.forEach((bone, j) => { if (j < F) tracks.push(new THREE.QuaternionKeyframeTrack(`mixamorig${bone}.quaternion`, [0], Array.from({ length: 4 }, (_, k) => D[f0 + j * 4 + k] / 32767))) })
+      MOVES[name] = new THREE.AnimationClip(name, (c.n - 1) / c.rate, tracks)
+    }
+    return MOVES
+  })())
+}
+interface Shot { a: THREE.AnimationAction; name: string; w: number; on: boolean; rate: number; end: number; back: boolean }
 /** The path of the blade, left hanging in the air for a moment. */
 class Trail {
   mesh: THREE.Mesh; private n = 40; private h0 = new V(); private d0 = new V(0, 1, 0); private p: Float32Array; private a: Float32Array; private g = new THREE.BufferGeometry(); private live = 0
@@ -117,17 +137,33 @@ class Trail {
     for (let i = 0; i < n; i++) { this.a[i * 2] = 0; this.a[i * 2 + 1] = (1 - i / (n - 1)) ** 2 * this.live * 0.34 } this.g.attributes.position.needsUpdate = true; this.g.attributes.a.needsUpdate = true; this.mesh.visible = this.live > 0
   }
 }
+/** Where the blade points when the hand is in the T-pose: out past the thumb. */
+const GRIP = new THREE.Vector3(0.16, 0.1, 1).normalize()
 export class Figure {
   root = new THREE.Group(); world = new THREE.Group(); pos = this.root.position; vel = new V(); yaw = Math.PI; yawTo = Math.PI
   private mixer!: THREE.AnimationMixer; private acts: Record<string, THREE.AnimationAction> = {}; private bones = {} as Record<Bone, THREE.Object3D>; private cloak!: Cloak; private hood!: THREE.Group
   private caps: Cap[] = []; private acc = 0; lantern: THREE.Group | null = null; light: THREE.PointLight | null = null; fire: THREE.Mesh | null = null; private lv = new V(); private lp = new V(); plates: THREE.Mesh[] = []; inner: THREE.Mesh | null = null
   hold = 0; swing = 0; lamp = 1; private swingT = 9; kneel = 0; bow = 0; frozen = false; floor = 0; ground = 0; vy = 0; mats: THREE.MeshStandardMaterial[] = []; private phase = 0; onStep?: () => void; private fall: { m: THREE.Mesh; v: THREE.Vector3; w: THREE.Vector3; t: number }[] = []; offYaw = 0; headTurn = 0
   private center = new V(); blade: THREE.Group | null = null; private bd = new V(0.15, -0.75, -0.65)
-  /** ready: blade up in front. cock: arm drawn back to swing. glow: how hot an angry man burns. */
-  ready = 0; cock = 0; glow = 1; private hot: { m: THREE.MeshStandardMaterial; k: number }[] = []; private soft: THREE.Material[] = []; private tunic: THREE.Mesh | null = null; private trail: Trail | null = null
+  /** ready: standing to fight. glow: how hot an angry man burns. */
+  ready = 0; glow = 1; private hot: { m: THREE.MeshStandardMaterial; k: number }[] = []; private soft: THREE.Material[] = []; private tunic: THREE.Mesh | null = null; private trail: Trail | null = null
+  /** brace: the lamp held out against a blow. */
+  brace = 0; private shots: Shot[] = []; private mo = 0
   constructor(public look: Look) {}
+  /** Play a captured move over whatever the legs are doing. Returns how long it runs. */
+  play(name: string, o: { fade?: number; speed?: number; from?: number; to?: number; hold?: boolean; back?: boolean } = {}) {
+    const m = MOVES[name]; if (!m || !this.mixer) return 0; const a = (this.acts[name] ??= this.mixer.clipAction(m)), sp = o.speed ?? 1, from = o.from ?? 0, to = Math.min(o.to ?? m.duration, m.duration), fade = o.fade ?? 0.1
+    let q = this.shots.find((x) => x.a === a); if (!q) this.shots.push((q = { a, name, w: 0, on: true, rate: 0, end: 0, back: false })); for (const x of this.shots) if (x !== q) { x.on = false; x.rate = 1 / fade }
+    a.reset(); a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; a.time = o.back ? to : from; a.timeScale = o.back ? -sp : sp; a.play(); a.setEffectiveWeight(q.w); q.on = true; q.rate = 1 / Math.max(0.01, fade); q.back = !!o.back; q.end = o.hold ? (o.back ? -1 : 99) : o.back ? from + 0.18 * sp : to - 0.22 * sp
+    return (to - from) / sp
+  }
+  /** Let go of the current move and return to standing or walking. */
+  release(fade = 0.25) { for (const x of this.shots) { x.on = false; x.rate = 1 / fade } }
+  /** The move being played now, and how far through it is, in seconds of the clip. */
+  get move(): [string, number] { const q = this.shots.find((x) => x.on); return q ? [q.name, q.a.time] : ['', 0] }
+  set tempo(v: number) { const q = this.shots.find((x) => x.on); if (q) q.a.timeScale = q.back ? -v : v }
   async build() {
-    const L = this.look, src = await model('body'), body = clone(src.scene) as THREE.Group; this.root.add(body); this.root.scale.setScalar(L.scale ?? 1)
+    const L = this.look, src = await model('body'); await loadMoves(); const body = clone(src.scene) as THREE.Group; this.root.add(body); this.root.scale.setScalar(L.scale ?? 1)
     const S = { cover: L.cover ?? 0, coverCol: L.coverCol, macro: 0.35 }
     const cloth = scanned('rough_linen', { tint: L.cloak, normal: 1.5, side: THREE.DoubleSide, body: this.center, ...S }), under = scanned('rough_linen', { tint: '#1b1714', repeat: 3, ...S }); cloth.aoMap = null; under.aoMap = null
     if (L.heat) { cloth.emissive.set('#ff3b12'); cloth.emissiveIntensity = L.heat * 0.34; cloth.emissiveMap = tex('embers'); this.hot.push({ m: cloth, k: L.heat * 0.34 }) }
@@ -187,7 +223,9 @@ export class Figure {
   }
   add(s: THREE.Scene) { s.add(this.root, this.world) }
   place(x: number, y: number, z: number, yaw: number) { this.pos.set(x, y, z); this.yaw = this.yawTo = yaw; this.floor = this.ground = y; if (this.cloak) this.cloak.ready = false; this.lp.set(0, -9, 0); return this }
-  strike() { this.swingT = 0 }
+  strike(name = '', speed = 1.6, from = 0.3) { this.swingT = 0; if (this.blade) { const n = name || (this.move[0] === 'slash' ? 'slash2' : 'slash'); this.play(n, { from: n === 'slash2' ? from + 0.14 : from, speed, fade: 0.05 }) } }
+  /** True while the edge is moving through the air. */
+  private get cutting() { const [n, t] = this.move, c = CUT[n]; return !!c && t > c[0] && t < c[1] }
   get striking() { return this.swingT < 0.42 }
   private e = new THREE.Euler(); private q = new THREE.Quaternion(); private qa = new THREE.Quaternion(); private w1 = new V(); private w2 = new V(); private m4 = new THREE.Matrix4()
   /** Rotate a bone so it points along a direction given in the character's own space. */
@@ -199,8 +237,16 @@ export class Figure {
     if (this.frozen) return
     const sp = Math.hypot(this.vel.x, this.vel.z) / (this.look.scale ?? 1), b = this.bones
     let dy = this.yawTo - this.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); this.yaw += dy * (1 - Math.exp(-9 * dt)); this.root.rotation.y = this.yaw + this.offYaw
-    const wk = clamp(sp / 1.5), rn = clamp((sp - 2.2) / 1.8); const A = this.acts, k = 1 - Math.exp(-10 * dt), W = (n: string, w: number) => A[n].setEffectiveWeight(A[n].getEffectiveWeight() + (w - A[n].getEffectiveWeight()) * k)
-    W('idle', 1 - wk); W('walk', wk * (1 - rn)); W('run', rn); A.walk.timeScale = clamp(sp / 1.45, 0.6, 1.9); A.run.timeScale = clamp(sp / 4.6, 0.6, 1.3); this.mixer.update(dt)
+    const wk = clamp(sp / 1.5), rn = clamp((sp - 2.2) / 1.8); const A = this.acts, k = 1 - Math.exp(-10 * dt), W = (n: string, w: number) => { const a = (A[n] ??= this.mixer.clipAction(MOVES[n])); if (!a.isRunning()) { if (w <= 0) return; a.reset().play(); a.setEffectiveWeight(0) } a.setEffectiveWeight(a.getEffectiveWeight() + (w - a.getEffectiveWeight()) * k) }
+    // one move at a time on top; underneath it the walk cycle, or a fighter's footwork when he is ready
+    let one = 0; for (const q of this.shots) { if (q.on && (q.back ? q.a.time <= q.end : q.a.time >= q.end)) { q.on = false; q.rate = 4.5 } q.w = clamp(q.w + (q.on ? 1 : -1) * q.rate * dt); one += q.w } one = Math.min(1, one); for (const q of this.shots) { q.a.setEffectiveWeight(q.w); if (!q.on && q.w <= 0 && q.a.isRunning()) q.a.stop() }
+    const ready = this.kneel > 0 ? 0 : this.ready, foot = this.look.angry ? 1 : 1 - wk, ar = ready * foot, rest = (1 - ar) * (1 - one), fight = ar * (1 - one); this.mo = clamp(one + ar)
+    W('idle', (1 - wk) * rest); W('walk', wk * (1 - rn) * rest); W('run', rn * rest); A.walk.timeScale = clamp(sp / 1.45, 0.6, 1.9); A.run.timeScale = clamp(sp / 4.6, 0.6, 1.3)
+    if (ready > 0 || (A.stance && A.stance.getEffectiveWeight() > 0.001)) {
+      const c = Math.cos(this.yaw), q = Math.sin(this.yaw), fw = (this.vel.x * q + this.vel.z * c) / (this.look.scale ?? 1), lf = (this.vel.x * c - this.vel.z * q) / (this.look.scale ?? 1), go = this.look.angry ? clamp(sp / 0.9) : 0, fr = fw / (Math.abs(fw) + Math.abs(lf) + 0.001), sd = lf / (Math.abs(fw) + Math.abs(lf) + 0.001), run = clamp((fw - 2) / 1)
+      W('stance', fight * (1 - go) * (1 - this.brace)); W('block', fight * (1 - go) * this.brace); if (this.look.angry) { W('walkS', fight * go * Math.max(0, fr) * (1 - run)); W('runS', fight * go * Math.max(0, fr) * run); W('backS', fight * go * Math.max(0, -fr)); W('sideA', fight * go * Math.max(0, sd)); W('sideB', fight * go * Math.max(0, -sd)); for (const [n, v] of [['walkS', 1.46], ['runS', 3.97], ['backS', 1.1], ['sideA', 1.19], ['sideB', 1.07]] as const) if (A[n]) A[n].timeScale = clamp(sp / v, 0.5, 1.8) }
+    }
+    this.mixer.update(dt); const free = 1 - this.mo
     const ph = (A.walk.time / A.walk.getClip().duration) % 1, half = Math.floor(ph * 2); if (half !== this.phase) { this.phase = half; if (sp > 0.5 && this.pos.y <= this.ground + 0.05) this.onStep?.() }
     this.swingT += dt; const s = this.swingT, wind1 = s < 0.42 ? Math.sin(clamp(s / 0.42) * Math.PI) : 0
     if (this.kneel > 0) { // on the knees, folded forward
@@ -208,17 +254,17 @@ export class Figure {
       this.aim(b.Spine, b.Spine2, new V(0, 1, 0.34), this.kneel); this.aim(b.Neck, b.Head, new V(0, 0.6, 0.9), this.kneel); this.aim(b.LeftArm, b.LeftForeArm, new V(0.35, -1, 0.35), this.kneel); this.aim(b.LeftForeArm, b.LeftHand, new V(-0.3, -0.35, 1), this.kneel)
     } else {
       if (this.look.pose !== 'kneel') this.root.children[0].position.y = 0
-      this.aim(b.Spine, b.Spine2, new V(0, 1, 0.05 + wk * 0.05 + rn * 0.14 + this.bow * 0.5 - wind1 * 0.05), 0.75); if (this.bow > 0) this.aim(b.Neck, b.Head, new V(0, 1, 0.3 + this.bow * 0.7), 1)
+      this.aim(b.Spine, b.Spine2, new V(0, 1, 0.05 + wk * 0.05 + rn * 0.14 + this.bow * 0.5 - wind1 * 0.05), 0.75 * free); if (this.bow > 0) this.aim(b.Neck, b.Head, new V(0, 1, 0.3 + this.bow * 0.7), free)
       if (this.blade) { // the free hand carries iron: trailing low, then up, across and through
         const K: [number, V3, V3][] = [[0, [0.3, -1, -0.05], [0.12, -0.62, -0.78]], [0.09, [0.75, 0.55, -0.25], [0.35, 0.75, -0.75]], [0.2, [-0.05, 0.1, 1], [-0.35, -0.05, 1]], [0.3, [-0.45, -0.55, 0.75], [-1, -0.45, 0.35]], [0.62, [0.3, -1, -0.05], [0.12, -0.62, -0.78]]]
         let i = 0; while (i < K.length - 2 && s > K[i + 1][0]) i++; const u = s > 0.62 ? 1 : clamp((s - K[i][0]) / (K[i + 1][0] - K[i][0])), e = u * u * (3 - 2 * u), A2 = new V(...K[i][1]).lerp(new V(...K[i + 1][1]), e); this.bd.set(...K[i][2]).lerp(new V(...K[i + 1][2]), e)
-        const rest = s >= 0.62 ? 1 : 0; if (rest && this.ready > 0) { A2.lerp(new V(0.42, -0.62, 0.62), this.ready); this.bd.lerp(new V(0.34, 0.92, 0.34), this.ready) } if (rest && this.cock > 0) { A2.lerp(new V(0.55, 0.85, -0.2), this.cock); this.bd.lerp(new V(0.2, 0.7, -0.7), this.cock) } this.bd.normalize()
-        if (s >= 0.62) A2.z += Math.sin(ph * Math.PI * 2) * 0.12 * wk; this.aim(b.LeftArm, b.LeftForeArm, A2, 0.95); this.aim(b.LeftForeArm, b.LeftHand, A2.clone().add(new V(-0.12, 0.05, 0.22)), 0.95)
+        if (s >= 0.62) A2.z += Math.sin(ph * Math.PI * 2) * 0.12 * wk; this.aim(b.LeftArm, b.LeftForeArm, A2, 0.95 * free); this.aim(b.LeftForeArm, b.LeftHand, A2.clone().add(new V(-0.12, 0.05, 0.22)), 0.95 * free)
+        if (this.mo > 0) { b.LeftHand.updateWorldMatrix(true, false); const g = GRIP.clone().applyQuaternion(b.LeftHand.getWorldQuaternion(new THREE.Quaternion())).applyQuaternion(this.root.quaternion.clone().invert()); this.bd.normalize().lerp(g, this.mo) } this.bd.normalize()
       } else this.aim(b.LeftArm, b.LeftForeArm, new V(0.28, -1, 0.1 + this.hold), 0.55)
     }
     if (this.lantern) { // the lamp arm
       const sway = Math.sin(ph * Math.PI * 2) * 0.05 * wk, up = this.hold, sl = this.blade ? 0 : wind1
-      this.aim(b.RightArm, b.RightForeArm, new V(-0.42 + sl * 0.8, -0.86 + up * 0.75 + sl * 0.7, 0.42 + up * 0.5 + sl * 0.5), 1); this.aim(b.RightForeArm, b.RightHand, new V(-0.12 + sl * 0.9 + sway, 0.02 + up * 0.5 - sl * 0.4, 1), 1)
+      this.aim(b.RightArm, b.RightForeArm, new V(-0.42 + sl * 0.8, -0.86 + up * 0.75 + sl * 0.7, 0.42 + up * 0.5 + sl * 0.5), free); this.aim(b.RightForeArm, b.RightHand, new V(-0.12 + sl * 0.9 + sway, 0.02 + up * 0.5 - sl * 0.4, 1), free)
     } else if (wind1 > 0) { this.aim(b.RightArm, b.RightForeArm, new V(-0.2, 0.1, 1), wind1); this.aim(b.RightForeArm, b.RightHand, new V(0.3, -0.1, 1), wind1) }
     
     this.root.updateMatrixWorld(true)
@@ -227,14 +273,14 @@ export class Figure {
     g('LeftUpLeg', C[6].a); g('LeftLeg', C[6].b); g('LeftLeg', C[7].a); g('LeftFoot', C[7].b); g('RightUpLeg', C[8].a); g('RightLeg', C[8].b); g('RightLeg', C[9].a); g('RightFoot', C[9].b)
     C[1].b.lerp(C[1].a, 0.25); C[10].a.copy(C[0].a); C[10].b.copy(C[6].b).add(C[8].b).multiplyScalar(0.5); C[11].a.copy(C[10].b); C[11].b.copy(C[7].b).add(C[9].b).multiplyScalar(0.5)
     // neck frame: position from the neck bone, tilt from the spine, heading from the body
-    const neck = g('Neck', new V()), sp1 = g('Spine1', new V()), upv = neck.clone().sub(sp1).normalize(), fwd = new V(0, 0, 1).applyQuaternion(this.root.quaternion), rt = new V().crossVectors(upv, fwd).normalize(), f2 = new V().crossVectors(rt, upv)
+    const neck = g('Neck', new V()), sp1 = g('Spine1', new V()), upv = neck.clone().sub(sp1).normalize(), fwd = new V(0, 0, 1).applyQuaternion(this.root.quaternion), rt = new V().crossVectors(upv, fwd).normalize(); if (this.mo > 0) { const sh = C[2].a.clone().sub(C[4].a); sh.addScaledVector(upv, -sh.dot(upv)).normalize(); rt.lerp(sh, this.mo).normalize() } const f2 = new V().crossVectors(rt, upv)
     this.m4.makeBasis(rt, upv, f2); this.q.setFromRotationMatrix(this.m4); this.m4.compose(neck.addScaledVector(upv, 0.02 * sc), this.q, new V(sc, sc, sc))
     this.center.copy(C[0].a); if (wind) this.cloak.wind.copy(wind)
-    this.acc = Math.min(this.acc + dt, 0.05); const h = 1 / 90; let did = false; while (this.acc >= h) { this.cloak.step(this.m4, C, h, this.floor, time); this.acc -= h; did = true } if (did) this.cloak.publish()
-    b.Head.scale.setScalar(0.001); const head = g('Head', new V()), hu = head.clone().sub(neck); if (this.headTurn) f2.applyAxisAngle(upv, this.headTurn)
+    this.acc = Math.min(this.acc + dt, 0.05); const h = this.look.angry ? 1 / 55 : 1 / 90; let did = false; while (this.acc >= h) { this.cloak.step(this.m4, C, h, this.floor, time); this.acc -= h; did = true } if (did) this.cloak.publish()
+    b.Head.scale.setScalar(0.001); const head = g('Head', new V()), hu = head.clone().sub(neck); if (this.mo > 0) f2.lerp(new V(0, 0, 1).applyQuaternion(b.Head.getWorldQuaternion(new THREE.Quaternion())), this.mo).normalize(); if (this.headTurn) f2.applyAxisAngle(upv, this.headTurn)
     const hv = upv.clone().lerp(hu.clone().normalize(), 0.55).normalize(), hx = new V().crossVectors(hv, f2).normalize(), hz = new V().crossVectors(hx, hv), hq = this.q.setFromRotationMatrix(new THREE.Matrix4().makeBasis(hx, hv, hz)); this.hood.position.copy(neck).addScaledVector(hu, 0.15).addScaledVector(upv, this.look.armour ? -0.035 : 0); this.hood.quaternion.slerp(hq, this.lp.y < -8 ? 1 : 1 - Math.exp(-14 * dt)); this.hood.scale.setScalar(sc)
-    if (this.blade) { const h = g('LeftHand', new V()).addScaledVector(this.bd.clone().applyQuaternion(this.root.quaternion), 0.03 * sc), d = this.bd.clone().applyQuaternion(this.root.quaternion); this.blade.position.copy(h); this.blade.quaternion.setFromUnitVectors(new V(0, -1, 0), d); this.blade.rotateY(this.yaw + 1.2); this.blade.scale.setScalar(0.082 * sc); this.trail?.tick(h, d, 1.15 * sc, s > 0.07 && s < 0.36, dt) }
-    if (this.tunic) { const hp = g('Hips', new V()); this.tunic.position.set(hp.x, hp.y + 0.03 * sc, hp.z); this.tunic.rotation.set(Math.sin(ph * Math.PI * 2) * 0.05 * wk + rn * 0.12, this.yaw + this.offYaw, Math.sin(ph * Math.PI * 4) * 0.02 * wk, 'YXZ'); this.tunic.scale.setScalar(sc) }
+    if (this.blade) { const h = g('LeftHand', new V()).addScaledVector(this.bd.clone().applyQuaternion(this.root.quaternion), 0.03 * sc), d = this.bd.clone().applyQuaternion(this.root.quaternion); this.blade.position.copy(h); this.blade.quaternion.setFromUnitVectors(new V(0, -1, 0), d); this.blade.rotateY(this.yaw + 1.2); this.blade.scale.setScalar(0.082 * sc); this.trail?.tick(h, d, 1.15 * sc, this.cutting, dt) }
+    if (this.tunic) { const hp = g('Hips', new V()); this.tunic.position.set(hp.x, hp.y + 0.03 * sc, hp.z); this.tunic.quaternion.copy(b.Hips.getWorldQuaternion(new THREE.Quaternion())); this.tunic.scale.set(sc, sc * clamp((hp.y - this.floor) / (0.93 * sc), 0.42, 1), sc) } // it bunches up when he goes down
     for (const { m, k } of this.hot) m.emissiveIntensity = k * this.glow
     if (this.lantern) { // a pendulum on the hand
       const hand = g('RightHand', new V()).addScaledVector(fwd, 0.07 * sc); if (this.lp.y < -8) { this.lp.copy(hand); this.lp.y -= 0.3; this.lv.set(0, 0, 0) }
