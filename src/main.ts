@@ -924,7 +924,7 @@ function perf(gap: number) { since += gap; frames++; longest = Math.max(longest,
 let due = 0
 function frame(now: number) {
   requestAnimationFrame(frame); if (now < due - 1.5) return; due = Math.max(due + 1000 / 60, now - 8) // 60 pictures a second are enough, also on a faster screen
-  const gap = (now - last) / 1000 || 0.016, raw = Math.min(0.25, gap); last = now
+  const gap = Math.max(0.001, (now - last) / 1000 || 0.016), raw = Math.min(0.25, gap); last = now
   if (paused) { if (stale) { stale = false; world.render(0) } return } // the world stands still, and stays on the screen
   step(Math.min(raw, 0.05)); world.adapt(gap); if (box) perf(gap)
 }
