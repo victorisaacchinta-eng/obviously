@@ -1,73 +1,179 @@
 import * as THREE from 'three'
-import { Motes, glow, place, rand, stoneMat, type Stage, type StageLook } from './engine'
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js'
+import { Figure } from './figure.js'
+import { air, at, bake, crows, Drift, flame, FOG, kit, many, mist, model, prop, scanned, seeded, shaft, tex, water, weather, type Mood, type World } from './engine.js'
 
-export const LOOKS: Record<'shore' | 'sloth' | 'greed' | 'wrath' | 'self', StageLook> = {
-  shore: { sky: { top: 0x0a0e16, mid: 0x28303c, low: 0x7d5a44, sun: 0xffa868, sunX: 0.66, sunY: 0.2, sunSize: 0.0, sunPower: 0.75 }, fog: 0x4a4342, density: 0.0125, key: 0xffb98a, keyPower: 2.6, fill: 0x5a6a80, fillPower: 0.55, ground: 0x0a0a0d },
-  sloth: { sky: { top: 0x3a4a5e, mid: 0x8496a8, low: 0xc3cfd8, sun: 0xe6eef6, sunX: 0.62, sunY: 0.56, sunSize: 0.055, sunPower: 0.5 }, fog: 0x9aabba, density: 0.0135, key: 0xdfeaf6, keyPower: 2.4, fill: 0x8ea3b8, fillPower: 0.75, ground: 0x1c232c },
-  greed: { sky: { top: 0x3a2208, mid: 0xa86a1c, low: 0xf0b854, sun: 0xffe2a0, sunX: 0.5, sunY: 0.5, sunSize: 0.12, sunPower: 0.8 }, fog: 0xc08a34, density: 0.0115, key: 0xffdf9a, keyPower: 3.4, fill: 0xc08a40, fillPower: 0.55, ground: 0x1e1408 },
-  wrath: { sky: { top: 0x120404, mid: 0x5c140c, low: 0xd8481c, sun: 0xff7a3a, sunX: 0.36, sunY: 0.24, sunSize: 0.0, sunPower: 1.0 }, fog: 0x6e1c10, density: 0.0125, key: 0xff6a34, keyPower: 3.2, fill: 0x70281c, fillPower: 0.55, ground: 0x140605 },
-  self: { sky: { top: 0x04060a, mid: 0x0b1018, low: 0x1c2632, sun: 0x9fb4cc, sunX: 0.5, sunY: 0.36, sunSize: 0.0, sunPower: 0.32 }, fog: 0x121a24, density: 0.012, key: 0xb8cce0, keyPower: 2.0, fill: 0x33404f, fillPower: 0.6, ground: 0x05070a },
+type M4 = THREE.Matrix4
+const V = THREE.Vector3
+export type Place = 'shore' | 'sloth' | 'greed' | 'wrath' | 'self' | 'dawn'
+export const MOODS: Record<Place, Mood> = {
+  shore: { sky: 'shore', turn: 0.28, skyTint: '#b3bcc9', skyGain: 0.95, sat: 0.9, horizon: 5, fog: '#5d6872', fogSun: '#a9a79e', density: 0.0046, fall: 0.016, base: 0, tight: 6, sun: '#e2dccf', sunPower: 1.9, sunDir: [0.3, 0.3, -1], env: 0.75, exposure: 1.0, lift: '#05080d', gain: '#fff8ec', bloom: 0.11, rays: 0.2, contrast: 1.16, final: 0.95 },
+  sloth: { sky: 'sloth', turn: 0.1, skyTint: '#c3d4ea', skyGain: 1.5, sat: 0.7, horizon: 3, fog: '#5d7288', fogSun: '#b9cbdd', density: 0.011, fall: 0.012, base: 0, tight: 5, sun: '#dce9ff', sunPower: 4.2, sunDir: [-0.62, 0.95, -0.55], env: 0.42, exposure: 1.02, lift: '#050a14', gain: '#f4f9ff', bloom: 0.15, rays: 0.22, contrast: 1.13, final: 0.88 },
+  greed: { sky: 'ember', turn: 0.02, skyTint: '#ffc36b', skyGain: 0.7, sat: 0.75, horizon: 2.5, fog: '#33261a', fogSun: '#c78f45', density: 0.0105, fall: 0.02, base: -14, tight: 5, sun: '#ffc26a', sunPower: 4.6, sunDir: [0.55, 0.62, -0.75], env: 0.42, exposure: 1.02, lift: '#03070c', gain: '#fff5e2', bloom: 0.17, rays: 0.3, contrast: 1.15, final: 1.02 },
+  wrath: { sky: 'ember', turn: 0.02, skyTint: '#e08a66', skyGain: 0.42, sat: 0.7, horizon: 5, fog: '#241512', fogSun: '#a84a2a', density: 0.0085, fall: 0.03, base: 0, tight: 4, sun: '#ff7b45', sunPower: 4.4, sunDir: [-0.28, 0.2, -1], env: 0.4, exposure: 1.02, lift: '#0b0305', gain: '#ffefe2', bloom: 0.17, rays: 0.5, contrast: 1.18, final: 1.0 },
+  self: { sky: 'self', turn: 0.35, skyTint: '#93a5c4', skyGain: 0.3, sat: 0.45, horizon: 7, fog: '#151c26', fogSun: '#5f7690', density: 0.006, fall: 0.03, base: 0, tight: 3, sun: '#a9c2f0', sunPower: 1.6, sunDir: [0.1, 0.4, -1], env: 0.35, exposure: 1.15, lift: '#02040a', gain: '#f3f6ff', bloom: 0.15, rays: 0.15, contrast: 1.12, final: 0.9 },
+  dawn: { sky: 'dawn', turn: 0.145, skyTint: '#ffdcb8', skyGain: 1.25, sat: 1.05, horizon: 6, fog: '#a87f72', fogSun: '#ffc88a', density: 0.0035, fall: 0.03, base: 0, tight: 5, sun: '#ffd09a', sunPower: 3.6, sunDir: [0.02, 0.1, -1], env: 0.8, exposure: 1.08, lift: '#0a0608', gain: '#fff6ea', bloom: 0.18, rays: 0.55, contrast: 1.08, final: 1.06 },
+}
+const list = (n: number, f: (i: number) => [number, number, number, number, number]) => Array.from({ length: n }, (_, i) => f(i))
+async function rock(name: string, tint: string, s: Parameters<typeof weather>[1]) {
+  const m = await model(name); let q!: THREE.Mesh; m.scene.traverse((o) => { if ((o as THREE.Mesh).isMesh && (!o.name.includes('LOD') || o.name.includes('LOD0'))) q = o as THREE.Mesh })
+  const b = bake(q); b.computeBoundingBox(); const e = b.boundingBox!.getSize(new V()), k = (q.material as THREE.MeshStandardMaterial).clone(); b.scale(1 / e.x, 1 / e.x, 1 / e.x); k.color.set(tint); return [b, weather(k, s)] as const
+}
+function ground(w: number, L: number, nx: number, nz: number, h: (x: number, z: number) => number, uvk: number) {
+  const g = new THREE.PlaneGeometry(w, L, nx, nz); g.rotateX(-Math.PI / 2); g.translate(0, 0, -L / 2 + 16); const P = g.attributes.position, uv = g.attributes.uv
+  for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i); P.setY(i, h(x, z)); uv.setXY(i, x / uvk, z / uvk) } g.computeVertexNormals(); return g
 }
 
-const hands = (s: Stage, mat: THREE.Material, xs: number[]) =>
-  xs.map((x, i) => { const m = place(s.scene, `hand${i % 3}`, mat, x, -0.35, -1.5, 0.78, rand(-0.5, 0.5)); m.rotation.z = rand(-0.16, 0.16); return m })
-
-export function buildShore(s: Stage) {
-  s.path(-20, 60, 0x17171a)
-  const st = stoneMat(0x33302f), far = stoneMat(0x2b2b30)
-  for (let i = 0; i < 7; i++) place(s.scene, 'gate', i ? far : st, 34 + i * 9.5, -0.3, -9 - i * 13, 1.0 + i * 0.13, -0.32)
-  for (let i = 0; i < 5; i++) place(s.scene, 'bay', far, -16 + i * 22, -6 - i, -34 - i * 14, 1.5 + i * 0.25, 0.3)
-  s.mist(0x9a7660, -20, 100, [[-12, 0, 22, 0.16], [-30, 1, 34, 0.22], [-62, 3, 60, 0.3]])
-  for (let i = 0; i < 46; i++) { const m = place(s.scene, `hand${i % 3}`, far, rand(-14, 60), -0.5, rand(-22, -3), rand(0.8, 1.8), rand(-1, 1)); m.rotation.z = rand(-0.25, 0.25) }
-  s.addMotes(new Motes(150, 0xb8a496, 0.14, [0.7, -0.35, 0], [40, 16, 24], false))
-  return hands(s, st, [9, 15])
-}
-
-export function buildSloth(s: Stage) {
-  s.path(-20, 130, 0xb4c0ca)
-  const near = stoneMat(0x39434f), mid = stoneMat(0x4a5663), far = stoneMat(0x5a6876), snow = stoneMat(0xdfe8ef, { flatShading: false })
-  for (let i = 0; i < 12; i++) if (i % 3 !== 2) place(s.scene, 'bay', near, -14 + i * 11.6, -4.6, -11, 1.05, 0)
-  for (let i = 0; i < 9; i++) if (i % 2) place(s.scene, 'bay', mid, -24 + i * 21, -6, -34, 1.5, 0.15)
-  for (const [x, k] of [[-20, 2.2], [112, 2.6]]) place(s.scene, 'gate', far, x, -8, -66, k, 0.2)
-  // drifts against the arches
-  for (let i = 0; i < 30; i++) { const g = new THREE.SphereGeometry(1, 14, 8), m = new THREE.Mesh(g, snow); m.position.set(-16 + i * 5 + rand(-1, 1), -1.1, rand(-8, -4)); m.scale.set(rand(3, 5.5), rand(1.4, 2.7), rand(1.6, 3)); s.scene.add(m) }
-  // frozen banners
-  for (let i = 0; i < 9; i++) {
-    const g = new THREE.PlaneGeometry(1.5, 6, 6, 16), p = g.attributes.position; for (let k = 0; k < p.count; k++) p.setZ(k, Math.sin(p.getY(k) * 1.3 + i) * 0.28 * (0.5 - p.getY(k) / 6))
-    for (let k = 0; k < p.count; k++) if (p.getY(k) < -2.7) p.setY(k, p.getY(k) + Math.abs(Math.sin(p.getX(k) * 5 + i)) * 0.8)
-    g.computeVertexNormals(); const m = new THREE.Mesh(g, stoneMat(0x41333a, { flatShading: false })); m.position.set(-8.2 + i * 11.6, 8.4, -9.4); s.scene.add(m)
+// ------------------------------------------------------------------ those who said tomorrow
+/** A crowd of kneeling lampbearers. Their lamps are dead until light(i) is called. */
+export class Kneelers {
+  group = new THREE.Group(); lit: number[] = []; private glow: THREE.InstancedMesh; private gm: THREE.ShaderMaterial; private at: THREE.InstancedBufferAttribute
+  private constructor(public spots: [number, number, number, number, number?][], geo: THREE.BufferGeometry, lampGeo: [THREE.BufferGeometry, THREE.Material][], tint: string, cover: number, coverCol: string) {
+    const cloth = scanned('rough_linen', { tint, normal: 1.4, side: THREE.DoubleSide, cover, coverCol, macro: 0.6 }); cloth.aoMap = null
+    this.group.add(many(geo, cloth, spots.map(([x, y, z, ry, k]) => at(x, y, z, ry, k ?? 1))))
+    const L = spots.map(([x, y, z, ry, k = 1]) => new V(x + Math.sin(ry) * 0.85 * k - Math.cos(ry) * 0.18 * k, y, z + Math.cos(ry) * 0.85 * k + Math.sin(ry) * 0.18 * k)); this.lamps = L
+    for (const [g, m] of lampGeo) this.group.add(many(g, m, L.map((p, i) => at(p.x, p.y, p.z, i * 1.7, 2.1))))
+    const q = new THREE.PlaneGeometry(1, 1); this.at = new THREE.InstancedBufferAttribute(new Float32Array(spots.length), 1); q.setAttribute('a', this.at); this.lit = spots.map(() => 0)
+    this.gm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { ...air }, vertexShader: 'attribute float a; varying vec2 vU; varying float vA; varying float vS; void main(){ vU=uv; vA=a; vS=instanceMatrix[3].x*3.1+instanceMatrix[3].z; vec4 p=modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.); float s=length(instanceMatrix[0].xyz); vec4 v=viewMatrix*p; v.xy+=position.xy*s*2.6; v.z+=.25; gl_Position=projectionMatrix*v; }', fragmentShader: `varying vec2 vU; varying float vA,vS; ${FOG} void main(){ float r=length(vU-.5)*2.; float f=.85+.15*sin(time*9.+vS*5.); float c=smoothstep(.13,.0,r)*9.+pow(max(1.-r,0.),3.)*.85; gl_FragColor=vec4(vec3(1.,.58,.24)*c*vA*f,1.); }` })
+    this.glow = new THREE.InstancedMesh(q, this.gm, spots.length); L.forEach((p, i) => this.glow.setMatrixAt(i, at(p.x, p.y + 0.2, p.z))); this.glow.frustumCulled = false; this.glow.renderOrder = 7; this.group.add(this.glow)
+    // warm pools on the ground
+    const pool = new THREE.PlaneGeometry(1, 1); pool.rotateX(-Math.PI / 2); pool.setAttribute('a', this.at)
+    const pm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, uniforms: { ...air }, vertexShader: 'attribute float a; varying vec2 vU; varying float vA; varying vec3 vWP; void main(){ vU=uv; vA=a; vec4 p=modelMatrix*instanceMatrix*vec4(position,1.); vWP=p.xyz; gl_Position=projectionMatrix*viewMatrix*p; }', fragmentShader: `varying vec2 vU; varying float vA; varying vec3 vWP; ${FOG} void main(){ float r=length(vU-.5)*2.; float n=.6+.8*texture2D(tNoise,vWP.xz*.4).b; gl_FragColor=vec4(vec3(1.,.5,.2)*pow(max(1.-r,0.),2.2)*.5*vA*n,1.); }` })
+    const pl = new THREE.InstancedMesh(pool, pm, spots.length); L.forEach((p, i) => pl.setMatrixAt(i, at(p.x, p.y + 0.06, p.z, 0, 4.6))); pl.frustumCulled = false; pl.renderOrder = 3; this.group.add(pl)
   }
-  const giant = place(s.scene, 'dormis', stoneMat(0x71808f, { flatShading: false }), 46, -3, -92, 1.35, 0)
-  s.mist(0xc8d4de, -20, 130, [[-6, -0.4, 14, 0.2], [-20, 1, 30, 0.3], [-52, 2, 52, 0.42]]); s.rays(0xdfeaf6, [2, 25, 37, 60, 72, 95], -9, 0.13)
-  s.addMotes(new Motes(520, 0xffffff, 0.13, [-2.3, -1.3, 0], [44, 20, 26], false))
-  return { giant, hands: hands(s, near, [20, 32, 44, 56]) }
+  lamps: THREE.Vector3[]
+  light(i: number) { this.lit[i] = 1 }
+  tick(dt: number) { for (let i = 0; i < this.lit.length; i++) this.at.setX(i, this.at.getX(i) + (this.lit[i] - this.at.getX(i)) * (1 - Math.exp(-2.2 * dt))); this.at.needsUpdate = true }
+  static geo: THREE.BufferGeometry | null = null
+  static async make(spots: [number, number, number, number, number?][], tint = '#5d5148', cover = 0, coverCol = '#e8eef6') {
+    if (!Kneelers.geo) { const f = await new Figure({ cloak: '#fff', pose: 'kneel' }).build(); f.place(0, 0, 0, 0); f.freeze(150); Kneelers.geo = f.static(); f.remove() }
+    const lg = await prop('brass_diya_lantern', { macro: 0.4, cover: cover * 0.8, coverCol }), parts: [THREE.BufferGeometry, THREE.Material][] = []; lg.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !o.name.includes('chain') && !(m.material as THREE.Material).name.includes('glass')) parts.push([bake(m), m.material as THREE.Material]) })
+    return new Kneelers(spots, Kneelers.geo, parts, tint, cover, coverCol)
+  }
+}
+/** A doorway filled with bright, moving fog. */
+export function fogDoor(w: number, h: number, color: string, power = 1) {
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { ...air, col: { value: new THREE.Color(color) }, p: { value: power }, sz: { value: new THREE.Vector2(w, h) } }, vertexShader: 'varying vec2 vU; varying vec3 vWP; void main(){ vU=uv; vec4 p=modelMatrix*vec4(position,1.); vWP=p.xyz; gl_Position=projectionMatrix*viewMatrix*p; }', fragmentShader: `varying vec2 vU; varying vec3 vWP; uniform vec3 col; uniform float p; uniform vec2 sz; ${FOG} void main(){ vec2 e=vec2(abs(vU.x-.5)*sz.x,vU.y*sz.y-sz.y*.56); float R=sz.x*.98; if(e.y>0.&&length(e+vec2(R-sz.x*.5,0.))>R) discard; float a=texture2D(tNoise,vU*vec2(.5,.9)+vec2(time*.02,-time*.05)).r,b=texture2D(tNoise,vU*vec2(.9,1.3)-vec2(time*.035,time*.03)+a*.3).g; float k=smoothstep(.2,.8,a*.6+b*.6); gl_FragColor=vec4(breathe(col*(.55+k*1.5)*p,vWP),smoothstep(0.,.02,vU.y)*.96); }` })
+  const g = new THREE.PlaneGeometry(w, h); g.translate(0, h / 2, 0); return new THREE.Mesh(g, m)
+}
+function cages(s: THREE.Scene, spots: [number, number, number, number, number][], tint: string) {
+  s.add(many(kit.cage, scanned('metal_plate_02', { tint, metal: 0.55, macro: 0.9 }), spots.map(([x, y, z, ry, k]) => at(x, y, z, ry, k))))
+  for (const [x, y, z, ry, k] of spots) { const f = flame(0.9 * k, 5); f.position.set(x + Math.cos(ry) * 2.9 * k, y + 3.75 * k, z - Math.sin(ry) * 2.9 * k); s.add(f) }
 }
 
-export function buildGreed(s: Stage) {
-  const near = stoneMat(0x4a3210), mid = stoneMat(0x6e4a18), far = stoneMat(0x8a6024), gold = stoneMat(0xe0a63a, { metalness: 0.7, roughness: 0.38 })
-  for (let i = 0; i < 12; i++) place(s.scene, 'column', near, -16 + i * 13, -22, -9, 1.15)
-  for (let i = 0; i < 16; i++) { const x = -40 + i * 12; if (Math.abs(x - 44) > 15) place(s.scene, 'column', mid, x, -20, -32 - (i % 2) * 8, 1.7) }
-  for (let i = 0; i < 12; i++) { const x = -50 + i * 18; if (Math.abs(x - 44) > 20) place(s.scene, 'bay', far, x, -18, -66, 2.1) }
-  const king = place(s.scene, 'aurex', stoneMat(0xa8752a, { metalness: 0.35, roughness: 0.6 }), 44, -30, -74, 1.55, 0)
-  // rose windows hanging like coins
-  for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(new THREE.TorusGeometry(2.3, 0.18, 6, 28), gold), g = new THREE.Group(); g.add(m); for (let k = 0; k < 6; k++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.12, 4.4, 0.12), gold); b.rotation.z = (k * Math.PI) / 6; g.add(b) } g.position.set(-9.5 + i * 13, 13.2, -10); g.scale.setScalar(0.8); s.scene.add(g) }
-  s.mist(0xffc860, -30, 130, [[-14, -9, 30, 0.3], [-42, -10, 56, 0.4], [-3, -12, 26, 0.35]]); s.rays(0xffe0a0, [10, 23, 36, 49, 62, 75], -7, 0.16)
-  s.addMotes(new Motes(420, 0xffd27a, 0.12, [0.3, -0.9, 0], [42, 20, 24]))
-  return { king, gold, hands: hands(s, near, [21, 37, 53, 69]) }
+// ------------------------------------------------------------------ The Ash Shore
+export const shoreY = (x: number, z: number) => { const f = Math.max(0, Math.min(1, (-z - 22) / 14)), w = 6.2 + f * 5 + Math.sin(z * 0.045) * 1.6 + Math.sin(z * 0.13 + 2) * 0.7; const d = Math.abs(x - Math.sin(z * 0.03) * 1.5 * (1 - f)) / w; return 0.62 * (1 - Math.pow(d, 2 + f * 2) * 0.9) - 0.1 }
+const roadY = shoreY
+const SHORE = 'float f=clamp((-p.y-22.)/14.,0.,1.); float w=6.2+f*5.+sin(p.y*.045)*1.6+sin(p.y*.13+2.)*.7; float d=abs(p.x-sin(p.y*.03)*1.5*(1.-f))/w; return .62*(1.-pow(d,2.+f*2.)*.9)-.1;'
+export async function buildShore(w: World) {
+  const s = w.scene, r = seeded(11); await w.setMood(MOODS.shore)
+  const g = ground(34, 210, 110, 700, (x, z) => shoreY(x, z) + Math.sin(x * 2.1 + z * 0.7) * Math.sin(z * 1.3 - x) * 0.018, 3.4)
+  const sand = new THREE.Mesh(g, scanned('damp_beach_sand', { tint: '#77716b', normal: 1.5, wet: 0.85, macro: 0.8 })); sand.receiveShadow = true; s.add(sand)
+  s.add(water(w.sky.u, { deep: '#0a1317', shore: SHORE }))
+  const tower = new THREE.Mesh(kit.tower, scanned('stone_tile_wall', { tint: '#25282d', macro: 0.6, air: 0.62 })); tower.position.set(6, 10, -560); tower.rotation.y = 0.2; s.add(tower)
+  const [a, am] = await rock('moon_rock_01', '#4b4e52', { wet: 0.7, macro: 0.8 }), [b, bm] = await rock('moon_rock_03', '#4b4e52', { wet: 0.7, macro: 0.8 }), A: M4[] = [], Bm: M4[] = []
+  for (let i = 0; i < 120; i++) { const z = 10 - r() * 190, side = r() < 0.5 ? -1 : 1, x = side * ((z < -20 ? 9.5 : 5.2) + r() * 10), k = 0.3 + r() * r() * 5.5; (r() < 0.5 ? A : Bm).push(at(x + Math.sin(z * 0.03) * 1.5, shoreY(x, z) * 0.5 - k * 0.09, z, r() * 6.3, k)) }
+  s.add(many(a, am, A), many(b, bm, Bm))
+  const st = scanned('stone_tile_wall', { tint: '#8a8680', macro: 0.9, wet: 0.3, cover: 0.55, coverCol: '#6e7274' }), pier: M4[] = [], arch: M4[] = [], pin: M4[] = [], win: M4[] = []
+  for (const [x, z, y, ry, ar] of [[-16, -30, -5, 1.05, 1], [17, -52, -7, -0.95, 1], [-22, -74, -5.5, 0.8, 1], [24, -84, -3.5, -1.1, 1]] as const) {
+    const c = Math.cos(ry), q = Math.sin(ry), e = Math.max(0, 1); pier.push(at(x - 5 * c, y, z + 5 * q, ry, 1, 0.02, 0.03)); pier.push(at(x + 5 * c, y - 0.6 * e, z - 5 * q, ry, 1, -0.03, 0.02)); if (ar) arch.push(at(x, y + 15.2, z, ry, 1, 0.02, 0.01)); pin.push(at(x - 5 * c, y + 23.4, z + 5 * q, ry, 1.1, 0.04, 0.05)); if (x < 0) win.push(at(x + 10.6 * c, y - 1, z - 10.6 * q, ry, 1, 0.03, -0.02))
+  }
+  s.add(many(kit.pier, st, pier), many(kit.arcade, st, arch), many(kit.pinnacle, st, pin), many(kit.clere, st, win))
+  const S = await prop('gothic_statue', { tint: '#8c8a86', macro: 0.7, wet: 0.25 }); S.scale.setScalar(15); S.position.set(-46, -9, -104); S.rotation.set(0, 0.75, 0.07); s.add(S)
+  const S2 = S.clone(); S2.position.set(50, -14, -120); S2.rotation.set(0.05, -0.6, -0.16); s.add(S2)
+  // the road of flagstones, the kneeling, and the gate
+  const fl: M4[] = []; for (let z = -26; z > -92; z -= 2.35) for (const q of [-1, 0, 1]) { const x = q * 1.72 + (r() - 0.5) * 0.25, zz = z + (r() - 0.5) * 0.4 + (q ? 0.9 : 0); fl.push(at(x, roadY(x, zz) - 0.045 - r() * 0.05, zz + 1.1, 0, [0.66, 0.66, 0.5], -Math.PI / 2 + (r() - 0.5) * 0.05, (r() - 0.5) * 0.06)) }
+  s.add(many(kit.slab, scanned('worn_rock_natural_01', { tint: '#6f7073', macro: 0.9, wet: 0.45, normal: 1.4 }), fl))
+  const sp: [number, number, number, number, number?][] = []; for (let i = 0; i < 15; i++) for (const q of [-1, 1]) { const z = -30 - i * 3.5 + (r() - 0.5) * 0.7, x = q * (3.35 + r() * 0.35); sp.push([x, roadY(x, z) - 0.03, z, -q * Math.PI / 2 + (r() - 0.5) * 0.3, 0.98 + r() * 0.12]) ; if (i % 2 === 0) { const x2 = q * (5.0 + r() * 0.4), z2 = z - 1.6; sp.push([x2, roadY(x2, z2) - 0.05, z2, -q * Math.PI / 2 + (r() - 0.5) * 0.4, 0.98 + r() * 0.1]) } }
+  const kn = await Kneelers.make(sp, '#6a5f57', 0.35, '#7b7e80'); s.add(kn.group)
+  const gs = scanned('stone_tile_wall', { tint: '#77746f', macro: 0.95, wet: 0.2, cover: 0.5, coverCol: '#6e7274' }), gate = new THREE.Mesh(kit.rose, gs); gate.position.set(0, 16.1, -96); gate.castShadow = gate.receiveShadow = true; s.add(gate)
+  s.add(many(kit.pier, gs, [-11.8, 11.8, -17, 17].map((x) => at(x, -1.6, -96, 0, [1.15, 1.9, 1.15]))), many(kit.pinnacle, gs, [-11.8, 11.8, -17, 17].map((x) => at(x, Math.abs(x) > 12 ? 27.6 : 27.6, -96, 0, 1.7))), many(kit.clere, gs, [-22.4, 22.4].map((x) => at(x, -1, -96, 0, [1.05, 1.5, 1]))))
+  const door = fogDoor(5.2, 8, '#ffc27a', 1.5); door.position.set(0, 0.3, -96.2); s.add(door); const dl = new THREE.PointLight('#ffb066', 260, 34, 1.6); dl.position.set(0, 4, -92.5); s.add(dl)
+  cages(s, [[-7.6, -0.4, -36, 0, 1], [7.8, -0.4, -50, Math.PI, 1.05], [-7.8, -0.4, -66, 0, 1.1], [7.6, -0.4, -80, Math.PI, 1]], '#5b5754')
+  const t = await prop('dead_tree_trunk_02', { tint: '#77716c', wet: 0.4, macro: 0.6 }); for (const [x, z, ry, k] of [[4.4, -9, 0.5, 1], [-5.2, -17, 2.2, 1.1]]) { const q = t.clone(); q.position.set(x, shoreY(x, z) + 0.18, z); q.rotation.y = ry; q.scale.setScalar(k); s.add(q) }
+  s.add(mist(list(30, () => [(r() - 0.5) * 130, 1.5 + r() * 4, -18 - r() * 220, 40 + r() * 60, 6 + r() * 10]), '#8d989f', 0.42), new Drift(900, { color: '#cfd3d6', size: 0.028, box: [30, 14, 30], fall: 0.35, sway: 0.5, bright: 0.7 }).points, crows(26, [10, 40, -90], 46))
+  return { kn, door, dl }
 }
 
-export function buildWrath(s: Stage) {
-  s.path(-20, 110, 0x1c0d0b)
-  const near = stoneMat(0x241411), mid = stoneMat(0x361711), far = stoneMat(0x4c1d14)
-  for (let i = 0; i < 9; i++) { const m = place(s.scene, 'sword', near, -8 + i * 13 + rand(-2, 2), -4, -7 - (i % 3) * 3, 0.62 + (i % 3) * 0.16, rand(-0.5, 0.5)); m.rotation.z = rand(-0.36, 0.36) }
-  for (let i = 0; i < 12; i++) { const m = place(s.scene, 'sword', mid, -20 + i * 13 + rand(-4, 4), -6, -30 - (i % 4) * 6, rand(1, 1.5), rand(-0.6, 0.6)); m.rotation.z = rand(-0.4, 0.4) }
-  for (let i = 0; i < 6; i++) if (i !== 2) place(s.scene, 'wall', mid, i * 22 - 6, -3.5, -22 - (i % 2) * 7, 0.9, rand(-0.12, 0.12))
-  for (let i = 0; i < 5; i++) place(s.scene, 'bay', far, -10 + i * 28, -8, -58, 1.7, rand(-0.1, 0.1))
-  const armour = place(s.scene, 'irath', stoneMat(0x2c0f0b), 46, -12, -60, 1.02)
-  const fires: THREE.Sprite[] = []
-  for (const [x, y, z] of [[46, 20.4, -57], [44.9, 20.4, -57], [47.1, 20.4, -57]] as const) { const f = glow(0xff7a34, x === 46 ? 13 : 2.6, x === 46 ? 0.55 : 1); f.position.set(x, y, z); s.scene.add(f); fires.push(f) }
-  for (let i = 0; i < 9; i++) { const f = glow(0xff5a20, rand(5, 11), 0.42); f.position.set(-6 + i * 12, rand(0, 0.8), rand(-24, -12)); s.scene.add(f); fires.push(f) }
-  s.mist(0xc23a18, -20, 110, [[-9, -0.5, 20, 0.26], [-28, 1, 36, 0.36], [-52, 3, 54, 0.4]])
-  s.addMotes(new Motes(320, 0xff7a34, 0.13, [1.4, 1.7, 0], [42, 20, 24])); s.addMotes(new Motes(120, 0x180808, 0.2, [0.9, 0.5, 0], [42, 20, 18], false))
-  return { armour, fires, hands: hands(s, near, [12, 25, 39, 53]) }
+// ------------------------------------------------------------------ the nave, used by Sloth
+function nave(s: THREE.Scene, st: THREE.Material, n: number, holes: number[], open: number[]) {
+  const pier: M4[] = [], arc: M4[] = [], cl: M4[] = [], rib: M4[] = [], va: M4[] = [], ai: M4[] = [], X = 8.4
+  for (let i = 0; i <= n; i++) { const z = 8 - i * 10
+    for (const q of [-1, 1]) { pier.push(at(q * X, 0, z, 0)); if (i < n) { arc.push(at(q * X, 15.5, z - 5, Math.PI / 2)); if (!holes.includes(i * q)) cl.push(at(q * (X + 0.35), 24.1, z - 5, Math.PI / 2)); ai.push(at(q * 17.5, 0.5, z - 5, Math.PI / 2, [1, 1.35, 1])) } }
+    if (!open.includes(i)) rib.push(at(0, 25.6, z, 0, [1.17, 1.17, 1.4])); if (i < n && !open.includes(i)) va.push(at(0, 25.6, z - 5, 0, [1.17, 1.17, 1])) }
+  s.add(many(kit.pier, st, pier), many(kit.arcade, st, arc), many(kit.clere, st, cl), many(kit.rib, st, rib), many(kit.vault, st, va), many(kit.clere, st, ai))
 }
+export const snowY = (x: number, z: number) => 0.12 + 0.16 * Math.sin(x * 0.55 + z * 0.21) * Math.sin(z * 0.33 - x * 0.2) + Math.max(0, Math.abs(x) - 4.6) ** 1.6 * 0.16 + 0.05 * Math.sin(z * 1.1 + x * 1.7)
+export async function buildSloth(w: World) {
+  const s = w.scene, r = seeded(5); await w.setMood(MOODS.sloth)
+  const st = scanned('stone_tile_wall', { tint: '#9aa3ad', macro: 0.75, cover: 1, coverCol: '#e8eef6', low: 0.8 })
+  nave(s, st, 13, [2, -4, 5, 6, -8, 9], [2, 3, 6, 9, 10])
+  const g = ground(40, 156, 120, 470, snowY, 4); const snow = new THREE.Mesh(g, scanned('snow_02', { tint: '#e6edf6', normal: 1.6, macro: 0.28 })); snow.receiveShadow = snow.castShadow = true; s.add(snow)
+  const rose = new THREE.Mesh(kit.rose, st); rose.position.set(0, 16, -128); rose.scale.setScalar(1.12); rose.castShadow = true; s.add(rose)
+  const D = await prop('gothic_statue', { tint: '#aab2bb', macro: 0.5, cover: 1.25, coverCol: '#eaf0f7' }); D.scale.setScalar(11.5); D.position.set(0.6, -3.4, -116); D.rotation.set(0.1, 0, 0.05); s.add(D)
+  const [a, am] = await rock('moon_rock_01', '#7d848c', { cover: 1.1, coverCol: '#e8eef6' }), [b, bm] = await rock('moon_rock_03', '#7d848c', { cover: 1.1, coverCol: '#e8eef6' }), A: M4[] = [], B: M4[] = []
+  for (let i = 0; i < 70; i++) { const q = r() < 0.5 ? -1 : 1, x = q * (5.6 + r() * 9), z = 4 - r() * 120, k = 0.4 + r() * r() * 3.4; (r() < 0.5 ? A : B).push(at(x, snowY(x, z) - k * 0.08, z, r() * 6.3, k, r() * 0.4)) } s.add(many(a, am, A), many(b, bm, B))
+  // fallen pieces of the roof
+  const pin: M4[] = [], ar: M4[] = []; for (const [x, z, ry, rz] of [[-6.4, -21, 0.4, 1.35], [6.6, -47, 2.4, 1.4], [-6.2, -78, 1.2, 1.3], [6.9, -95, 0.2, 1.45]]) pin.push(at(x, 0.4, z, ry, 1.2, 0, rz)); ar.push(at(-10, -1, -60, 0.5, 0.9, 1.1), at(11, -1.5, -30, 2.2, 0.9, 1.2)); s.add(many(kit.pinnacle, st, pin), many(kit.arcade, st, ar))
+  const dir = new V(0.62, -0.95, 0.3).normalize(); for (const [x, z, wd] of [[-9, -8, 5], [-9, -27, 6], [-8, -46, 5], [-9, -66, 6.5], [-8, -88, 6], [-5, -108, 7]]) s.add(shaft(new V(x, 34, z), dir, wd, 46, '#c9dcf5', 0.075))
+  s.add(mist(list(26, () => [(r() - 0.5) * 26, 1 + r() * 2.5, -8 - r() * 118, 16 + r() * 22, 3 + r() * 5]), '#b9c9da', 0.34), new Drift(2600, { color: '#ffffff', size: 0.036, box: [26, 20, 30], fall: 0.75, sway: 0.4, bright: 0.95 }).points)
+}
+
+// ------------------------------------------------------------------ Greed: the counting house over the pit
+export async function buildGreed(w: World) {
+  const s = w.scene, r = seeded(9); await w.setMood(MOODS.greed)
+  const st = scanned('stone_tile_wall', { tint: '#b3a288', macro: 0.85 }), gold = new THREE.MeshStandardMaterial({ color: '#ffb84a', metalness: 1, roughness: 0.28, normalMap: tex('metal_plate_02_n'), normalScale: new THREE.Vector2(0.4, 0.4) }); weather(gold, { macro: 0.4 })
+  const pier: M4[] = [], arc: M4[] = [], cl: M4[] = [], rib: M4[] = [], X = 11.5
+  for (let i = 0; i <= 14; i++) { const z = 8 - i * 10; for (const q of [-1, 1]) { pier.push(at(q * X, -29, z, 0, [1.25, 1.9, 1.25]), at(q * X, 0, z)); if (i < 14) { arc.push(at(q * X, 15.5, z - 5, Math.PI / 2)); cl.push(at(q * (X + 0.4), 24.1, z - 5, Math.PI / 2), at(q * 22, -4, z - 5, Math.PI / 2, [1, 2.1, 1])) } } if (i % 2 === 0) rib.push(at(0, 25.6, z, 0, [1.55, 1.3, 1.8])) }
+  s.add(many(kit.pier, st, pier), many(kit.arcade, st, arc), many(kit.clere, st, cl), many(kit.rib, st, rib))
+  const rose = new THREE.Mesh(kit.rose, st); rose.position.set(0, 16.5, -136); rose.scale.setScalar(1.15); s.add(rose)
+  const K = await prop('gothic_statue', { tint: '#ffb648', metal: 1, rough: 0.42, macro: 0.5 }); K.scale.setScalar(13); K.position.set(0.4, -5, -124); s.add(K)
+  // heaps of coin in the pit and along the walls
+  const heap: M4[] = []; for (let i = 0; i < 2600; i++) { const z = 6 - r() * 134, q = r() < 0.5 ? -1 : 1, a = r(), x = q * (4.6 + a * 12); heap.push(at(x, -5.2 - Math.sin(a * 3.1) * 1.3 + r() * 1.7 + Math.sin(z * 0.4 + q) * 0.9, z, r() * 6, 1 + r() * 1.3, r() * 6, r() * 6)) }
+  const coins = many(kit.coin, gold, heap, false); s.add(coins)
+  const hg = ground(34, 156, 60, 240, (x, z) => -5.6 - Math.sin(Math.min(1, Math.max(0, (Math.abs(x) - 4.6) / 12)) * 3.1) * -1.1 + Math.sin(z * 0.4 + Math.sign(x)) * 0.9 - (Math.abs(x) < 4 ? 14 : 0) + r() * 0.35, 1.6); const hm = new THREE.MeshStandardMaterial({ color: '#c98a2e', metalness: 1, roughness: 0.38, normalMap: tex('burned_ground_01_n', false, 1), normalScale: new THREE.Vector2(2.4, 2.4) }); s.add(new THREE.Mesh(hg, weather(hm, { macro: 0.9 })))
+  const ch = await prop('treasure_chest', { macro: 0.5 }), gb = await prop('brass_goblets', { macro: 0.2 })
+  for (let i = 0; i < 9; i++) { const q = i % 2 ? 1 : -1, c = ch.clone(); c.scale.setScalar(2.6 + r() * 1.8); c.position.set(q * (6 + r() * 3), -4.2, -6 - i * 13); c.rotation.set((r() - 0.5) * 0.5, r() * 6, (r() - 0.5) * 0.6); s.add(c); if (i % 2) { const e = gb.clone(); e.scale.setScalar(5); e.position.set(q * 5.4, -4.5, -12 - i * 13); e.rotation.set(0.4, r() * 6, 0.5); s.add(e) } }
+  for (const [x, z] of [[9, -10], [9, -40], [9, -70], [9, -100]]) s.add(shaft(new V(x, 34, z), new V(-0.55, -0.75, 0.35), 6, 46, '#ffb85a', 0.07))
+  s.add(mist(list(24, () => [(r() - 0.5) * 30, -4 + r() * 3, -4 - r() * 124, 18 + r() * 18, 4 + r() * 5]), '#d9943a', 0.3), new Drift(900, { color: '#ffcf7a', size: 0.022, box: [24, 14, 26], fall: -0.12, sway: 0.3, bright: 1.6, glow: true }).points)
+  return { stone: st, gold }
+}
+
+// ------------------------------------------------------------------ Wrath: the field where the war was won
+export const fieldY = (x: number, z: number) => 0.22 * Math.sin(x * 0.4 + z * 0.17) * Math.sin(z * 0.23) + Math.max(0, Math.abs(x) - 6) ** 1.35 * 0.11 + 0.05 * Math.sin(z * 1.4 + x)
+export async function buildWrath(w: World) {
+  const s = w.scene, r = seeded(21); await w.setMood(MOODS.wrath)
+  const g = ground(90, 170, 150, 300, fieldY, 3.6), f = new THREE.Mesh(g, scanned('burned_ground_01', { tint: '#8a7a72', normal: 1.8, macro: 0.8 })); f.receiveShadow = true; s.add(f)
+  const iron = scanned('metal_plate_02', { tint: '#8f8a88', metal: 1, rough: 1.05, macro: 0.9 }), sw: M4[] = []
+  for (const [x, z, k, a, b] of [[-9, -14, 1, 0.14, 0.22], [11, -24, 1.25, -0.1, -0.3], [-14, -38, 1.7, 0.05, 0.16], [8.4, -46, 0.8, 0.2, -0.2], [17, -62, 2.3, -0.06, -0.14], [-9, -66, 1, -0.2, 0.3], [-22, -82, 2.8, 0.08, 0.2], [10, -88, 1.2, 0.1, -0.25], [25, -112, 3.2, 0, -0.1], [-11, -104, 1.5, 0.12, 0.12], [-34, -58, 2.4, 0, 0.3], [34, -40, 2.2, 0, -0.35]]) sw.push(at(x, fieldY(x, z) - 1.6 * k, z, r() * 1.4 - 0.7, k, a, b))
+  for (let i = 0; i < 70; i++) { const q = r() < 0.5 ? -1 : 1, x = q * (6 + r() * 26), z = 2 - r() * 125; sw.push(at(x, fieldY(x, z) - 0.25, z, r() * 6, 0.12 + r() * 0.2, (r() - 0.5) * 0.9, (r() - 0.5) * 0.9)) }
+  s.add(many(kit.sword, iron, sw))
+  const st = scanned('stone_tile_wall', { tint: '#6b5750', macro: 0.95 }), ar: M4[] = [], pr: M4[] = [], cl: M4[] = []
+  for (const [x, z, ry] of [[-24, -30, 0.5], [26, -52, -0.6], [-28, -96, 0.35], [30, -92, -0.4]]) { const c = Math.cos(ry), q = Math.sin(ry); pr.push(at(x - 5 * c, -3, z + 5 * q, ry), at(x + 5 * c, -3, z - 5 * q, ry, 1, 0.04)); ar.push(at(x, 12.4, z, ry)); cl.push(at(x, 21, z, ry), at(x + 14 * c, -3, z - 14 * q, ry)) }
+  s.add(many(kit.pier, st, pr), many(kit.arcade, st, ar), many(kit.clere, st, cl)); const rose = new THREE.Mesh(kit.rose, st); rose.position.set(0, 14, -138); rose.scale.setScalar(1.3); s.add(rose)
+  const sh = await prop('kite_shield', { macro: 0.7 }); for (let i = 0; i < 16; i++) { const q = r() < 0.5 ? -1 : 1, x = q * (5 + r() * 9), z = -4 - r() * 112, c = sh.clone(); c.scale.setScalar(1.3); c.position.set(x, fieldY(x, z) + 0.45, z); c.rotation.set(-0.9 - r() * 0.5, r() * 6, r() * 0.5); s.add(c) }
+  const L = await prop('lion_head', { tint: '#5a4b46', metal: 0.8, macro: 0.6 }); L.scale.setScalar(34); L.position.set(-20, -4.5, -122); L.rotation.set(0.15, 0.5, 0.18); s.add(L)
+  const [a, am] = await rock('moon_rock_03', '#4b3b37', { macro: 0.8 }), A: M4[] = []; for (let i = 0; i < 80; i++) { const q = r() < 0.5 ? -1 : 1, x = q * (5.5 + r() * 28), z = 6 - r() * 130, k = 0.3 + r() * r() * 4; A.push(at(x, fieldY(x, z) - k * 0.1, z, r() * 6, k)) } s.add(many(a, am, A))
+  const fires: THREE.PointLight[] = []; for (const [x, z, k] of [[-6.5, -12, 2.2], [7.2, -34, 2.8], [-8, -56, 3.4], [8.5, -78, 2.6], [-7, -100, 3], [12, -108, 5], [-16, -48, 5]]) { for (let i = 0; i < 3; i++) { const q = flame(k * (0.7 + r() * 0.6), 3.2, '#ff6a22'); q.position.set(x + (r() - 0.5) * k * 0.7, fieldY(x, z) + k * 0.35, z + (r() - 0.5) * k * 0.4); s.add(q) } if (fires.length < 4) { const l = new THREE.PointLight('#ff6a2a', 60, 22, 1.7); l.position.set(x, 1.6, z); s.add(l); fires.push(l) } }
+  s.add(mist(list(34, () => [(r() - 0.5) * 80, 1 + r() * 5, -6 - r() * 140, 26 + r() * 40, 5 + r() * 12]), '#5a261a', 0.5), new Drift(1300, { color: '#ff7a2e', size: 0.026, box: [28, 14, 30], fall: -0.55, sway: 0.7, bright: 3.4, glow: true }).points, new Drift(700, { color: '#2a201d', size: 0.04, box: [28, 14, 30], fall: 0.3, sway: 0.8 }).points, crows(20, [0, 30, -80], 40))
+  return { fires }
+}
+
+// ------------------------------------------------------------------ The Self: a floor of still water
+export async function buildSelf(w: World) {
+  const s = w.scene; await w.setMood(MOODS.self); w.sky.u.stars.value = 1.6
+  const g = new THREE.PlaneGeometry(1600, 1600), hi = w.film.useAO
+  const m = new Reflector(g, { textureWidth: hi ? 1280 : 640, textureHeight: hi ? 720 : 360, multisample: 0, clipBias: 0.002, shader: { name: 'still', uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, ...air, w: { value: tex('water') }, rip: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, -99, 0)) }, deep: { value: new THREE.Color('#03060c') }, still: { value: 1 } },
+    vertexShader: 'uniform mat4 textureMatrix; varying vec4 vU; varying vec3 vWP; void main(){ vU=textureMatrix*vec4(position,1.); vWP=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+    fragmentShader: `uniform sampler2D tDiffuse,w; uniform vec4 rip[6]; uniform vec3 deep; uniform float still; varying vec4 vU; varying vec3 vWP; ${FOG}
+      void main(){ vec3 v=vWP-cameraPosition; float L=length(v); v/=L; vec2 p=vWP.xz; vec2 n=((texture2D(w,p*.05+time*.006).xy-.5)*.5+(texture2D(w,p*.21-time*.009).xy-.5)*.25)*still; float h=0.;
+       for(int i=0;i<6;i++){ float t=time-rip[i].z; vec2 d=p-rip[i].xy; float l=length(d)+1e-3; float k=sin(l*7.-t*9.)*exp(-abs(l-t*1.35)*2.1)*exp(-t*1.1)*rip[i].w; n+=d/l*k*.7; h+=k; }
+       vec4 u=vU; u.xy+=n*.55*u.w/(1.+L*.06); vec3 r=texture2DProj(tDiffuse,u).rgb; float F=.1+.9*pow(1.-max(-v.y,0.),3.); vec3 c=mix(deep,r*vec3(.82,.88,1.),F); gl_FragColor=vec4(breathe(c,vWP),1.); }` } })
+  m.rotation.x = -Math.PI / 2; s.add(m)
+  const st = scanned('stone_tile_wall', { tint: '#4a5568', macro: 0.8 }), pr: M4[] = [], ar: M4[] = []; for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2 + 0.26, x = Math.cos(a) * 34, z = Math.sin(a) * 34 - 6; pr.push(at(x, -1.2 - (i % 3), z, -a, 1, 0.02 * (i % 3), 0.03)); if (i % 3 !== 1) { const b = a + Math.PI / 12; ar.push(at(Math.cos(b) * 33, 14.2, Math.sin(b) * 33 - 6, -b + Math.PI / 2, [1.75, 1.2, 1])) } } s.add(many(kit.pier, st, pr), many(kit.arcade, st, ar))
+  const tower = new THREE.Mesh(kit.tower, scanned('stone_tile_wall', { tint: '#1b2230', macro: 0.5, air: 0.75 })); tower.position.set(-10, -6, -520); s.add(tower)
+  const r = seeded(3); s.add(mist(list(22, () => { const a = r() * 6.3, d = 18 + r() * 50; return [Math.cos(a) * d, 0.8 + r() * 2, Math.sin(a) * d - 6, 26 + r() * 26, 3 + r() * 4] }), '#33496b', 0.36), new Drift(500, { color: '#a9c4ff', size: 0.02, box: [26, 10, 26], fall: -0.05, sway: 0.2, bright: 1.1, glow: true }).points)
+  let k = 0; const rip = (m.material as THREE.ShaderMaterial).uniforms.rip.value as THREE.Vector4[]
+  return { water: m, ripple: (x: number, z: number, p = 1) => rip[k++ % 6].set(x, z, w.time, p) }
+}
+void FOG

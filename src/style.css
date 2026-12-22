@@ -2,10 +2,11 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0e14; color: var(--ink); font: 18px/1.5 var(--sans); overscroll-behavior: none; -webkit-user-select: none; user-select: none; }
 #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
-#vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 46%, transparent 46%, rgba(0, 0, 0, .62) 100%); }
+#vignette { display: none; position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 46%, transparent 46%, rgba(0, 0, 0, .62) 100%); }
 #flash { position: fixed; inset: 0; pointer-events: none; opacity: 0; }
 #flash.hurt { background: radial-gradient(ellipse, transparent 35%, rgba(150, 18, 8, .75)); animation: flash .5s; }
 #flash.light { background: #ffe2b8; animation: flash 1.3s; }
+#flash.warm { background: radial-gradient(ellipse, rgba(255, 176, 92, .28), transparent 60%); animation: flash .5s; }
 @keyframes flash { from { opacity: .9 } to { opacity: 0 } }
 #fade { position: fixed; inset: 0; background: #05070a; opacity: 1; pointer-events: none; transition: opacity .9s; z-index: 20; }
 #fade:not(.on) { opacity: 0; }
@@ -77,9 +78,10 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
 #touch { display: none; }
 @media (pointer: coarse) {
   #touch.on { position: fixed; inset: auto 12px max(16px, env(safe-area-inset-bottom)) 12px; display: flex; justify-content: space-between; align-items: end; z-index: 5; }
-  #touch div { display: flex; gap: 8px; flex-wrap: wrap; justify-content: end; max-width: 56%; }
+  #touch > div:last-child { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  #touch > #pad { width: 132px; height: 132px; border-radius: 50%; border: 1px solid rgba(242, 232, 216, .35); background: rgba(5, 7, 10, .35); display: grid; place-items: center; touch-action: none; }
+  #pad i { display: block; width: 52px; height: 52px; border-radius: 50%; background: rgba(255, 178, 91, .75); pointer-events: none; }
   #touch button { min-width: 60px; height: 60px; padding: 0 12px; border-radius: 8px; border: 1px solid rgba(242, 232, 216, .4); background: rgba(5, 7, 10, .5); color: var(--ink); font-size: 17px; touch-action: none; }
-  #tlater { display: none; } #touch.later #tlater { display: block; border-color: var(--flame); color: var(--flame); }
   #meter { bottom: auto; top: 18px; left: 16px; } #mute { bottom: auto; top: 6px; right: 6px; } #hint { top: 62px; } #line { bottom: 30%; } .keys { display: none; }
 }
 @media (max-width: 640px) { #ledger div { grid-template-columns: 1fr; } .field { margin: 22px 0 18px; } }

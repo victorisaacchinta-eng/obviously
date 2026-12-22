@@ -3,3 +3,7 @@ dist
 .vercel
 .env*
 *.log
+preview.html
+look.html
+src/preview.ts
+src/look.ts

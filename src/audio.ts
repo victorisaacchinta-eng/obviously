@@ -93,11 +93,14 @@ export class Sound {
     o.type = type; o.frequency.value = f; a.gain.setValueAtTime(0.0001, t); a.gain.exponentialRampToValueAtTime(g, t + 0.008); a.gain.exponentialRampToValueAtTime(0.0001, t + len)
     o.connect(a); a.connect(this.out); a.connect(this.wet); o.start(t); o.stop(t + len + 0.05)
   }
-  play(name: 'step' | 'swing' | 'stone' | 'break' | 'later' | 'coin' | 'drop' | 'crack' | 'guard' | 'hurt' | 'split' | 'fade' | 'bell' | 'plate' | 'light' | 'jump', n = 0) {
+  play(name: 'step' | 'swing' | 'stone' | 'break' | 'later' | 'coin' | 'drop' | 'crack' | 'guard' | 'hurt' | 'split' | 'fade' | 'bell' | 'plate' | 'light' | 'jump' | 'thunder' | 'rise' | 'warn', n = 0) {
     if (!this.ctx || this.ctx.state !== 'running') return
     const t = this.ctx.currentTime
     switch (name) {
       case 'step': this.burst(260 + Math.random() * 120, 0.07, 0.05); break
+      case 'thunder': this.burst(90, 3.2, 0.5, 0.4, 'lowpass'); this.thump(t, 34, 0.5); break
+      case 'rise': this.burst(180, 1.3, 0.3, 0.6); this.thump(t, 44, 0.5); break
+      case 'warn': this.burst(520, 0.5, 0.1, 4); this.ring(98, 0.7, 0.12, 'sawtooth'); break
       case 'jump': this.burst(500, 0.12, 0.04); break
       case 'swing': this.burst(1500, 0.14, 0.07, 2); break
       case 'stone': this.burst(900, 0.16, 0.28); this.thump(t, 70, 0.4); break

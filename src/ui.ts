@@ -5,6 +5,7 @@ export interface AskOptions { kicker?: string; question: string; prefix?: string
 
 export class UI {
   private token = 0
+  owner = ''
   private meterLabel = ''
   show(id: string, on: boolean) { $(id).classList.toggle('on', on) }
 
@@ -25,11 +26,11 @@ export class UI {
     if (label !== this.meterLabel) { this.meterLabel = label; $('mlabel').textContent = label }
     $('mfill').style.transform = `scaleX(${Math.max(0, Math.min(1, v))})`; $('mtext').textContent = text; m.classList.toggle('low', v < 0.28)
   }
-  async fade(on: boolean, ms = 900) { const f = $('fade'); f.style.transitionDuration = `${ms}ms`; f.classList.toggle('on', on); await wait(ms) }
+  async fade(on: boolean, ms = 900, white = false) { const f = $('fade'); f.style.background = white ? '#ffe9cb' : '#05070a'; f.style.transitionDuration = `${ms}ms`; f.classList.toggle('on', on); await wait(ms) }
   async title(name: string, line: string) {
     $('rname').textContent = name; $('rline').textContent = line; this.show('realm', true); await wait(3400); this.show('realm', false)
   }
-  flash(kind: 'hurt' | 'light') { const f = $('flash'); f.className = ''; void f.offsetWidth; f.className = kind }
+  flash(kind: 'hurt' | 'light' | 'warm') { const f = $('flash'); f.className = ''; void f.offsetWidth; f.className = kind }
 
   ask(o: AskOptions): Promise<string | null> {
     return new Promise((resolve) => {
@@ -51,7 +52,8 @@ export class UI {
     this.hush(); this.show('ask', false); this.show('care', true)
     return new Promise((r) => { $('careback').onclick = () => { this.show('care', false); r() } })
   }
-  end(rows: { realm: string; excuse: string; truth: string }[], again: () => void) {
+  end(rows: { realm: string; excuse: string; truth: string }[], again: () => void, note = '') {
+    $('note').textContent = note
     const list = $('ledger'); list.replaceChildren()
     for (const r of rows) {
       const d = document.createElement('div'), n = document.createElement('h3'), a = document.createElement('p'), b = document.createElement('p')

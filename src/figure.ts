@@ -1,0 +1,180 @@
+import * as THREE from 'three'
+import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
+import { air, bake, clamp, damp, flame, kit, model, prop, scanned, tex, weather } from './engine.js'
+
+// ---------------------------------------------------------------- the cloak: simulated cloth
+const COLS = 40, ROWS = 21, V = THREE.Vector3
+interface Cap { a: THREE.Vector3; b: THREE.Vector3; r: number }
+class Cloak {
+  mesh: THREE.Mesh; private p: Float32Array; private q: Float32Array; private rest: number[][] = []; private pins: Float32Array; private geo = new THREE.BufferGeometry(); ready = false; wind = new V(0, 0, 0)
+  constructor(mat: THREE.Material, private gap: number, private hem: number) {
+    const n = COLS * ROWS; this.p = new Float32Array(n * 3); this.q = new Float32Array(n * 3); this.pins = new Float32Array(COLS * 3)
+    const uv = new Float32Array(n * 2), ix: number[] = []
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) { const i = r * COLS + c; uv[i * 2] = (c / COLS) * 5; uv[i * 2 + 1] = (r / ROWS) * 2.7; if (r < ROWS - 1 && c < COLS - 1) ix.push(i, i + 1, i + COLS, i + 1, i + COLS + 1, i + COLS) }
+    this.geo.setAttribute('position', new THREE.BufferAttribute(this.p, 3).setUsage(THREE.DynamicDrawUsage)); this.geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage)); this.geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); this.geo.setIndex(ix)
+    this.mesh = new THREE.Mesh(this.geo, mat); this.mesh.frustumCulled = false; this.mesh.castShadow = this.mesh.receiveShadow = true
+    const S = (r: number, c: number) => this.shape(r / (ROWS - 1), c / (COLS - 1))
+    const link = (a: number, b: number, k: number, x: THREE.Vector3, y: THREE.Vector3) => this.rest.push([a, b, x.distanceTo(y), k])
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+      const i = r * COLS + c, s = S(r, c)
+      if (c < COLS - 1) link(i, i + 1, 1, s, S(r, c + 1)); if (r < ROWS - 1) link(i, i + COLS, 1, s, S(r + 1, c))
+      if (c < COLS - 1 && r < ROWS - 1) { link(i, i + COLS + 1, 0.5, s, S(r + 1, c + 1)); link(i + 1, i + COLS, 0.5, S(r, c + 1), S(r + 1, c)) }
+      if (c < COLS - 2) link(i, i + 2, 0.7, s, S(r, c + 2)); if (r < ROWS - 2) link(i, i + COLS * 2, 0.22, s, S(r + 2, c))
+    }
+  }
+  /** Rest shape around the shoulders. t: neck to hem, u: around the body. */
+  shape(t: number, u: number) {
+    const a = this.gap + u * (Math.PI * 2 - 0.12), over = 1 + (u < 0.08 ? 0.05 : 0)
+    const s = Math.min(1, t / 0.12), rx = 0.12 + 0.135 * Math.sin((s * Math.PI) / 2) + Math.max(0, t - 0.12) * this.hem, rz = 0.115 + 0.055 * Math.sin((s * Math.PI) / 2) + Math.max(0, t - 0.12) * this.hem * 1.12
+    const fold = 1 + (Math.sin(a * 8) * 0.085 + Math.sin(a * 13 + 1) * 0.03 + Math.sin(a * 3) * 0.04) * Math.min(1, t * 1.8)
+    return new V(Math.sin(a) * rx * over * fold, -0.075 * (1 - Math.cos((s * Math.PI) / 2)) - Math.max(0, t - 0.12) * 1.5, Math.cos(a) * rz * over * fold)
+  }
+  reset(m: THREE.Matrix4) { const v = new V(); for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) { v.copy(this.shape(r / (ROWS - 1), c / (COLS - 1))).applyMatrix4(m); this.p.set([v.x, v.y, v.z], (r * COLS + c) * 3) } this.q.set(this.p); this.ready = true }
+  private v = new V()
+  step(m: THREE.Matrix4, caps: Cap[], dt: number, floor: number, time: number) {
+    if (!this.ready) this.reset(m)
+    const p = this.p, q = this.q, n = COLS * ROWS, v = this.v, pinned = COLS * 3
+    for (let r = 0; r < 3; r++) for (let c = 0; c < COLS; c++) { v.copy(this.shape(r / (ROWS - 1), c / (COLS - 1))).applyMatrix4(m); const i = (r * COLS + c) * 3; p[i] = q[i] = v.x; p[i + 1] = q[i + 1] = v.y; p[i + 2] = q[i + 2] = v.z }
+    const g = -9.5 * dt * dt, wx = this.wind.x * dt * dt, wz = this.wind.z * dt * dt
+    for (let i = pinned; i < n; i++) {
+      const j = i * 3, x = p[j], y = p[j + 1], z = p[j + 2], gust = 0.5 + 0.8 * Math.sin(time * 2.1 + x * 3 + z * 2 + y * 2.4) * Math.sin(time * 0.9 + z)
+      p[j] += clamp((x - q[j]) * 0.965, -0.11, 0.11) + wx * gust; p[j + 1] += clamp((y - q[j + 1]) * 0.965, -0.11, 0.11) + g; p[j + 2] += clamp((z - q[j + 2]) * 0.965, -0.11, 0.11) + wz * gust
+      q[j] = x; q[j + 1] = y; q[j + 2] = z
+    }
+    for (let k = 0; k < 7; k++) {
+      for (const [a, b, L, s] of this.rest) {
+        const i = a * 3, j = b * 3, dx = p[j] - p[i], dy = p[j + 1] - p[i + 1], dz = p[j + 2] - p[i + 2], d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6
+        const wa = a < pinned ? 0 : 1, wb = b < pinned ? 0 : 1, w = wa + wb; if (!w) continue
+        const f = (((d - L) / d) * s) / w; p[i] += dx * f * wa; p[i + 1] += dy * f * wa; p[i + 2] += dz * f * wa; p[j] -= dx * f * wb; p[j + 1] -= dy * f * wb; p[j + 2] -= dz * f * wb
+      }
+      if (k % 3 === 0 || k === 6) for (const { a, b, r } of caps) {
+        const bx = b.x - a.x, by = b.y - a.y, bz = b.z - a.z, bb = bx * bx + by * by + bz * bz || 1e-6
+        for (let i = pinned; i < n; i++) { const j = i * 3, x = p[j] - a.x, y = p[j + 1] - a.y, z = p[j + 2] - a.z, t = clamp((x * bx + y * by + z * bz) / bb), ox = x - bx * t, oy = y - by * t, oz = z - bz * t, d2 = ox * ox + oy * oy + oz * oz; if (d2 < r * r) { const d = Math.sqrt(d2) || 1e-6, f = (r - d) / d; p[j] += ox * f; p[j + 1] += oy * f; p[j + 2] += oz * f; q[j] += (p[j] - q[j]) * 0.25; q[j + 2] += (p[j + 2] - q[j + 2]) * 0.25 } }
+      }
+      for (let i = pinned; i < n; i++) if (p[i * 3 + 1] < floor + 0.03) { p[i * 3 + 1] = floor + 0.03; q[i * 3] += (p[i * 3] - q[i * 3]) * 0.5; q[i * 3 + 2] += (p[i * 3 + 2] - q[i * 3 + 2]) * 0.5 }
+    }
+  }
+  publish() { this.geo.attributes.position.needsUpdate = true; this.geo.computeVertexNormals() }
+  dispose() { this.geo.dispose() }
+}
+
+// ---------------------------------------------------------------- a person
+export interface Look { cloak: string; lamp?: 'lit' | 'dark' | null; mask?: boolean; pose?: 'walk' | 'kneel'; heat?: number; scale?: number; cover?: number; coverCol?: string }
+const B = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'LeftArm', 'LeftForeArm', 'LeftHand', 'RightArm', 'RightForeArm', 'RightHand', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'RightUpLeg', 'RightLeg', 'RightFoot', 'LeftShoulder', 'RightShoulder'] as const
+type Bone = (typeof B)[number]
+let maskParts: THREE.BufferGeometry[] | null = null
+/** Cut the face out of the scanned marble bust and break it into plates. */
+async function maskGeometry() {
+  if (maskParts) return maskParts
+  const g = (await model('marble_bust_01')).scene; let src!: THREE.Mesh; g.traverse((o) => { if ((o as THREE.Mesh).isMesh) src = o as THREE.Mesh })
+  const b = bake(src); b.translate(0.007, 0, -0.03); b.rotateY(0.27); const P = b.attributes.position, I = b.index!, seeds = [new V(-0.055, 0.42, 0.09), new V(0.06, 0.385, 0.09), new V(-0.01, 0.305, 0.12)], out: number[][] = [[], [], []]
+  const c = new V(), v = new V()
+  for (let i = 0; i < I.count; i += 3) { c.set(0, 0, 0); for (let k = 0; k < 3; k++) c.add(v.fromBufferAttribute(P, I.getX(i + k))); c.divideScalar(3); if (c.y < 0.272 || c.z < 0.02) continue
+    let best = 0, bd = 9; seeds.forEach((s, k) => { const d = s.distanceTo(c) + Math.sin(c.y * 90 + c.x * 60) * 0.006; if (d < bd) { bd = d; best = k } }); out[best].push(I.getX(i), I.getX(i + 1), I.getX(i + 2)) }
+  maskParts = out.map((ix) => { const q = new THREE.BufferGeometry(); for (const k in b.attributes) q.setAttribute(k, b.attributes[k]); q.setIndex(ix); return q })
+  return maskParts
+}
+export class Figure {
+  root = new THREE.Group(); world = new THREE.Group(); pos = this.root.position; vel = new V(); yaw = Math.PI; yawTo = Math.PI
+  private mixer!: THREE.AnimationMixer; private acts: Record<string, THREE.AnimationAction> = {}; private bones = {} as Record<Bone, THREE.Object3D>; private cloak!: Cloak; private hood!: THREE.Group
+  private caps: Cap[] = []; private acc = 0; lantern: THREE.Group | null = null; light: THREE.PointLight | null = null; fire: THREE.Mesh | null = null; private lv = new V(); private lp = new V(); plates: THREE.Mesh[] = []; inner: THREE.Mesh | null = null
+  hold = 0; swing = 0; lamp = 1; private swingT = 9; kneel = 0; bow = 0; frozen = false; floor = 0; ground = 0; vy = 0; mats: THREE.MeshStandardMaterial[] = []; private phase = 0; onStep?: () => void; private fall: { m: THREE.Mesh; v: THREE.Vector3; w: THREE.Vector3; t: number }[] = []; offYaw = 0; headTurn = 0
+  constructor(public look: Look) {}
+  async build() {
+    const L = this.look, src = await model('body'), body = clone(src.scene) as THREE.Group; this.root.add(body); this.root.scale.setScalar(L.scale ?? 1)
+    const S = { cover: L.cover ?? 0, coverCol: L.coverCol, macro: 0.35 }
+    const cloth = scanned('rough_linen', { tint: L.cloak, normal: 1.5, side: THREE.DoubleSide, ...S }), under = scanned('rough_linen', { tint: '#1b1714', repeat: 3, ...S }); cloth.aoMap = null; under.aoMap = null
+    if (L.heat) { cloth.emissive.set('#ff3b12'); cloth.emissiveIntensity = L.heat * 0.12; cloth.emissiveMap = tex('noise') }
+    this.mats.push(cloth, under)
+    body.traverse((o) => { const n = o.name.replace('mixamorig', '').replace(':', '') as Bone; if ((B as readonly string[]).includes(n)) this.bones[n] = o; const m = o as THREE.SkinnedMesh; if (m.isSkinnedMesh) { m.material = under; m.castShadow = m.receiveShadow = true; m.frustumCulled = false } })
+    this.mixer = new THREE.AnimationMixer(body); for (const c of src.animations) { const a = this.mixer.clipAction(c); this.acts[c.name] = a; if (['idle', 'walk', 'run'].includes(c.name)) { a.play(); a.setEffectiveWeight(c.name === 'idle' ? 1 : 0) } }
+    this.cloak = new Cloak(cloth, L.pose === 'kneel' ? 0.05 : 0.42, L.pose === 'kneel' ? 0.4 : 0.2); this.world.add(this.cloak.mesh)
+    this.hood = new THREE.Group(); const h = new THREE.Mesh(kit.hood, cloth); h.castShadow = h.receiveShadow = true; this.hood.add(h); this.world.add(this.hood)
+    const dark = new THREE.Mesh(new THREE.SphereGeometry(0.118, 16, 12), new THREE.MeshBasicMaterial({ color: L.mask ? '#120a05' : '#020202' })); dark.position.set(0, 0.2, L.mask ? -0.045 : -0.02); dark.scale.set(1.0, 1.25, 0.95); this.hood.add(dark)
+    if (L.mask) {
+      const parts = await maskGeometry(), mm = (await prop('marble_bust_01', { macro: 0.25 })), mat = ((mm.children[0] as THREE.Mesh).material ?? null) as THREE.MeshStandardMaterial | null; let mt = mat; mm.traverse((o) => { if ((o as THREE.Mesh).isMesh) mt = (o as THREE.Mesh).material as THREE.MeshStandardMaterial })
+      const k = mt!.clone(); k.side = THREE.DoubleSide; k.roughness = 0.6; weather(k, { macro: 0.4 })
+      for (const p of parts) { const q = new THREE.Mesh(p, k); q.scale.setScalar(1.0); q.position.set(0, -0.2, 0.03); q.castShadow = true; this.hood.add(q); this.plates.push(q) }
+      this.inner = flame(0.34, 0, '#ff8c33'); this.inner.position.set(0, 0.17, 0.07); this.hood.add(this.inner)
+    }
+    if (L.lamp) {
+      const g = await prop('brass_diya_lantern', { macro: 0 }); this.lantern = new THREE.Group(); g.scale.setScalar(2.05); g.position.y = -0.38; this.lantern.add(g)
+      g.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; if (o.name.includes('chain')) m.visible = false; const k = m.material as THREE.MeshStandardMaterial; if (k.name.includes('glass')) { k.transparent = true; k.opacity = 0.25; k.emissive.set('#ff9a40'); k.emissiveIntensity = L.lamp === 'lit' ? 1.6 : 0; m.castShadow = false } if (k.name.includes('flame')) m.visible = false; this.mats.push(k) })
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.16, 6), new THREE.MeshStandardMaterial({ color: '#3a2b14', metalness: 1, roughness: 0.4 })); rod.position.y = -0.05; this.lantern.add(rod)
+      this.fire = flame(0.42, L.lamp === 'lit' ? 7 : 0); this.fire.position.y = -0.255; this.lantern.add(this.fire)
+      this.light = new THREE.PointLight('#ffb573', 0, 24, 1.6); this.light.position.y = -0.22; this.lantern.add(this.light); this.lamp = L.lamp === 'lit' ? 1 : 0; this.world.add(this.lantern)
+    }
+    const cap = (r: number) => { const c = { a: new V(), b: new V(), r }; this.caps.push(c); return c }
+    for (const r of [0.205, 0.17, 0.095, 0.08, 0.095, 0.085, 0.135, 0.11, 0.135, 0.11, 0.19, 0.16]) cap(r * (L.scale ?? 1))
+    this.kneel = L.pose === 'kneel' ? 1 : 0; return this
+  }
+  add(s: THREE.Scene) { s.add(this.root, this.world) }
+  place(x: number, y: number, z: number, yaw: number) { this.pos.set(x, y, z); this.yaw = this.yawTo = yaw; this.floor = this.ground = y; if (this.cloak) this.cloak.ready = false; this.lp.set(0, -9, 0); return this }
+  strike() { this.swingT = 0 }
+  get striking() { return this.swingT < 0.42 }
+  private e = new THREE.Euler(); private q = new THREE.Quaternion(); private qa = new THREE.Quaternion(); private w1 = new V(); private w2 = new V(); private m4 = new THREE.Matrix4()
+  /** Rotate a bone so it points along a direction given in the character's own space. */
+  private aim(b: THREE.Object3D, child: THREE.Object3D, dir: THREE.Vector3, k: number) {
+    if (k <= 0) return; b.updateWorldMatrix(true, true); b.getWorldPosition(this.w1); child.getWorldPosition(this.w2); const cur = this.w2.sub(this.w1).normalize(), want = dir.clone().applyQuaternion(this.root.quaternion).normalize()
+    const d = this.q.setFromUnitVectors(cur, want), id = this.qa.identity(); id.slerp(d, k); const wq = b.getWorldQuaternion(new THREE.Quaternion()).premultiply(id), pq = b.parent!.getWorldQuaternion(new THREE.Quaternion()).invert(); b.quaternion.copy(pq.multiply(wq))
+  }
+  update(dt: number, time: number, wind?: THREE.Vector3) {
+    if (this.frozen) return
+    const sp = Math.hypot(this.vel.x, this.vel.z) / (this.look.scale ?? 1), b = this.bones
+    let dy = this.yawTo - this.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); this.yaw += dy * (1 - Math.exp(-9 * dt)); this.root.rotation.y = this.yaw + this.offYaw
+    const wk = clamp(sp / 1.5), rn = clamp((sp - 2.2) / 1.8); const A = this.acts, k = 1 - Math.exp(-10 * dt), W = (n: string, w: number) => A[n].setEffectiveWeight(A[n].getEffectiveWeight() + (w - A[n].getEffectiveWeight()) * k)
+    W('idle', 1 - wk); W('walk', wk * (1 - rn)); W('run', rn); A.walk.timeScale = clamp(sp / 1.45, 0.6, 1.9); A.run.timeScale = clamp(sp / 4.6, 0.6, 1.3); this.mixer.update(dt)
+    const ph = (A.walk.time / A.walk.getClip().duration) % 1, half = Math.floor(ph * 2); if (half !== this.phase) { this.phase = half; if (sp > 0.5 && this.pos.y <= this.ground + 0.05) this.onStep?.() }
+    this.swingT += dt; const s = this.swingT, wind1 = s < 0.42 ? Math.sin(clamp(s / 0.42) * Math.PI) : 0
+    if (this.kneel > 0) { // on the knees, folded forward
+      this.root.children[0].position.y = -0.53 * this.kneel; this.root.updateMatrixWorld(true); this.aim(b.LeftUpLeg, b.LeftLeg, new V(0.12, -0.82, 0.62), this.kneel); this.aim(b.LeftLeg, b.LeftFoot, new V(0, -0.06, -1), this.kneel); this.aim(b.RightUpLeg, b.RightLeg, new V(-0.12, -0.82, 0.62), this.kneel); this.aim(b.RightLeg, b.RightFoot, new V(0, -0.06, -1), this.kneel)
+      this.aim(b.Spine, b.Spine2, new V(0, 1, 0.34), this.kneel); this.aim(b.Neck, b.Head, new V(0, 0.6, 0.9), this.kneel); this.aim(b.LeftArm, b.LeftForeArm, new V(0.35, -1, 0.35), this.kneel); this.aim(b.LeftForeArm, b.LeftHand, new V(-0.3, -0.35, 1), this.kneel)
+    } else {
+      this.aim(b.Spine, b.Spine2, new V(0, 1, 0.05 + wk * 0.05 + rn * 0.14 + this.bow * 0.5 - wind1 * 0.05), 0.75); if (this.bow > 0) this.aim(b.Neck, b.Head, new V(0, 1, 0.3 + this.bow * 0.7), 1)
+      this.aim(b.LeftArm, b.LeftForeArm, new V(0.28, -1, 0.1 + this.hold), 0.55)
+    }
+    if (this.lantern) { // the lamp arm
+      const sway = Math.sin(ph * Math.PI * 2) * 0.05 * wk, up = this.hold, sl = wind1
+      this.aim(b.RightArm, b.RightForeArm, new V(-0.42 + sl * 0.8, -0.86 + up * 0.75 + sl * 0.7, 0.42 + up * 0.5 + sl * 0.5), 1); this.aim(b.RightForeArm, b.RightHand, new V(-0.12 + sl * 0.9 + sway, 0.02 + up * 0.5 - sl * 0.4, 1), 1)
+    } else if (wind1 > 0) { this.aim(b.RightArm, b.RightForeArm, new V(-0.2, 0.1, 1), wind1); this.aim(b.RightForeArm, b.RightHand, new V(0.3, -0.1, 1), wind1) }
+    
+    this.root.updateMatrixWorld(true)
+    const g = (n: Bone, v: THREE.Vector3) => b[n].getWorldPosition(v), C = this.caps, sc = this.look.scale ?? 1
+    g('Hips', C[0].a); g('Spine1', C[0].b); g('Spine1', C[1].a); g('Neck', C[1].b); g('LeftArm', C[2].a); g('LeftForeArm', C[2].b); g('LeftForeArm', C[3].a); g('LeftHand', C[3].b); g('RightArm', C[4].a); g('RightForeArm', C[4].b); g('RightForeArm', C[5].a); g('RightHand', C[5].b)
+    g('LeftUpLeg', C[6].a); g('LeftLeg', C[6].b); g('LeftLeg', C[7].a); g('LeftFoot', C[7].b); g('RightUpLeg', C[8].a); g('RightLeg', C[8].b); g('RightLeg', C[9].a); g('RightFoot', C[9].b)
+    C[1].b.lerp(C[1].a, 0.25); C[10].a.copy(C[0].a); C[10].b.copy(C[6].b).add(C[8].b).multiplyScalar(0.5); C[11].a.copy(C[10].b); C[11].b.copy(C[7].b).add(C[9].b).multiplyScalar(0.5)
+    // neck frame: position from the neck bone, tilt from the spine, heading from the body
+    const neck = g('Neck', new V()), sp1 = g('Spine1', new V()), upv = neck.clone().sub(sp1).normalize(), fwd = new V(0, 0, 1).applyQuaternion(this.root.quaternion), rt = new V().crossVectors(upv, fwd).normalize(), f2 = new V().crossVectors(rt, upv)
+    this.m4.makeBasis(rt, upv, f2); this.q.setFromRotationMatrix(this.m4); this.m4.compose(neck.addScaledVector(upv, 0.02 * sc), this.q, new V(sc, sc, sc))
+    if (wind) this.cloak.wind.copy(wind)
+    this.acc = Math.min(this.acc + dt, 0.05); const h = 1 / 90; let did = false; while (this.acc >= h) { this.cloak.step(this.m4, C, h, this.floor, time); this.acc -= h; did = true } if (did) this.cloak.publish()
+    b.Head.scale.setScalar(0.001); const head = g('Head', new V()), hu = head.clone().sub(neck); if (this.headTurn) f2.applyAxisAngle(upv, this.headTurn)
+    const hv = upv.clone().lerp(hu.clone().normalize(), 0.55).normalize(), hx = new V().crossVectors(hv, f2).normalize(), hz = new V().crossVectors(hx, hv), hq = this.q.setFromRotationMatrix(new THREE.Matrix4().makeBasis(hx, hv, hz)); this.hood.position.copy(neck).addScaledVector(hu, 0.15).addScaledVector(upv, 0.0); this.hood.quaternion.slerp(hq, this.lp.y < -8 ? 1 : 1 - Math.exp(-14 * dt)); this.hood.scale.setScalar(sc)
+    if (this.lantern) { // a pendulum on the hand
+      const hand = g('RightHand', new V()).addScaledVector(fwd, 0.07 * sc); if (this.lp.y < -8) { this.lp.copy(hand); this.lp.y -= 0.3; this.lv.set(0, 0, 0) }
+      this.lv.y -= 9.8 * dt; this.lv.multiplyScalar(Math.exp(-1.6 * dt)); const o = this.lp.clone(); this.lp.addScaledVector(this.lv, dt); const d = this.lp.clone().sub(hand).setLength(0.3 * sc); this.lp.copy(hand).add(d); if (dt > 0) this.lv.copy(this.lp).sub(o).divideScalar(dt).clampLength(0, 4)
+      this.lantern.position.copy(hand); this.lantern.quaternion.setFromUnitVectors(new V(0, -1, 0), d.normalize()).multiply(this.qa.setFromAxisAngle(new V(0, 1, 0), this.yaw)); this.lantern.scale.setScalar(sc)
+      const fl = (0.86 + 0.1 * Math.sin(time * 11) + 0.07 * Math.sin(time * 23.7)) * this.lamp; this.light!.intensity = damp(this.light!.intensity, fl * 46, 12, dt || 0.016); (this.fire!.material as THREE.ShaderMaterial).uniforms.p.value = 7 * this.lamp
+    }
+    for (const x of this.fall) { x.t += dt; x.v.y -= 6 * dt; x.m.position.addScaledVector(x.v, dt); x.m.rotation.x += x.w.x * dt; x.m.rotation.y += x.w.y * dt; if (x.m.position.y < this.floor + 0.02) { x.m.position.y = this.floor + 0.02; x.v.set(0, 0, 0); x.w.set(0, 0, 0) } }
+    if (this.inner) { const u = (this.inner.material as THREE.ShaderMaterial).uniforms, n = this.plates.filter((p) => p.parent === this.hood).length; u.p.value = damp(u.p.value, [5, 2.2, 0.9, 0][n] ?? 0, 2, dt) }
+  }
+  /** One plate of the marble face breaks off and falls. */
+  crack() { const p = this.plates.find((x) => x.parent === this.hood); if (!p) return null; this.world.attach(p); const c = new V(); p.geometry.computeBoundingSphere(); const f = new V(0, 0, 1).applyAxisAngle(new V(0, 1, 0), this.yaw); this.fall.push({ m: p, v: f.multiplyScalar(0.7).add(new V((Math.random() - 0.5) * 0.8, 1.2, 0)), w: new V(Math.random() * 3 + 1, Math.random() * 3 - 1.5, 0), t: 0 }); return p.localToWorld(c.copy(p.geometry.boundingSphere!.center)) }
+  get chest() { return this.bones.Spine2.getWorldPosition(new V()) }
+  get face() { return this.hood.localToWorld(new V(0, 0.19, 0.1)) }
+  opacity(o: number) { for (const m of this.mats) { m.transparent = o < 1; m.opacity = o } this.root.visible = this.world.visible = o > 0.01 }
+  /** Let the cloth settle, then stop simulating it. */
+  freeze(n = 90) { for (let i = 0; i < n; i++) this.update(1 / 45, i / 45, new V()); this.frozen = true }
+  /** Bake the settled pose into one static mesh, so a whole crowd costs one draw call. */
+  static(): THREE.BufferGeometry {
+    const P: number[] = [], N: number[] = [], U: number[] = [], v = new V(), n = new V(), push = (g: THREE.BufferGeometry, f: (i: number, v: THREE.Vector3, n: THREE.Vector3) => void, k: number) => { const ix = g.index!; for (let i = 0; i < ix.count; i++) { const j = ix.getX(i); f(j, v, n); P.push(v.x, v.y, v.z); N.push(n.x, n.y, n.z); const u = g.attributes.uv; U.push(u ? u.getX(j) * k : 0, u ? u.getY(j) * k : 0) } }
+    const inv = new THREE.Matrix4().makeTranslation(-this.pos.x, -this.pos.y, -this.pos.z), M = (o: THREE.Object3D) => { o.updateWorldMatrix(true, false); return inv.clone().multiply(o.matrixWorld) }
+    const c = this.cloak.mesh.geometry, cm = M(this.cloak.mesh); push(c, (i, a, b) => { a.fromBufferAttribute(c.attributes.position, i).applyMatrix4(cm); b.fromBufferAttribute(c.attributes.normal, i) }, 1)
+    const h = this.hood.children[0] as THREE.Mesh, hm = M(h), nm = new THREE.Matrix3().getNormalMatrix(hm); push(h.geometry, (i, a, b) => { a.fromBufferAttribute(h.geometry.attributes.position, i).applyMatrix4(hm); b.fromBufferAttribute(h.geometry.attributes.normal, i).applyMatrix3(nm).normalize() }, 1)
+    this.root.traverse((o) => { const m = o as THREE.SkinnedMesh; if (!m.isSkinnedMesh) return; push(m.geometry, (i, a, b) => { m.getVertexPosition(i, a); a.applyMatrix4(m.matrixWorld).applyMatrix4(inv); b.set(0, 1, 0) }, 3) })
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); return g
+  }
+  remove() { this.root.removeFromParent(); this.world.removeFromParent(); this.cloak.dispose() }
+}
+void air

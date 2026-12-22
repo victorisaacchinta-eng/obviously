@@ -14,7 +14,7 @@
 <link rel="stylesheet" href="/src/style.css">
 </head>
 <body>
-<canvas id="stage" aria-label="The Sevenfold, a side-on adventure"></canvas>
+<canvas id="stage" aria-label="The Sevenfold, a third-person adventure"></canvas>
 <div id="vignette"></div><div id="flash"></div>
 
 <div id="realm" class="layer"><h2 id="rname"></h2><p id="rline"></p></div>
@@ -24,8 +24,8 @@
 <button id="mute" type="button" aria-label="Sound on or off">Sound on</button>
 
 <div id="touch" aria-hidden="true">
-  <div><button data-act="left">&#8592;</button><button data-act="right">&#8594;</button></div>
-  <div><button data-act="later" id="tlater">Later</button><button data-act="hold">Hold</button><button data-act="strike">Strike</button><button data-act="jump">Jump</button></div>
+  <div id="pad"><i></i></div>
+  <div><button data-act="later">Later</button><button data-act="jump">Jump</button><button data-act="hold">Light</button><button data-act="strike">Strike</button></div>
 </div>
 
 <section id="ask" class="layer" role="dialog" aria-modal="true" aria-labelledby="question">
@@ -52,8 +52,8 @@
     <h1>The Sevenfold</h1>
     <p>The final boss is, obviously, you.</p>
     <button id="begin" type="button" disabled>Lighting the lamp</button>
-    <p class="keys"><kbd>A</kbd><kbd>D</kbd> walk <kbd>Space</kbd> jump <kbd>J</kbd> strike <kbd>S</kbd> hold</p>
-    <p class="small">About seven minutes. Best with sound. You will be asked honest questions, and you may always say nothing. What you type is sent to an AI to shape your game. We don't store it.</p>
+    <p class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk <kbd>J</kbd> strike <kbd>E</kbd> hold out the lamp</p>
+    <p class="small">Mature themes. About ten minutes, best with sound. It will ask you hard, personal questions, and you may always say nothing. What you type is sent to an AI to shape your game. We don't store it.</p>
   </div>
 </section>
 
@@ -62,6 +62,7 @@
     <h2>The sun moved.</h2>
     <p class="lead">These were the only three things standing between you and morning.</p>
     <div id="ledger"></div>
+    <p class="lead" id="note"></p>
     <p class="lead" id="endline">Say one of them out loud tonight, to someone who will not laugh.</p>
     <div class="row"><button id="again" type="button">Walk it again</button><button id="ideas" type="button" class="quiet">Ideas behind this</button></div>
     <div id="ideatext" hidden>
