@@ -697,7 +697,7 @@ let part: null | { f: () => Promise<unknown>; end: (v: unknown) => void; was: Re
 function play<T>(f: () => Promise<T>) { return new Promise<T>((end) => { part = { f, end: end as (v: unknown) => void, was: state() }; run() }) }
 function run() { const p = part!, my = life.n; void p.f().then((v) => { if (my === life.n) p.end(v) }, (e) => { console.error(e); $('line').textContent = 'Something broke. Press Esc and start this part again.'; $('line').classList.add('on'); loaded = true }) }
 function pause(on: boolean) {
-  if (!playing || on === paused) return; paused = on; pausedAt = performance.now(); freeze(on); sound.hold(on); ui.show('pause', on); input.flush(); input.turn.x = input.turn.y = 0
+  if (!playing || on === paused) return; paused = on; pausedAt = performance.now(); freeze(on); sound.hold(on); ui.show('pause', on); document.body.classList.toggle('paused', on); input.flush(); input.turn.x = input.turn.y = 0
   if (on) { input.free(); $('pausewhere').textContent = given === oracle.NOTHING ? '' : `You keep putting off ${given.name}. ${soFar(done.size)}.`; ($('restart') as HTMLButtonElement).hidden = !part || !loaded; $('resume').focus({ preventScroll: true }) } else if (input.enabled) input.grab()
 }
 /** The same part from its door, with everything it changed put back. */
