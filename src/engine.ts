@@ -343,7 +343,7 @@ export class World {
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = THREE.LinearSRGBColorSpace; r.info.autoReset = true
     aniso = Math.min(8, r.capabilities.getMaxAnisotropy()); this.film = new Film(r); this.pmrem = new THREE.PMREMGenerator(r)
     air.tNoise.value = tex('noise'); air.tCover.value = tex('snow_02_d', true)
-    const d = r.getContext().getExtension('WEBGL_debug_renderer_info'); this.card = d ? String(r.getContext().getParameter(d.UNMASKED_RENDERER_WEBGL)) : 'not told by the browser'; r.shadowMap.autoUpdate = false
+    const d = r.getContext().getExtension('WEBGL_debug_renderer_info'); this.card = d ? String(r.getContext().getParameter(d.UNMASKED_RENDERER_WEBGL)) : 'not told by the browser'; this.soft = /swiftshader|llvmpipe|software|basic render/i.test(this.card); r.shadowMap.autoUpdate = false
     const s = this.sun; s.castShadow = true; s.shadow.mapSize.setScalar(2048); s.shadow.bias = -0.0004; s.shadow.normalBias = 0.05; s.shadow.radius = 3
     addEventListener('resize', () => this.resize()); this.resize()
   }
@@ -380,7 +380,7 @@ export class World {
       if (!q.of) { q.l.intensity = 0; return } q.l.color.copy(q.of.color); q.l.distance = q.of.distance; q.l.decay = q.of.decay; q.l.intensity = q.of.intensity * Math.max(0, q.k); q.l.position.setFromMatrixPosition(q.of.matrixWorld) })
   }
   // ---- how rich the picture is, and who decides
-  card = ''; told: string[] = []; level = 0; size = [0, 0]; quality: Quality = 'auto'; fps = 60; slowest = 0; private f = 0
+  card = ''; soft = false; told: string[] = []; level = 0; size = [0, 0]; quality: Quality = 'auto'; fps = 60; slowest = 0; private f = 0
   private acc = 0; private n = 0; private worst = 0; private settle = 2; private low = 0; private good = 0; private roof = 0; private trial = 0; private hold = 0; private tried: { from: number; fps: number } | null = null
   private to(n: number) {
     n = Math.max(0, Math.min(STEPS.length - 1, n)); const q = STEPS[n], F = this.film, sh = this.sun.shadow; this.level = n; F.useAO = q.ao; F.msaa = q.msaa; F.useDof = q.dof; F.useRays = q.rays; view.near = q.near
@@ -393,7 +393,7 @@ export class World {
   private cost(k: number) { const g = this.renderer.getContext(), px = new Uint8Array(4), t = performance.now(); for (let i = 0; i < k; i++) this.render(0); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); return (performance.now() - t) / k }
   /** While the title is on the screen: draw a few pictures, and start on the richest step this machine can hold. */
   probe() {
-    if (this.quality !== 'auto') return; this.to(2); this.cost(2); const time = (n: number) => { this.to(n); this.cost(2); const first = this.cost(3), t = first > 60 ? first : this.cost(8); this.told.push(`${n}: ${t.toFixed(1)}`); return t }
+    if (this.quality !== 'auto') return; if (this.soft) { this.to(STEPS.length - 1); return } this.to(2); this.cost(2); const time = (n: number) => { this.to(n); this.cost(2); const first = this.cost(3), t = first > 60 ? first : this.cost(8); this.told.push(`${n}: ${t.toFixed(1)}`); return t }
     const mid = time(2); if (mid < 9) { if (time(0) > 12 && time(1) > 12) this.to(2) } else if (mid > 12.5) for (let n = 3; n < STEPS.length && time(n) > (n === 5 ? 27 : 14); n++);
   }
   /** Once a second: a step down when it is not smooth, and slowly a step up when there is room. A step that turned out too heavy is not tried again. When a poorer picture did not make it faster, something else holds it down, like a laptop that saves battery, so the better picture comes back. */
