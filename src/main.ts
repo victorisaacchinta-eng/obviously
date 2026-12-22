@@ -389,8 +389,19 @@ async function wrath() {
       here.stopped = true; let held = 0, waited = 0; ui.call(learned ? 'Stop hitting. Hold {hold}.' : 'Stop hitting them. Hold {hold}.', 'stop'); hush(1.2)
       brake = (real) => { waited += real; held = input.held.has('hold') ? held + real : 0; if (held < 0.4 && waited < 6) return true; ui.call(held >= 0.4 ? 'Keep holding. Let him swing.' : 'Hitting only feeds them. Hold {hold}.', 'loud'); const q = alive().sort((a, b) => far(a) - far(b))[0]; if (q && held >= 0.4) swing(q, 0.6); return false }
     } else if (here.sealed && !fed) ui.call('Hitting only feeds them. Hold {hold}.', 'loud')
+    else if (blows === 1 && !learned) demo()
     else if (here.blows === 1 && !learned) { ui.call('You hit him. Now there are two.', 'soft'); slow = 0.8 }
     else ui.call('Every hit makes another one. Hold {hold} and let him swing.', 'loud')
+  }
+  /** The first time he is hit, everything stops until it has been read: what happened, why, and what to do. Then one of them goes out, so it can be seen that it works. */
+  let calm = false
+  const demo = () => {
+    let waited = 0; hush(1.4); ui.call('You hit him. Now there are two.', 'stop')
+    brake = (real) => { const was = waited; waited += real; if (waited < 1.6) return true; if (was < 1.6) ui.call('Anger grows every time you hit it.', 'stop'); if (waited < 3.5) return true
+      ui.call('Stand still, or hold {hold}, and it fades.', 'loud'); calm = true; const list = alive().sort((a, b) => far(a) - far(b)), q = list[list.length - 1]; if (!q) return false
+      list.forEach((e) => { e.mode = 'wait'; e.t = 99; e.f.release(0.2) }); you.locked = true; poseHold = 1; hero.yawTo = Math.atan2(q.x - you.x, q.z - you.z); const d = far(q) || 1, ux = (q.x - you.x) / d, uz = (q.z - you.z) / d, y = hero.pos.y, mx = (you.x + q.x) / 2, mz = (you.z + q.z) / 2
+      shot([mx + uz * 3.1 - ux * 0.5, y + 1.65, mz - ux * 3.1 - uz * 0.5], [mx, y + 1.3, mz], 4, [mx + uz * 2.7, y + 1.5, mz - ux * 2.7], [mx, y + 1.25, mz], 6); camera(0, true) // from the side, so both can be seen
+      after(1.5, () => { sound.play('light'); burnOut(q, 0.5) }); after(4, () => { poseHold = 0; calm = false; you.locked = false; cam.shot = null; alive().forEach((e, i) => { e.t = 0.9 + i * 0.5 }); ui.call('You stopped, and he faded. Now the other one.', 'loud'); since = 0 }); return false }
   }
   const land = (q: Foe) => {
     if (q.mode === 'fade' || fallen) return
@@ -414,7 +425,7 @@ async function wrath() {
   tick = (dt) => {
     since += dt; if (!fallen) resolve = Math.min(1, resolve + dt * 0.03); ui.meter('Your strength', you.locked || !active ? null : resolve); ui.count('Angry men', you.locked || !active ? null : alive().length); you.speed = 0.7 + 0.3 * resolve
     const back = active ? 1 : 0; cam.dist = damp(cam.dist, 4.4 + back * 1.3, 2.6, dt); cam.side = damp(cam.side, 0.85 + back * 1.45, 2.6, dt); cam.high = damp(cam.high, 1.85 + back * 1.1, 2.6, dt); cam.aim = damp(cam.aim, 2 - back * 0.9, 2.6, dt)
-    hero.ready = damp(hero.ready, active ? 1 : 0, 7, dt); hero.brace = damp(hero.brace, you.guard > 0.3 ? 1 : 0, 14, dt)
+    hero.ready = damp(hero.ready, active ? 1 : 0, 7, dt); hero.brace = damp(hero.brace, you.guard > 0.3 || calm ? 1 : 0, 14, dt)
     if (!active && gi < groups.length && you.z < groups[gi][0] + 11) {
       active = true; here = { blows: 0, sealed: false, stopped: false }; plan(); since = 0; const [z, n] = groups[gi]
       for (let i = 0; i < n; i++) { const q = spawn(clamp(you.x + (i - (n - 1) / 2) * 2.6, -17, 17), Math.min(z - 1, you.z - 7), { t: 1.7 + i * 0.35 }); after(i * 0.3, () => q?.f.play('roar', { from: 0.1, speed: 1.15, fade: 0.2 })) } sound.play('split'); sound.effort('shade', 1); sting('hook', 0.7)
