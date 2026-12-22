@@ -22,6 +22,7 @@
 <p id="hint"></p>
 <p id="call" role="status"></p>
 <div id="count"></div>
+<p id="mark" aria-hidden="true"></p>
 <div id="bars" aria-hidden="true"><i></i><i></i></div>
 <section id="choose" class="layer" role="dialog" aria-label="A question"></section>
 <div id="meter"><span id="mlabel"></span><i><b id="mfill"></b></i><span id="mtext"></span></div>
@@ -36,6 +37,7 @@
   <form id="askform" onsubmit="return false">
     <p id="kicker"></p>
     <h2 id="question"></h2>
+    <p id="help"></p>
     <label class="field"><span id="prefix"></span><textarea id="answer" rows="2" maxlength="280" autocomplete="off"></textarea></label>
     <div class="row"><button id="send" type="submit">Say it</button><button id="skip" type="button" class="quiet">I'd rather not say</button></div>
   </form>

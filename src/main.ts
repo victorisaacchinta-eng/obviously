@@ -67,6 +67,10 @@ function move(dt: number) {
 }
 let poseHold = 0, focus: null | (() => THREE.Vector3) = null
 const others: Figure[] = []
+/** Put words beside someone's head. */
+const beside = (f: Figure, html: string, hot = false, up = 0.35) => { if (!html) { ui.mark(''); return } const c = world.cam, p = f.face.clone(); p.y += up; const r = new V(1, 0, 0).applyQuaternion(c.quaternion).multiplyScalar(0.95); p.add(r); const q = p.project(c), away = q.z > 1 ? -1 : 1; ui.mark(html, 0.5 + (q.x * away) / 2, away < 0 ? 0.72 : 0.5 - q.y / 2, hot) }
+/** Two bodies cannot stand in the same place. */
+function shove(x: number, z: number, r = 0.95) { const dx = you.x - x, dz = you.z - z, d = Math.hypot(dx, dz) || 0.01; if (d < r) { you.x = x + (dx / d) * r; you.z = z + (dz / d) * r } }
 function warp(x: number, z: number, yaw = Math.PI) { you.x = x; you.z = z; you.vx = you.vz = you.y = you.vy = 0; hero.place(x, groundY(x, z), z, yaw) }
 async function walkTo(x: number, z: number, sp = 0.6) { // the game walks for a moment
   you.locked = true; await until(() => { const dx = x - you.x, dz = z - you.z, d = Math.hypot(dx, dz); if (d < 0.12) { auto = null; return true } auto = { x: (dx / d) * Math.min(1, d) * sp * 4.3, z: (dz / d) * Math.min(1, d) * sp * 4.3 }; return false }, 9)
@@ -107,6 +111,7 @@ function carved(text: string, w: number, h: number, ink = 'rgba(12,14,18,.92)', 
 
 // ---------------------------------------------------------------- scenes
 async function enter(place: sets.Place, y: (x: number, z: number) => number, look: Partial<typeof you>) {
+  ui.mark(''); ui.call(''); ui.count('', null); brake = null; slow = 0; Object.assign(cam, { dist: 4.4, side: 0.85, high: 1.85, aim: 2 })
   for (const o of others.splice(0)) o.remove(); blocks = []; tick = () => {}; auto = null; cam.shot = null; focus = null; poseHold = 0; world.sky.u.stars.value = 0
   Object.assign(you, { speed: 1, heavy: 0, face: null, stun: 0, locked: true, minX: -4, maxX: 4, minZ: -200, maxZ: 6 }, look); world.clear(); groundY = y; hero.add(world.scene); hero.offYaw = 0; hero.bow = 0; hero.lamp = 1; input.flush()
   bits.add(); prints.clear(); soft = place === 'shore' || place === 'sloth' || place === 'wrath'; prints.col.set(place === 'sloth' ? '#3a4a60' : '#0c0a09'); world.scene.add(dust.pts, sparks.pts, prints.mesh); sound.setMood(place === 'crossing' || place === 'void' ? 'self' : place); posts = []; bound = null; folk.length = 0; marks.length = 0; orbit.yaw = orbit.pitch = 0; cam.yaw = 0; assist = place !== 'crossing'; input.fresh = false; input.look.x = input.look.y = 0; shatter.add()
@@ -356,6 +361,7 @@ async function wrath() {
       ui.call(learned || falls ? 'Hold {hold} when he swings' : '{strike} &nbsp; or hold {hold} to stand your ground', 'soft')
     }
     if (input.tapped('strike') && !you.locked && !hero.striking && you.stun <= 0) { const q = alive().sort((a, b) => far(a) - far(b))[0], reach = q && far(q) < 3.1; if (reach && far(q) > 2.1) hero.strike('lunge', 1.5, 0.36); else hero.strike(); sound.play('swing'); sound.effort('swing'); if (reach) { const d = far(q) || 1; hero.yawTo = Math.atan2(q.x - you.x, q.z - you.z); if (d > 1.7) { you.vx += ((q.x - you.x) / d) * (d - 1.5) * 6; you.vz += ((q.z - you.z) / d) * (d - 1.5) * 6 } after(0.18, () => land(q)) } }
+    const about = foes.filter((e) => e.mode === 'wind').sort((a, b) => a.t - b.t)[0]; if (about && active && !fallen && !you.locked && (learned || falls || here.blows > 0 || about.t < 0.6)) beside(about.f, you.guard > 0.4 ? 'Keep holding' : '{hold}hold', you.guard < 0.4); else ui.mark('')
     const near = alive().sort((a, b) => far(a) - far(b))[0]; you.face = near ? Math.atan2(near.x - you.x, near.z - you.z) : null
     const pressing = () => foes.filter((e) => e.mode === 'wind' || e.mode === 'hit').length, most = alive().length > 2 ? 2 : 1
     for (const q of foes) {
@@ -372,7 +378,7 @@ async function wrath() {
         if (q.t < 0) { q.mode = 'hit'; q.t = 0.8; q.f.tempo = 1.15; strikeYou(q) }
       } else if ((q.mode === 'hit' || q.mode === 'reel') && q.t < 0) { q.mode = 'come'; q.t = 0 }
       q.kx *= Math.exp(-5 * dt); q.kz *= Math.exp(-5 * dt); if (Math.hypot(q.kx, q.kz) > 1.5) vx = vz = 0
-      q.x = clamp(q.x + (vx + q.kx) * dt, -19, 19); q.z += (vz + q.kz) * dt; q.f.vel.set(vx, 0, vz); q.f.pos.set(q.x, sets.fieldY(q.x, q.z), q.z); q.f.floor = q.f.ground = q.f.pos.y
+      q.x = clamp(q.x + (vx + q.kx) * dt, -19, 19); q.z += (vz + q.kz) * dt; if (!gone && !fallen && !you.locked) shove(q.x, q.z); q.f.vel.set(vx, 0, vz); q.f.pos.set(q.x, sets.fieldY(q.x, q.z), q.z); q.f.floor = q.f.ground = q.f.pos.y
     }
     for (let i = foes.length - 1; i >= 0; i--) if (foes[i].mode === 'fade' && foes[i].op < 0.03) { foes[i].f.opacity(0); foes[i].f.frozen = true; foes.splice(i, 1) }
     if (active && !foes.length) { active = false; gi++; since = 9; ui.call(''); if (fallen) rise(); else { resolve = Math.min(1, resolve + 0.4); if (gi < 3) void ui.say(['The field is quieter.', 'You can hear your own breath.'][gi - 1], 2800) } }
@@ -403,10 +409,11 @@ async function crossing(): Promise<Way> {
   solid(0, 0, 2.35, () => !all); set.hooks.forEach((_, n) => { const a = (n / 8) * Math.PI * 2 + Math.PI / 8; solid(Math.cos(a) * 14.5, Math.sin(a) * 14.5, 0.5) }); for (let n = 0; n < 12; n++) { const a = (n / 12) * Math.PI * 2 + Math.PI / 12; solid(Math.cos(a) * 19, Math.sin(a) * 19, 2.0) }
   bound = (x, z) => { const d = Math.hypot(x, z), a = Math.atan2(x, z), door = Math.min(...[[-1, 0], [0, -1], [1, 0]].map(([p, q]) => Math.abs(Math.atan2(Math.sin(a - Math.atan2(p, q)), Math.cos(a - Math.atan2(p, q)))))), lim = door < 0.14 ? 24.6 : 21.4; return d > lim ? [(x / d) * lim, (z / d) * lim] : [x, z] }
   const v = await other({ cloak: '#4b4a45', lamp: 'lit', mask: true, scale: 0.94 }, 3.6, 1.6, 0); solid(3.6, 1.6, 0.45); writing(WRITINGS.crossing[0], -10.2, 2.7, 18.2, Math.PI - 0.45, 3.2); writing(WRITINGS.crossing[1], 13.0, 2.7, -13.0, -Math.PI / 4 - Math.PI / 2 + Math.PI / 2, 2.8)
-  let way: Way | null = null, spoke = false, near8 = false; const open = set.doors.filter((d) => !done.has(d.id)); goal = all ? [0, 0] : [open[0].x, open[0].z]
+  let way: Way | null = null, spoke = false, near8 = false, shut = false; const open = set.doors.filter((d) => !done.has(d.id)); goal = all ? [0, 0] : [open[0].x, open[0].z]
   tick = (dt) => {
     set.bell.rotation.z = Math.sin(world.time * 0.9) * 0.05 * (1 + swing * 6); swing = Math.max(0, swing - dt * 0.25); v.yawTo = Math.atan2(you.x - v.pos.x, you.z - v.pos.z); if (all) set.wl.intensity = 150 + Math.sin(world.time * 1.7) * 40
     if (you.locked) return; for (const d of open) if (Math.hypot(you.x - d.x, you.z - d.z) < 2.4) way = d.id; if (all && Math.hypot(you.x, you.z) < 1.7) way = 'self'
+    const by = Math.hypot(you.x, you.z) < 3.6; if (!all && by !== shut) { shut = by; ui.hint(by ? `The well is shut. ${3 - done.size === 1 ? 'One door is' : `${3 - done.size} doors are`} still dark to you` : '') }
     const h = set.hooks[1]; if (!near8 && !all && Math.hypot(you.x - h.x, you.z - h.z) < 3.4) { near8 = true; void ui.say('An empty hook. The iron is worn smooth, at exactly the height of your hand.', 4600) } }
   let swing = 0; music({ behind: 0.36 }, { rate: 0.9, tone: 4200, fade: 6 })
   const see = () => shot(all ? [9, 3.4, 11] : [-5, 9.5, 15.5], all ? [0, 1, 0] : [1, 5, -14], 7, all ? [3.6, 2.6, 6.4] : [-2.4, 3.2, 13.5], all ? [0, 0.6, 0] : [0, 3.8, -14], 9)
@@ -419,7 +426,7 @@ async function crossing(): Promise<Way> {
   if (!D || !spoke) { spoke = true; await walkTo(D ? (all ? 3.4 : you.x * 0.55) : 2.6, D ? (all ? 5 : you.z * 0.55) : 5.6, D ? 0.8 : 0.7); const L = done.size, lines = L === 0 ? VESPER.first : [VESPER.after[L - 1]]; hero.yawTo = Math.atan2(v.pos.x - you.x, v.pos.z - you.z); await until(() => false, 0.35)
     if (L === 0) { stage(true); face(v, 1); await ui.say(lines[0], 2800, 'Vesper'); face(v, -1, 1.8); await ui.say(lines[1], 3200, 'Vesper'); face(v, 1, 1.3); const c = VESPER.choices[await choose('Vesper', VESPER.ask, VESPER.choices.map((x) => x.say), 'b4')]; told.push({ name: 'Vesper', told: c.told }); mine(v); await secs(1.2); face(v, -1, 1.25); await ui.say(c.reply, 3000, 'Vesper'); shot([4, 3, 10], [0, 4, -20], 7, [1, 3.4, 8], [0, 4, -20], 9); camera(0, true); await ui.say(lines[2], 5200, 'Vesper') }
     else { stage(true); face(v, 1, 1.4); await ui.say(lines[0], 4200, 'Vesper') } stage(false) }
-  orbit.yaw = cam.yaw = 0; ui.bars(false); you.locked = false; toast(all ? 'The well is open' : done.size ? 'Choose the next door' : 'Choose a door. {look}')
+  orbit.yaw = cam.yaw = 0; ui.bars(false); you.locked = false; toast(all ? 'The well is open. Step into the light' : done.size ? 'Choose the next door' : 'Choose a door. {look}')
   await until(() => way !== null); const w = way as unknown as Way; goal = null; you.locked = true; ui.hint(''); sound.play('bell'); hush(2)
   if (w === 'self') { ui.bars(true); shot([2.4, 5.5, 3.2], [0, 0.2, 0], 2.4, [0.6, 6.5, 0.8], [0, 0.2, 0], 5); await walkTo(0, 0, 0.5); hero.pos.y = 0; const t0 = world.time; const o = tick; tick = (dt) => { o(dt); hero.pos.y = -Math.pow(world.time - t0, 2) * 2.4 }; ui.flash('light'); await secs(0.8) }
   else { const d = set.doors.find((q) => q.id === w)!, b = Math.hypot(d.x, d.z); ui.bars(true); shot([d.x * (1 - 6 / b) + 1.2, 1.5, d.z * (1 - 6 / b) + 1.2], [d.x, 2.6, d.z], 2.6, [d.x * (1 - 1.6 / b), 2.0, d.z * (1 - 1.6 / b)], [d.x * 1.2, 2.6, d.z * 1.2], 4); void walkTo(d.x * 1.06, d.z * 1.06, 0.6); await secs(1.7); punch = 1.4; ui.flash('light') }
@@ -435,36 +442,66 @@ async function passage(w: Way) {
 }
 
 // ================================================================ The Self
+/** Why the mask held, in plain words, so the next answer can be better. */
+const held = (v: { named: boolean; owned: boolean; blamed: boolean }, a: string | null) => !a ? 'You said nothing. The mask likes that best.' : v.blamed ? 'The mask held. You put it on someone else.' : !v.named ? 'The mask held. You did not say what you did.' : 'The mask held. Say it as yours: start with “I”.'
 async function self() {
-  await enter('self', () => 0, { minX: -7, maxX: 7, minZ: -14, maxZ: 9 }); const set = await sets.buildSelf(world); warp(0, 7); wind.set(0.4, 0, 0.3)
-  const o = await other({ cloak: '#b9b3aa', lamp: 'dark', mask: true, armour: true, sword: true }, 0, -16, 0); let ox = 0, oz = -16, mode: 'mirror' | 'still' | 'wind' | 'lunge' | 'back' | 'gone' = 'mirror', t = 0, guards = 0, stepT = 0
+  await enter('self', () => 0, { minX: -14, maxX: 14, minZ: -17, maxZ: 11 }); const set = await sets.buildSelf(world); warp(0, 7); wind.set(0.4, 0, 0.3)
+  // You both fight inside one ring of shallow water. Neither of you can back out of reach of the other.
+  const RING = 11.5, MID = -3; let deep = 0; bound = (x, z) => { const d = Math.hypot(x, z - MID); if (d <= RING) return [x, z]; deep = 1.6; return [(x / d) * RING, ((z - MID) / d) * RING + MID] }
+  const o = await other({ cloak: '#b9b3aa', lamp: 'dark', mask: true, armour: true, sword: true, fighter: true }, 0, -9, 0)
+  let ox = 0, oz = -9, kx = 0, kz = 0, mode: 'mirror' | 'near' | 'wind' | 'hit' | 'reel' | 'open' | 'gone' = 'mirror', t = 0, guards = 0, need = 1, stepT = 0, resolve = 1, side = 1, fallen = false, quick = 0.95, told1 = false, quiet = 0
+  const dist = () => Math.hypot(you.x - ox, you.z - oz) || 0.01, rows = Math.max(1, ledger.length); let cracked = 0
   const key = new THREE.PointLight('#ffb070', 0, 9, 1.5), rim = new THREE.PointLight('#9fc0ff', 26, 14, 1.4); world.scene.add(key, rim); let glow = 0
-  tick = (dt) => { t -= dt; stepT -= dt; const sp = Math.hypot(you.vx, you.vz); if (sp > 0.6 && stepT < 0) { stepT = 0.42; set.ripple(you.x, you.z, 0.7) }
-    let vx = 0, vz = 0; const dx = you.x - ox, dz = you.z - oz, d = Math.hypot(dx, dz)
-    if (mode === 'mirror') { vx = clamp((you.x - ox) * 3, -4, 4); const w = -you.z - 1; vz = clamp((w - oz) * 1.4, -3, 3) }
-    if (mode === 'wind' && t < 0) { mode = 'lunge'; t = 0.6; o.strike(); sound.play('swing'); setTimeout(() => { if (you.guard > 0.55) { guards++; sound.play('guard'); sound.effort('hold'); world.shake = 0.6; sparks.burst(hero.lantern!.position, 40, 3.4, 0.1); ui.flash('warm') } else { sound.play('hurt'); sound.effort('hurt'); ui.flash('hurt'); world.shake = 1; you.stun = 0.5; you.vz += 6 } mode = 'back'; t = 0.9; set.ripple(you.x, you.z, 1.6) }, 210) }
-    if (mode === 'lunge') { const k = Math.min(9, d * 6); if (d > 1.6) { vx = (dx / d) * k; vz = (dz / d) * k } } if (mode === 'back') { vz = -3.2; if (t < 0) mode = 'still' }
-    you.face = Math.atan2(ox - you.x, oz - you.z); glow = damp(glow, you.locked ? 1 : 0.25, 2, dt); key.position.set(ox - 0.75, 1.25, oz + 1.25); key.intensity = glow * 9 * (0.93 + 0.07 * Math.sin(world.time * 12)); rim.position.set(ox + 1.3, 2.5, oz - 1.7)
-    ox += vx * dt; oz += vz * dt; o.vel.set(vx, 0, vz); o.pos.set(ox, 0, oz); o.yawTo = Math.atan2(dx, dz); if (Math.hypot(vx, vz) > 0.6 && Math.random() < dt * 2.4) set.ripple(ox, oz, 0.6) }
+  /** A blow aimed at him lands on you. He is your reflection. */
+  const land = () => { if (mode === 'open' || mode === 'gone' || mode === 'mirror' || fallen) return; impact(0.1, 1); world.shake = 0.8; set.ripple(ox, oz, 2); set.ripple(you.x, you.z, 1.6); sparks.burst(o.chest, 26, 2.6, 0.2); hero.play('gut', { speed: 1.3, fade: 0.05 }); hurt(0.16); quiet = world.time + 3; if (!fallen) ui.call('He is your reflection. Hit him and you feel it. Hold {hold} when he swings.', 'loud') }
+  const hurt = (n: number) => { resolve = Math.max(0, resolve - n); ui.flash('hurt'); sound.play('hurt'); sound.effort('hurt'); you.stun = 0.35; if (resolve < 0.01) kneel() }
+  /** Nothing left. He waits for you to get up. */
+  const kneel = () => { if (fallen) return; fallen = true; you.stun = 99; mode = 'near'; t = 99; hero.play('fall', { from: 0.2, speed: 1.4, hold: true, fade: 0.15 }); hush(2); ui.call('You cannot beat yourself down. Get up, and hold {hold} when he swings.', 'loud'); after(3, () => { fallen = false; hero.play('kneel', { back: true, speed: 1.8, fade: 0.4 }); you.stun = 1.3; resolve = 0.7; t = 1.8 }) }
+  const judge = () => {
+    if (dist() > 3.3 || fallen) return
+    if (you.guard > 0.5) { guards++; hero.play('blocked', { fade: 0.04 }); sound.play('guard'); sound.effort('hold'); world.shake = 0.7; impact(0.09, 1); hush(0.8); sparks.burst(hero.lantern!.position, 50, 3.6, 0.1); ui.flash('warm'); set.ripple(you.x, you.z, 1.8); const d = dist(); kx = ((ox - you.x) / d) * 8; kz = ((oz - you.z) / d) * 8; mode = 'reel'; t = 1.15; o.play('gut', { speed: 0.95, fade: 0.05 }); if (guards < need) ui.call(['Good. Keep holding {hold}.', 'Again. Hold {hold}.'][(guards - 1) % 2], 'loud') }
+    else { world.shake = 1; impact(0.1, 1); hero.play('hit', { speed: 1.3, fade: 0.05 }); const d = dist(); you.vx += ((you.x - ox) / d) * 7; you.vz += ((you.z - oz) / d) * 7; set.ripple(you.x, you.z, 1.6); hurt(0.2); if (!fallen && world.time > quiet) ui.call('Hold {hold} when he swings.', 'loud') } }
+  tick = (dt) => {
+    t -= dt; stepT -= dt; deep -= dt; const sp = Math.hypot(you.vx, you.vz), fight = !you.locked && mode !== 'mirror' && mode !== 'gone'; if (sp > 0.6 && stepT < 0) { stepT = 0.42; set.ripple(you.x, you.z, 0.7) }
+    const dx = you.x - ox, dz = you.z - oz, d = Math.hypot(dx, dz) || 0.01; let vx = 0, vz = 0
+    if (!fallen) resolve = Math.min(1, resolve + dt * 0.03); ui.meter('Resolve', fight ? resolve : null); ui.count('His guard', fight && mode !== 'open' ? need - guards : null); ui.hint(deep > 0 && fight ? 'Too deep. He is behind you' : '')
+    const back = fight ? 1 : 0; cam.dist = damp(cam.dist, 4.4 + back * 0.9, 2.6, dt); cam.side = damp(cam.side, 0.85 + back * 1.05, 2.6, dt); cam.high = damp(cam.high, 1.85 + back * 0.5, 2.6, dt); cam.aim = damp(cam.aim, 2 - back * 0.5, 2.6, dt)
+    hero.ready = damp(hero.ready, fight ? 1 : 0, 7, dt); hero.brace = damp(hero.brace, you.guard > 0.3 ? 1 : 0, 14, dt); o.ready = damp(o.ready, mode === 'mirror' || mode === 'open' || mode === 'gone' ? 0 : 1, 5, dt)
+    if (mode === 'mirror') { vx = clamp((you.x - ox) * 3, -4, 4); vz = clamp((-you.z - 1 - oz) * 1.4, -3, 3) }
+    else if (mode === 'near' && !you.locked && !fallen) { // he walks you down, then circles, then swings
+      if (d > 2.6) { const s = Math.min(3.4, (d - 2) * 2.4); vx = (dx / d) * s; vz = (dz / d) * s } else { vx = (-dz / d) * side * 1.15; vz = (dx / d) * side * 1.15; if (d < 1.7) { vx -= dx / d; vz -= dz / d } }
+      if (t < 0 && d < 2.9) { const [name, at] = SWINGS[Math.floor(Math.random() * SWINGS.length)]; mode = 'wind'; t = quick; o.play(name, { speed: at / quick, fade: 0.14 }); sound.play('warn') } }
+    else if (mode === 'wind') { if (d > 1.8) { const s = Math.min(6, (d - 1.7) * 6); vx = (dx / d) * s; vz = (dz / d) * s } if (t < 0) { mode = 'hit'; t = 0.8; o.tempo = 1.1; sound.play('swing'); judge() } }
+    else if ((mode === 'hit' || mode === 'reel') && t < 0) { mode = 'near'; t = rand(0.5, 1.1); side = -side }
+    if (input.tapped('strike') && fight && !hero.striking && you.stun <= 0) { if (d < 3.1 && d > 2.1) hero.strike('lunge', 1.5, 0.36); else hero.strike(); sound.play('swing'); sound.effort('swing'); if (d < 3.1) { hero.yawTo = Math.atan2(-dx, -dz); after(0.18, land) } }
+    kx *= Math.exp(-5 * dt); kz *= Math.exp(-5 * dt); ox += (vx + kx) * dt; oz += (vz + kz) * dt; const od = Math.hypot(ox, oz - MID); if (od > RING - 1) { ox = (ox / od) * (RING - 1); oz = ((oz - MID) / od) * (RING - 1) + MID }
+    if (fight && !fallen) shove(ox, oz, 1.05)
+    beside(o, !fight || fallen ? '' : mode === 'open' ? 'His guard is down' : mode === 'reel' ? '' : you.guard > 0.4 ? (mode === 'wind' ? 'Keep holding' : 'Let him come') : '{hold}hold', mode === 'wind' && you.guard < 0.4)
+    you.face = Math.atan2(ox - you.x, oz - you.z); glow = damp(glow, you.locked ? 1 : 0.25, 2, dt); const ux = dx / d, uz = dz / d; key.position.set(ox + ux * 1.25 - uz * 0.75, 1.25, oz + uz * 1.25 + ux * 0.75); key.intensity = glow * 9 * (0.93 + 0.07 * Math.sin(world.time * 12)); rim.position.set(ox - ux * 1.7 + uz * 1.3, 2.5, oz - uz * 1.7 - ux * 1.3)
+    o.vel.set(vx, 0, vz); o.pos.set(ox, 0, oz); o.yawTo = Math.atan2(dx, dz); if (Math.hypot(vx, vz) > 0.6 && Math.random() < dt * 2.4) set.ripple(ox, oz, 0.6) }
   music({ face: 0.5 }, { fade: 7, tone: 3200, rate: 0.94 })
   shot([7, 1.2, 12], [-1, 3.5, -6], 6.5, [1.6, 1.7, 12], [0, 2, -12], 9); await ready(); void ui.fade(false, 2000); void ui.title('The Still Water', 'No one has ever got past the last guard'); await secs(5.6); cam.shot = null; you.locked = false
-  await until(() => oz > -9 || you.z < 3.5, 9); hush(2.2); you.locked = true; await until(() => Math.abs(oz + you.z) < 9, 3); mode = 'still'
-  const cut = () => camera(0, true), near = (a = 0) => { focus = () => o.face; shot([ox + 0.55 + a, 1.66, oz + 1.5], [ox - 0.1, 1.6, oz], 14, [ox + 0.4 + a * 0.8, 1.66, oz + 1.25], [ox - 0.06, 1.61, oz], 5); cut() }, two = () => { focus = () => o.face; shot([you.x + 1.15, 1.78, you.z + 2.2], [ox - 0.1, 1.5, oz], 0, undefined, undefined, 3); cut() }
+  await until(() => dist() < 8 || you.z < 3.5, 7); hush(2.2); you.locked = true
+  const cut = () => camera(0, true), near = (a = 1) => { face(o, a, 1.5); cut() }, two = () => { const d = dist(), ux = (you.x - ox) / d, uz = (you.z - oz) / d; focus = () => o.face; shot([you.x + ux * 2.2 + uz * 1.15, 1.78, you.z + uz * 2.2 - ux * 1.15], [ox - uz * 0.1, 1.5, oz + ux * 0.1], 0, undefined, undefined, 3); cut() }
   near(); sting('hook', 0.8, 0.88); await secs(1.2); const saw = weight.ignored; await ui.say('There you are. Everyone always expects a monster.', 4200, 'The Other'); await ui.say(OTHER.eight, 3600, 'The Other'); if (weight.road) await ui.say(weight.roadLit ? `${weight.road} people knelt on the road in, holding out a hand. You stopped for ${weight.roadLit}. I counted, since you did not.` : `${weight.road} people knelt on the road in, holding out a hand. You did not stop once.`, 6000, 'The Other', 'o2'); await ui.say(saw ? `Inside, ${saw} more. ${saw === 1 ? 'You know which one' : 'You saw every one of them'}. You had somewhere to be.` : 'Inside, you left no one behind. So you do know how. That is what makes the rest of it interesting.', 6200, 'The Other', saw ? 'o3' : 'o4')
   if (!ledger.length) ledger.push({ realm: 'sloth', label: 'Sloth', excuse: 'was tired', answer: '', facts: 'walked on', truth: '', q: '' })
   for (let i = 0; i < ledger.length; i++) {
-    const r = ledger[i]; cam.shot = null; focus = null; camera(0, true); you.locked = false; oz = Math.min(oz, you.z - 4.2)
-    ui.hint('Hold {hold}. You cannot win this by hitting'); const before = guards, line = care(() => oracle.voice(r.realm, (r.facts + ' ' + told.filter((_, n) => n % 3 === i || told.length < 3).map((x) => `They also ${x.told}.`).join(' ')).slice(0, 395), r.excuse, r.answer), '"I am fine." Good. Let us leave it there.'); const need = i + 1
-    for (let k = 0; k < 8 && guards - before < need; k++) { mode = 'wind'; t = 1.05 - i * 0.15; sound.play('warn'); o.bow = 0.2; await until(() => mode === 'still', 5); o.bow = 0; if (input.tapped('strike') || hero.striking) void ui.say('You only hit the water.', 2000); await secs(0.35) }
-    ui.hint(''); you.locked = true; near(i % 2 ? -0.9 : 0); ui.thinking(true); await ui.say(['Listen.', 'You know this one.', 'This is yours. I kept it for you.'][i % 3], 1500, 'The Other'); const said = await line; ui.thinking(false); await ui.say(said, Math.max(5200, said.length * 70), 'The Other')
+    const r = ledger[i], line = care(() => oracle.voice(r.realm, (r.facts + ' ' + told.filter((_, n) => n % 3 === i || told.length < 3).map((x) => `They also ${x.told}.`).join(' ')).slice(0, 395), r.excuse, r.answer), '"I am fine." Good. Let us leave it there.')
+    // first his guard
+    cam.shot = null; focus = null; you.face = Math.atan2(ox - you.x, oz - you.z); orbit.yaw = cam.yaw = Math.atan2(you.x - ox, you.z - oz); orbit.pitch = 0; camera(0, true); need = Math.min(3, i + 2); guards = 0; quick = 0.95 - i * 0.12; mode = 'near'; t = 1.4; resolve = Math.max(resolve, 0.7); you.locked = false
+    ui.call(told1 ? 'He is on guard again. Hold {hold} when he swings.' : 'This is the last guard. Hold {hold} when he swings.', 'loud'); told1 = true
+    const t0 = world.time; await until(() => guards >= need || (world.time - t0 > 60 && !fallen && mode === 'near')); mode = 'open'; o.play('hit', { speed: 0.7, fade: 0.1 }); ui.call('His guard is down. Now say one true thing.', 'loud'); slow = 0.5; await secs(1.9)
+    // then his mask, which no blade can touch
+    ui.call(''); you.locked = true; near(i % 2 ? -1 : 1); ui.thinking(true); await ui.say(['Listen.', 'You know this one.', 'This is yours. I kept it for you.'][i % 3], 1500, 'The Other'); const said = await line; ui.thinking(false); await ui.say(said, Math.max(5200, said.length * 70), 'The Other'); let why = ''
     for (let tries = 0; ; tries++) {
-      ui.voice('', tries ? 'o10' : 'o9'); const a = await ask({ kicker: said, question: tries ? 'Say it without anyone else in the sentence.' : 'Answer yourself.', placeholder: 'What did you really do?', button: 'Say it', skip: 'Stay silent' }); two(); ui.thinking(!!a)
-      const v = a ? await care(() => oracle.read(r.realm, r.facts, a, r.excuse), { named: true, owned: true, blamed: false, quote: '', reply: 'Then let it rest here.', breaks: true }) : { breaks: false, reply: 'Good. Quiet is where I live.', quote: '' }; ui.thinking(false)
-      if (v.breaks || tries >= 2) { r.truth = v.breaks && a ? a : r.truth || (a ?? 'You stayed with the question.'); near(i % 2 ? -0.5 : 0.2); await secs(0.7); const c = o.crack() ?? o.face; sound.play('plate'); impact(0.22, 1); hush(2.6); music({ face: 0.5 + i * 0.12 }, { tone: 5000 + i * 5000, rate: 0.96 + i * 0.02, fade: 5 }); ui.flash('light'); world.shake = 1; bits.burst(c, 34, 0.035, 2.2, 0.12); sparks.burst(c, 50, 2.4, 0.1); set.ripple(ox, oz, 2.2); await ui.say(v.breaks ? ['You were not supposed to say that out loud.', 'That one hurt. Good.', 'You stayed. That will do. Nobody ever stays.'][i % 3] : 'You stayed. That will do. Nobody ever stays.', 2600, 'The Other'); if (v.breaks && v.reply) await ui.say(v.reply, Math.max(3600, v.reply.length * 66), 'The Other'); break }
-      await ui.say(tries ? 'There. That is better. Stay with me.' : 'Yes. None of it was you.', 2400, 'The Other'); if (v.reply) await ui.say(v.reply, Math.max(3400, v.reply.length * 66), 'The Other'); sound.play('hurt'); ui.flash('hurt'); world.shake = 0.7 }
+      ui.voice('', tries ? 'o10' : 'o9'); const a = await ask({ kicker: why || `He says: ${said}`, question: tries ? 'Say it without anyone else in the sentence.' : 'Answer yourself. What did you really do?', placeholder: 'I ...', button: 'Say it', skip: 'Stay silent', help: 'One true thing, in your own words. No excuse, and nobody else to blame. Only that cracks the mask.' }); two(); ui.thinking(!!a)
+      const v = a ? await care(() => oracle.read(r.realm, r.facts, a, r.excuse), { named: true, owned: true, blamed: false, quote: '', reply: 'Then let it rest here.', breaks: true }) : { breaks: false, named: false, owned: false, blamed: false, reply: 'Good. Quiet is where I live.', quote: '' }; ui.thinking(false)
+      if (v.breaks || tries >= 2) { r.truth = v.breaks && a ? a : r.truth || (a ?? 'You stayed with the question.'); near(i % 2 ? -1 : 1); await secs(0.7); const c = o.crack() ?? o.face; cracked++; sound.play('plate'); impact(0.22, 1); hush(2.6); music({ face: 0.5 + i * 0.12 }, { tone: 5000 + i * 5000, rate: 0.96 + i * 0.02, fade: 5 }); ui.flash('light'); world.shake = 1; bits.burst(c, 34, 0.035, 2.2, 0.12); sparks.burst(c, 50, 2.4, 0.1); set.ripple(ox, oz, 2.2); toast(cracked < rows ? `The mask cracks. ${rows - cracked} more` : 'The mask is broken'); await ui.say(v.breaks ? ['You were not supposed to say that out loud.', 'That one hurt. Good.', 'You stayed. That will do. Nobody ever stays.'][i % 3] : 'You stayed. That will do. Nobody ever stays.', 2600, 'The Other'); if (v.breaks && v.reply && v.reply !== 'You were not supposed to say that out loud.') await ui.say(v.reply, Math.max(3600, v.reply.length * 66), 'The Other'); break }
+      why = held(v, a); await ui.say(tries ? 'There. That is better. Stay with me.' : 'Yes. None of it was you.', 2400, 'The Other'); if (v.reply) await ui.say(v.reply, Math.max(3400, v.reply.length * 66), 'The Other'); sound.play('hurt'); ui.flash('hurt'); world.shake = 0.7 }
   }
-  shot([ox + 1.7, 1.25, oz + 2.4], [ox, 1.35, oz], 9, [ox + 1.1, 1.5, oz + 1.7], [ox, 1.6, oz], 1.6); music({ shore: 0.3 }, { from: 0, fade: 6, tone: 3000 }); await secs(1.4); await ui.say(OTHER.first, 4200, 'The Other'); await ui.say('I was only ever trying to keep you from feeling it.', 4600, 'The Other'); await ui.say('I am very tired.', 3200, 'The Other')
-  mode = 'gone'; two(); await secs(0.8); void ui.say('You could strike him now. You hold out the lamp instead.', 4600); poseHold = 1; void walkTo(ox, oz + 1.15, 0.35); await secs(2.6); o.lamp = 1; sound.play('light'); sparks.burst(o.lantern!.position, 60, 1.6, 0.1, 0.8); await secs(2.2); sound.play('bell'); ui.flash('light'); await ui.fade(true, 1500, true); poseHold = 0; return set
+  const D = dist(), wx = (you.x - ox) / D, wz = (you.z - oz) / D
+  shot([ox + wx * 2.4 + wz * 1.7, 1.25, oz + wz * 2.4 - wx * 1.7], [ox, 1.35, oz], 9, [ox + wx * 1.7 + wz * 1.1, 1.5, oz + wz * 1.7 - wx * 1.1], [ox, 1.6, oz], 1.6); music({ shore: 0.3 }, { from: 0, fade: 6, tone: 3000 }); await secs(1.4); await ui.say(OTHER.first, 4200, 'The Other'); await ui.say('I was only ever trying to keep you from feeling it.', 4600, 'The Other'); await ui.say('I am very tired.', 3200, 'The Other')
+  mode = 'gone'; two(); await secs(0.8); void ui.say('You could strike him now. You hold out the lamp instead.', 4600); poseHold = 1; void walkTo(ox + wx * 1.15, oz + wz * 1.15, 0.35); await secs(2.6); o.lamp = 1; sound.play('light'); sparks.burst(o.lantern!.position, 60, 1.6, 0.1, 0.8); await secs(2.2); sound.play('bell'); ui.flash('light'); await ui.fade(true, 1500, true); poseHold = 0; return set
 }
 
 // ================================================================ Dawn

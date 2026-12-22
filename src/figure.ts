@@ -60,7 +60,7 @@ class Cloak {
 }
 
 // ---------------------------------------------------------------- a person
-export interface Look { cloak: string; lamp?: 'lit' | 'dark' | null; mask?: boolean; pose?: 'walk' | 'kneel'; heat?: number; scale?: number; cover?: number; coverCol?: string; sword?: boolean; armour?: boolean; angry?: boolean }
+export interface Look { cloak: string; lamp?: 'lit' | 'dark' | null; mask?: boolean; pose?: 'walk' | 'kneel'; heat?: number; scale?: number; cover?: number; coverCol?: string; sword?: boolean; armour?: boolean; angry?: boolean; fighter?: boolean }
 const B = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'LeftArm', 'LeftForeArm', 'LeftHand', 'RightArm', 'RightForeArm', 'RightHand', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'RightUpLeg', 'RightLeg', 'RightFoot', 'LeftShoulder', 'RightShoulder'] as const
 type V3 = [number, number, number]
 type Bone = (typeof B)[number]
@@ -240,11 +240,11 @@ export class Figure {
     const wk = clamp(sp / 1.5), rn = clamp((sp - 2.2) / 1.8); const A = this.acts, k = 1 - Math.exp(-10 * dt), W = (n: string, w: number) => { const a = (A[n] ??= this.mixer.clipAction(MOVES[n])); if (!a.isRunning()) { if (w <= 0) return; a.reset().play(); a.setEffectiveWeight(0) } a.setEffectiveWeight(a.getEffectiveWeight() + (w - a.getEffectiveWeight()) * k) }
     // one move at a time on top; underneath it the walk cycle, or a fighter's footwork when he is ready
     let one = 0; for (const q of this.shots) { if (q.on && (q.back ? q.a.time <= q.end : q.a.time >= q.end)) { q.on = false; q.rate = 4.5 } q.w = clamp(q.w + (q.on ? 1 : -1) * q.rate * dt); one += q.w } one = Math.min(1, one); for (const q of this.shots) { q.a.setEffectiveWeight(q.w); if (!q.on && q.w <= 0 && q.a.isRunning()) q.a.stop() }
-    const ready = this.kneel > 0 ? 0 : this.ready, foot = this.look.angry ? 1 : 1 - wk, ar = ready * foot, rest = (1 - ar) * (1 - one), fight = ar * (1 - one); this.mo = clamp(one + ar)
+    const ready = this.kneel > 0 ? 0 : this.ready, foot = this.look.angry || this.look.fighter ? 1 : 1 - wk, ar = ready * foot, rest = (1 - ar) * (1 - one), fight = ar * (1 - one); this.mo = clamp(one + ar)
     W('idle', (1 - wk) * rest); W('walk', wk * (1 - rn) * rest); W('run', rn * rest); A.walk.timeScale = clamp(sp / 1.45, 0.6, 1.9); A.run.timeScale = clamp(sp / 4.6, 0.6, 1.3)
     if (ready > 0 || (A.stance && A.stance.getEffectiveWeight() > 0.001)) {
-      const c = Math.cos(this.yaw), q = Math.sin(this.yaw), fw = (this.vel.x * q + this.vel.z * c) / (this.look.scale ?? 1), lf = (this.vel.x * c - this.vel.z * q) / (this.look.scale ?? 1), go = this.look.angry ? clamp(sp / 0.9) : 0, fr = fw / (Math.abs(fw) + Math.abs(lf) + 0.001), sd = lf / (Math.abs(fw) + Math.abs(lf) + 0.001), run = clamp((fw - 2) / 1)
-      W('stance', fight * (1 - go) * (1 - this.brace)); W('block', fight * (1 - go) * this.brace); if (this.look.angry) { W('walkS', fight * go * Math.max(0, fr) * (1 - run)); W('runS', fight * go * Math.max(0, fr) * run); W('backS', fight * go * Math.max(0, -fr)); W('sideA', fight * go * Math.max(0, sd)); W('sideB', fight * go * Math.max(0, -sd)); for (const [n, v] of [['walkS', 1.46], ['runS', 3.97], ['backS', 1.1], ['sideA', 1.19], ['sideB', 1.07]] as const) if (A[n]) A[n].timeScale = clamp(sp / v, 0.5, 1.8) }
+      const c = Math.cos(this.yaw), q = Math.sin(this.yaw), fw = (this.vel.x * q + this.vel.z * c) / (this.look.scale ?? 1), lf = (this.vel.x * c - this.vel.z * q) / (this.look.scale ?? 1), go = foot === 1 && (this.look.angry || this.look.fighter) ? clamp(sp / 0.9) : 0, fr = fw / (Math.abs(fw) + Math.abs(lf) + 0.001), sd = lf / (Math.abs(fw) + Math.abs(lf) + 0.001), run = clamp((fw - 2) / 1)
+      W('stance', fight * (1 - go) * (1 - this.brace)); W('block', fight * (1 - go) * this.brace); if (this.look.angry || this.look.fighter) { W('walkS', fight * go * Math.max(0, fr) * (1 - run)); W('runS', fight * go * Math.max(0, fr) * run); W('backS', fight * go * Math.max(0, -fr)); W('sideA', fight * go * Math.max(0, sd)); W('sideB', fight * go * Math.max(0, -sd)); for (const [n, v] of [['walkS', 1.46], ['runS', 3.97], ['backS', 1.1], ['sideA', 1.19], ['sideB', 1.07]] as const) if (A[n]) A[n].timeScale = clamp(sp / v, 0.5, 1.8) }
     }
     this.mixer.update(dt); const free = 1 - this.mo
     const ph = (A.walk.time / A.walk.getClip().duration) % 1, half = Math.floor(ph * 2); if (half !== this.phase) { this.phase = half; if (sp > 0.5 && this.pos.y <= this.ground + 0.05) this.onStep?.() }
