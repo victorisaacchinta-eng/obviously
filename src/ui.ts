@@ -44,7 +44,7 @@ export class UI {
       $('send').textContent = o.button ?? 'Say it'
       skip.hidden = o.skip === null; skip.textContent = o.skip ?? "I'd rather not say"
       this.show('ask', true); setTimeout(() => box.focus({ preventScroll: true }), 350)
-      const end = (v: string | null) => { form.onsubmit = null; skip.onclick = null; box.onkeydown = null; box.blur(); this.show('ask', false); resolve(v) }
+      const end = (v: string | null) => { form.onsubmit = (e) => e.preventDefault(); skip.onclick = null; box.onkeydown = null; box.blur(); this.show('ask', false); resolve(v) }
       form.onsubmit = (e) => { e.preventDefault(); const v = box.value.trim(); if (v) end(v); else box.focus() }
       box.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit() } }
       skip.onclick = () => end(null)
