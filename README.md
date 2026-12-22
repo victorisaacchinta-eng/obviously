@@ -1,8 +1,12 @@
 # The Sevenfold
 
-**Play it: https://obviously.live** (Chrome, Edge or Safari on a laptop, headphones on)
+<a href="https://obviously.live"><img src="docs/media/title.jpg" alt="The title of the game carved into a stone wall. Seven lamps hang on iron hooks below it. The eighth hook is empty." width="100%"></a>
+
+**[Play it at obviously.live](https://obviously.live)** (Chrome, Edge or Safari on a laptop, headphones on)
 
 Everyone in this city kept saying "later", and the sun stopped. You carry the last lamp. Beat three excuses, bring the morning back, and face the one who makes them: obviously, you.
+
+<img src="docs/media/walk.gif" alt="The keeper walks along the shore with his lamp, towards the gate of the city" width="100%">
 
 Built solo by Victor Isaac for Larpathon, 22 December 2026.
 
@@ -12,7 +16,11 @@ This week I was in a holiday mood. I got lazy, I kept putting my college work of
 
 ## What it does
 
-A stone blocks the road, and it asks "What is one thing you keep putting off?". You pick an answer or type your own, the words burn themselves into the stone, and it breaks only one small step at a time. Somebody was shut in behind it. Then you walk. A line at the top always says what to do now and how many excuses are beaten, and every place that matters carries its name. After each door the game says in one line what you did in there and what it means.
+A stone blocks the road, and it asks "What is one thing you keep putting off?". You pick an answer or type your own, the words burn themselves into the stone, and it breaks only one small step at a time. Somebody was shut in behind it.
+
+<img src="docs/media/stone.gif" alt="A small first step burns itself into the stone, and one blow breaks it" width="100%">
+
+Then you walk. A line at the top always says what to do now and how many excuses are beaten, and every place that matters carries its name. After each door the game says in one line what you did in there and what it means.
 
 A full run asks four questions: one at the start, and one for each excuse at the last guard. Each one says why it is asked.
 
@@ -23,15 +31,52 @@ A full run asks four questions: one at the start, and one for each excuse at the
 | The Unrisen Nave (Sloth) | Break your five stones. The ones you leave for later come back bigger. | "Later" |
 | The Counting House (Greed) | Carry gold and get slower. A child follows you. | "I wanted something else more" |
 | The Won Field (Wrath) | Hit the angry men and they split. Hold up your lamp and they burn out. | "It is their fault" |
-| The Still Water | The last guard is you. Hit him and you hurt yourself. Stop his blows with your light, then answer him. | You |
+| The Still Water | The last guard waits here. No one has ever got past him. | You |
+
+<table>
+<tr>
+<td width="50%"><img src="docs/media/shore.jpg" alt="The shore, with ruined arches in the sea and a lit gate far ahead"><br><b>The shore</b></td>
+<td width="50%"><img src="docs/media/crossing.jpg" alt="The Crossing, a hall with a well in the middle, a lit gate, and a woman with a lamp"><br><b>The Crossing</b></td>
+</tr>
+<tr>
+<td><img src="docs/media/nave.jpg" alt="The Unrisen Nave, a tall church with snow on the floor. Light falls on a stone that says: Read the first page"><br><b>The Unrisen Nave</b> (Sloth)</td>
+<td><img src="docs/media/counting.jpg" alt="The Counting House, a long bridge between high columns in golden light"><br><b>The Counting House</b> (Greed)</td>
+</tr>
+<tr>
+<td><img src="docs/media/field.jpg" alt="The Won Field, a red battlefield lit by small fires"><br><b>The Won Field</b> (Wrath)</td>
+<td><img src="docs/media/water.jpg" alt="The Still Water, dark water that mirrors the arches, with one light in it"><br><b>The Still Water</b></td>
+</tr>
+</table>
+
+In the Won Field one man becomes two when you hit him. The light is what ends it:
+
+<img src="docs/media/anger.gif" alt="One blow splits an angry man in two. Then the player holds up the lamp and they burn out" width="100%">
 
 Envy, Pride, Gluttony, Lust and one who "only obeyed" are keepers you can find and talk to off the main path. They ask you questions, and what you answer comes back at the end.
 
 **Controls:** WASD or arrows to walk, Shift to run, mouse to look, left click to hit, right click to block, E to talk and help. When E does something, the game says what, right where you are looking. Any key skips a scene. Esc opens the menu: mouse speed, volume, subtitle size, less motion. The game saves by itself in your browser, so you can close the tab and continue later. It is made for a laptop or desktop.
 
+## Best way to play
+
+| | Minimum | Recommended |
+|---|---|---|
+| **Computer** | being tested | A laptop like the one I measured on: a MacBook with an Apple M4 |
+| **Speed** | being tested | On that MacBook one picture took 9.8 to 11.3 ms on High and 2.2 to 3.3 ms on Low, at 2205 x 1203. 60 pictures a second leave 16.7 ms for each. |
+| **Browser** | A browser with WebGL 2 | Chrome on that MacBook, with graphics acceleration on |
+| **Also** | A keyboard and a mouse or trackpad | Headphones, and about 20 minutes |
+
+The game measures your laptop on the title screen and picks a level. You can change it with Esc, under Graphics.
+
 ## The twist
 
+<details>
+<summary><b>Spoiler. Play it first, then open this.</b></summary>
+
+<br>
+
 You cannot win the last fight by fighting. The Other wears a white mask, and a piece of it only breaks when you say plainly what *you* did, without handing it to anyone else. You can pick your answer or write it. Two of the four choices are honest and two are one more excuse, and the game does not say which. If you are not ready, you can leave the mask on and still finish, and the end screen will say so. Underneath is the same iron face you have been wearing. You do not kill him. You give him your lamp.
+
+</details>
 
 ## The AI mode
 
@@ -41,7 +86,11 @@ AI has three jobs, all in [`api/oracle.ts`](api/oracle.ts):
 2. **voice**: let The Other defend each excuse, using what you put off and what you did behind that door
 3. **read**: when you write your own answer, read it and report whether it answers the question, and whether you named it, owned it, or blamed someone
 
+<img src="docs/media/typed.gif" alt="My maths homework is typed into the box, and the words burn into the stone" width="100%">
+
 **The AI reads. The code decides.** The model never decides whether the mask breaks. It returns a reading, and [`shared/rules.ts`](shared/rules.ts) applies the rule.
+
+<img src="docs/media/rule.svg" alt="Your words, then the model reads, then the code checks, then the rule decides" width="100%">
 
 If a model is slow or down, the next one answers: Claude Sonnet 5.6, then Claude Haiku 5.5, then the free `openai/gpt-oss-120b` on Groq. If all of them are down, written lines and a plain-text reader take over, so the game can always be finished.
 
@@ -51,13 +100,30 @@ There is no number. The game keeps a ledger: who you helped on the shore and who
 
 ## How the questions are checked
 
-- The questions and keeper lines are written by us and fixed in the repo ([`shared/picks.ts`](shared/picks.ts)). The AI writes only the choices under them, and code checks each one: an "honest" choice has to start with "I" and blame nobody, or a written one is used in its place.
+- The questions and keeper lines are written by me and fixed in the repo ([`shared/picks.ts`](shared/picks.ts)). The AI writes only the choices under them, and code checks each one: an "honest" choice has to start with "I" and blame nobody, or a written one is used in its place.
 - Random, copied or off-topic text never counts as an honest answer. The game asks again in simpler words, with an example, and there is always a way on.
 - When the AI points at your words, they only count if you really typed them.
-- Every AI answer must match a strict schema and pass our own check, or the next provider is asked.
+- Every AI answer must match a strict schema and pass my own check, or the next provider is asked.
 - If something you write sounds like you may be in danger, the character is dropped and the game says so plainly. This runs before the model and again after it.
 - `npm test` checks the rule for breaking the mask, the quote check, the reader used without AI, the check for random text, the check on the choices, the safety check, and that every keeper line has a recorded voice.
 - During the build, an automated player walked the game with the AI switched off to find places where a path gets stuck.
+
+## Under the hood
+
+<img src="docs/media/picture.svg" alt="How one picture is made: cloak, people, crowd, water and walls go into one picture, which then gets shade, light shafts, glow, blur and a film curve" width="100%">
+
+The game has one runtime dependency, Three.js. The rest is in [`src`](src):
+
+- **The picture.** Everything is first drawn with the full range of light. Then my own passes add shade in the corners, shafts of light, glow in 6 sizes, a blurred background, an ACES film curve and a little grain ([`engine.ts`](src/engine.ts)).
+- **The cloak** is a sheet of 840 points held together by threads. Wind pulls it, and it slides over the shoulders, arms and legs instead of cutting through ([`figure.ts`](src/figure.ts)).
+
+  <img src="docs/media/cloak.gif" alt="The keeper runs along the shore and his cloak streams out behind him" width="60%">
+
+- **The walls** are not boxes placed by hand. Every triangle of a place is drawn into a grid of 12.5 cm squares, and each square knows how far the nearest wall is. A second map does the same for the camera ([`walls.ts`](src/walls.ts)).
+- **The crowd on the shore** is posed once with real cloth, baked into one mesh and drawn together. People far away use a lighter version ([`sets.ts`](src/sets.ts)).
+- **Movement.** 20 motion capture clips are packed into one 158 KB file.
+- **The water** mirrors the sky and foams where it gets shallow.
+- **Speed.** There are 7 levels of detail behind Low, Medium and High. The game moves between them while you play if it has to, and goes back when a lower level does not help.
 
 ## Run it
 
@@ -70,18 +136,51 @@ npm run build
 
 The AI jobs run as a Vercel function and need `ANTHROPIC_API_KEY` and/or `GROQ_API_KEY`.
 
-## Made with
+## Credits
 
-- **Code:** TypeScript, Three.js, Vite, Vercel. Written today with Claude as the coding partner.
-- **Text AI in the game:** Claude Sonnet 5.6, Claude Haiku 5.5, `openai/gpt-oss-120b` on Groq (free)
-- **Voices:** generated with Gemini TTS. **Score:** generated in Google Flow Music, prompted for acoustic instruments.
-- **Trailer:** every shot was recorded inside the running game. The camera moves, four key lights and the colour grade were made for the trailer; the world, characters and fights are the game's own.
-- **Hero armour:** concept image from Gemini, shape from Hunyuan3D-2, rigged during the build. **Skeleton and walk cycles:** Mixamo's Xbot from the three.js examples. **Sword moves, hits and falls:** motion capture clips from Mixamo.
-- **Textures, statues and props:** Poly Haven (CC0). **Architecture:** modelled with Blender scripts.
+<table>
+<tr>
+<td width="50%"><img src="docs/media/credits_names.jpg" alt="The opening credits, cut into the wall under seven lamps"></td>
+<td width="50%"><img src="docs/media/credits_road.jpg" alt="The end credits, on standing stones beside the road home"></td>
+</tr>
+</table>
+
+The names are in the game too. They are cut into the wall at the start and stand beside the road at the end.
+
+<!-- credits: made by tools/credits.mjs -->
+
+Story, design and direction: Victor Isaac.
+
+| What | Who or what | How | Where |
+|---|---|---|---|
+| Code | TypeScript, Three.js, Vite, Vercel | Written with Claude as the coding partner. Three.js and Vite: MIT licence. | [threejs.org](https://threejs.org)<br>[vite.dev](https://vite.dev)<br>[vercel.com](https://vercel.com) |
+| Text AI in the game | Claude Sonnet 5.6, Claude Haiku 5.5, gpt-oss-120b on Groq | It writes your five stones, speaks for The Other and reads your own answers. Plain code decides what they count for. | [anthropic.com](https://www.anthropic.com)<br>[groq.com](https://groq.com) |
+| Voices | Google Gemini | Generated with Gemini text to speech. | [aistudio.google.com](https://aistudio.google.com) |
+| Music | Google Flow Music | Generated, prompted for acoustic instruments. | [flowmusic.app](https://www.flowmusic.app) |
+| Movement | Mixamo | Walking, sword moves, hits and falls are motion capture clips from Adobe Mixamo. The skeleton is Mixamo's Xbot, from the three.js examples. Adobe's own terms. | [mixamo.com](https://www.mixamo.com) |
+| The armour | Hunyuan3D-2 | Shape from Tencent Hunyuan3D-2, after a picture by Google Gemini. Rigged during the build. Tencent Hunyuan 3D 2.0 Community Licence. | [github.com/Tencent-Hunyuan/Hunyuan3D-2](https://github.com/Tencent-Hunyuan/Hunyuan3D-2) |
+| Stone, statues and props | Poly Haven | Scanned textures, skies and models. CC0. | [polyhaven.com](https://polyhaven.com) |
+| Architecture | Blender | Arches, piers and spires are built by Blender scripts written for this game. | [blender.org](https://www.blender.org) |
+| Lettering | Grenze, Grenze Gotisch | Designed by Renata Polastri and the Omnibus-Type team. SIL Open Font License 1.1. | [github.com/Omnibus-Type/Grenze](https://github.com/Omnibus-Type/Grenze)<br>[github.com/Omnibus-Type/Grenze-Gotisch](https://github.com/Omnibus-Type/Grenze-Gotisch) |
+
+**The questions lean on** Sigmund and Anna Freud, Carl Jung, Leon Festinger, Viktor Frankl, Carl Rogers, Stanley Milgram, Erich Fromm, Lee Ross, Fuschia Sirois and Timothy Pychyl. On what they wrote. None of them took part, and no line in the game is a quotation from them.
+
+<!-- /credits -->
+
+**Trailer:** every shot was recorded inside the running game. The camera moves, four key lights and the colour grade were made for the trailer; the world, characters and fights are the game's own.
 
 ## Changed after the deadline
 
 The version that was submitted at 6 PM on 22 December is kept on the branch [`submitted-larpathon-2026-12-22`](https://github.com/victorisaacchinta-eng/obviously/tree/submitted-larpathon-2026-12-22). What came after is from watching the first people play it: a fight that could never end, a last guard they could not reach, questions they did not understand, and walking that took too long.
+
+Since then:
+
+- A new first five minutes: your own words on the first stone, somebody behind it, and a man at the gate who puts out the lights.
+- Walls are read from the geometry, so nobody walks through stone, and the camera stays behind you.
+- The last guard has three different rounds, and he gets kinder each time you go down.
+- The game saves by itself, and Esc opens a menu.
+- Low, Medium and High graphics, picked for your laptop. The cloak costs half the time it did.
+- Opening credits, end credits and a Credits page.
 
 ## Known limits
 
