@@ -198,7 +198,7 @@ function face(f: Figure, side = 1, near = 1.5) { const h = f.face, dx = you.x - 
 /** Look back at the one who is being asked. */
 function mine(f: Figure) { const h = hero.face, dx = f.pos.x - you.x, dz = f.pos.z - you.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d; focus = () => hero.face; shot([h.x + ux * 1.35 + uz * 0.5, h.y + 0.02, h.z + uz * 1.35 - ux * 0.5], [h.x, h.y - 0.08, h.z], 6, [h.x + ux * 1.15 + uz * 0.4, h.y, h.z + uz * 1.15 - ux * 0.4], [h.x, h.y - 0.06, h.z], 7); camera(0, true) }
 async function choose(who: string, text: string, opts: string[], voice?: string) { input.enabled = false; input.free(); input.flush(); if (voice) ui.voice('', voice); if (TEST && !Q.has('hands')) { await secs(1.4); input.enabled = true; return Number(Q.get('pick') ?? 1) } const i = await ui.choose(who, text, opts); input.flush(); input.enabled = true; input.grab(); return i }
-function stage(on: boolean) { talking = on; you.locked = on; ui.bars(on); ui.hint(''); if (!on) { cam.shot = null; focus = null } }
+function stage(on: boolean) { if (on && !talking) sound.play('talk'); talking = on; you.locked = on; ui.bars(on); ui.hint(''); if (!on) { cam.shot = null; focus = null } }
 /** Both of them in the picture, always: over the shoulder of the one who listens, or from the side. The eye takes the side with more room. */
 function both(f: Figure, a = 1, side = false) {
   const fx = f.pos.x, fz = f.pos.z, d = Math.hypot(you.x - fx, you.z - fz) || 0.01, ux = (you.x - fx) / d, uz = (you.z - fz) / d, mx = (you.x + fx) / 2, mz = (you.z + fz) / 2, y = hero.pos.y, W = 0.6 + d * 1.32, H = (f.face.y - y + 1.55) / 2 - 0.17
@@ -929,7 +929,7 @@ function frame(now: number) {
   step(Math.min(raw, 0.05)); world.adapt(gap); if (box) perf(gap)
 }
 function step(real: number) {
-  sound.ambient(real); bar(real); let dt = real; if (stop > 0) { stop -= real; dt = real * 0.06 } if (slow > 0) { slow -= real; dt *= 0.35 } if (brake) { if (brake(real)) dt = real * 0.05; else brake = null } punch = Math.max(0, punch - real * 4.5); const fov = (world.cam.aspect < 1 ? 60 : 46) - punch * punch * 5 * (world.reduced ? 0 : 1) + Math.min(1, Math.hypot(you.vx, you.vz) / 5) * 3; if (Math.abs(fov - world.cam.fov) > 0.02) { world.cam.fov = damp(world.cam.fov, fov, 14, real); world.cam.updateProjectionMatrix() } world.film.mOut.uniforms.warp.value = punch * 0.6
+  sound.ambient(real, hero.lamp); bar(real); let dt = real; if (stop > 0) { stop -= real; dt = real * 0.06 } if (slow > 0) { slow -= real; dt *= 0.35 } if (brake) { if (brake(real)) dt = real * 0.05; else brake = null } punch = Math.max(0, punch - real * 4.5); const fov = (world.cam.aspect < 1 ? 60 : 46) - punch * punch * 5 * (world.reduced ? 0 : 1) + Math.min(1, Math.hypot(you.vx, you.vz) / 5) * 3; if (Math.abs(fov - world.cam.fov) > 0.02) { world.cam.fov = damp(world.cam.fov, fov, 14, real); world.cam.updateProjectionMatrix() } world.film.mOut.uniforms.warp.value = punch * 0.6
   if (auto && you.locked) { you.vx = damp(you.vx, auto.x, 6, dt); you.vz = damp(you.vz, auto.z, 6, dt); const keep = [you.vx, you.vz]; you.x += keep[0] * dt; you.z += keep[1] * dt; const g = groundY(you.x, you.z); hero.pos.set(you.x, g, you.z); hero.floor = hero.ground = g; hero.vel.set(keep[0], 0, keep[1]); if (Math.hypot(...(keep as [number, number])) > 0.3) hero.yawTo = Math.atan2(keep[0], keep[1]); hero.hold = damp(hero.hold, poseHold, 4, dt) } else move(dt)
   tick(dt); if (flicker > 0) { flicker = Math.max(0, flicker - dt * 2.6); world.film.mOut.uniforms.ex.value = sets.MOODS.shore.exposure * (1 + (flicker > 0.7 || (flicker > 0.3 && flicker < 0.5) ? 1.1 : 0.15) * flicker * (world.reduced ? 0.2 : 1)) }
   hero.update(dt, world.time, wind); for (const f of others) f.update(dt, world.time, wind); around(dt); shatter.tick(dt); bits.tick(dt); halo.tick(dt, world.time); glint.tick(dt); dust.tick(dt); sparks.tick(dt); camera(dt); guide(); world.follow(hero.pos); world.render(dt); input.endFrame()
@@ -938,6 +938,7 @@ function step(real: number) {
 async function main() {
   if (TEST && Q.has('fast')) pace.k = 0.1
   ui.voice = (text, id) => { const k = id ?? LINES[text]; return k ? sound.speak(k, k[0] === 'o' ? 0.12 : k[0] === 'c' ? 0.7 : k[0] === 'n' ? 0.22 : k[0] === 's' ? 0.5 : 1.1) : 0 }
+  ui.tap = () => sound.play('nudge'); addEventListener('click', (e) => { if ((e.target as HTMLElement).closest?.('button')) sound.play('click') })
   const begin = $('begin') as HTMLButtonElement; $('mute').onclick = () => { $('mute').textContent = sound.toggle() ? 'Sound off' : 'Sound on' }; $('menu').onclick = () => pause(true); $('resume').onclick = () => pause(false); $('restart').onclick = restart; $('quit').onclick = () => { leaving = true; location.href = location.pathname }; $('credits').onclick = () => ui.credits(null); $('ideas').onclick = () => { $('ideatext').hidden = !$('ideatext').hidden }
   loading((k) => { if (begin.disabled) begin.textContent = `Lighting the lamp ${Math.round(k * 100)}%` })
   await Promise.all([loadKit(), document.fonts.ready])
