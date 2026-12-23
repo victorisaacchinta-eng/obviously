@@ -28,6 +28,7 @@ export const SIZES: Record<string, number> = {
  "/t/dark_rock_02_n.webp": 247892,
  "/t/dark_rock_02_r.webp": 13540,
  "/t/embers.webp": 6020,
+ "/t/evening.webp": 49944,
  "/t/metal_plate_02_d.webp": 56128,
  "/t/metal_plate_02_n.webp": 12234,
  "/t/metal_plate_02_r.webp": 45940,

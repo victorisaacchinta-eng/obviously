@@ -41,6 +41,14 @@ let groundY = (_x: number, _z: number) => 0, tick: (dt: number) => void = () => 
 let posts: { x: number; z: number; r: number; on: () => boolean }[] = [], bound: null | ((x: number, z: number, ox: number, oz: number) => [number, number]) = null
 const solid = (x: number, z: number, rad: number, on = () => true) => posts.push({ x, z, r: rad, on })
 let blocks: { z: number; r: number; on: () => boolean }[] = []
+/** Buildings: nobody walks into them, and the eye never looks out of one. */
+let houses: { x: number; z: number; w: number; d: number }[] = []
+/** How far a straight line from a to b gets before it meets a building, 0 to 1. */
+function clear(ax: number, az: number, bx: number, bz: number, m: number) {
+  let free = 1
+  for (const h of houses) { let t0 = 0, t1 = 1; for (const [a, b, c, r] of [[ax, bx, h.x, h.w / 2 + m], [az, bz, h.z, h.d / 2 + m]]) { const d = b - a; if (Math.abs(d) < 1e-6) { if (Math.abs(a - c) > r) t1 = -1 } else { const p = (c - r - a) / d, q = (c + r - a) / d; t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q)) } } if (t0 <= t1 && t0 < free) free = t0 }
+  return free
+}
 const walls = new Walls()
 const weight = { road: 0, roadLit: 0, ignored: 0, helped: 0, later: 0, coins: 0, blows: 0 }
 interface Row { realm: RealmId; did: string; facts: string; truth: string }
@@ -73,7 +81,7 @@ function camera(dt: number, snap = false) {
   const c = Math.cos(cam.yaw), s = Math.sin(cam.yaw), p = new V(you.x + cam.side * c + cam.dist * s, hero.pos.y + cam.high + cam.pitch * 0.7, you.z - cam.side * s + cam.dist * c), l = new V(you.x - 9 * s, hero.pos.y + cam.aim - cam.pitch * 1.5, you.z - 9 * c); if (near1 > 0.01) { const d = Math.hypot(rival.x - you.x, rival.z - you.z), k = Math.min(0.5, 1.9 / (d || 1)); l.lerp(new V(you.x + (rival.x - you.x) * k, hero.pos.y + 1.15 - cam.pitch * 1.2, you.z + (rival.z - you.z) * k), near1) } // in a fight the eye looks between the two of them
   for (const b of posts) if (b.r > 0.9 && b.on()) { const dx = p.x - b.x, dz = p.z - b.z, d = Math.hypot(dx, dz), m = b.r + 0.35; if (d < m) { p.x = b.x + (dx / (d || 1)) * m; p.z = b.z + (dz / (d || 1)) * m } }
   p.y = Math.max(p.y, groundY(p.x, p.z) + 0.35)
-  let kp = 7; const free = walls.see(you.x, you.z, p.x, p.z); if (free < 1) { p.set(you.x + (p.x - you.x) * free, Math.max(p.y, hero.pos.y + 1.9), you.z + (p.z - you.z) * free); kp = 16 } // the eye stays on this side of the stone
+  let kp = 7; const free = Math.min(walls.see(you.x, you.z, p.x, p.z), houses.length ? clear(you.x, you.z, p.x, p.z, 0.3) : 1); if (free < 1) { p.set(you.x + (p.x - you.x) * free, Math.max(p.y, hero.pos.y + 1.9), you.z + (p.z - you.z) * free); kp = 16 } // the eye stays on this side of the stone
   if (cam.shot) { const q = cam.shot; q.t += dt; const e = q.d ? smooth(0, 1, q.t / q.d) : 0; p.copy(q.p); l.copy(q.l); if (q.p2) p.lerp(q.p2, e); if (q.l2) l.lerp(q.l2, e); kp = q.k }
   const k = snap ? 1 : 1 - Math.exp(-kp * dt); cam.pos.lerp(p, k); cam.look.lerp(l, k); world.cam.position.copy(cam.pos)
   const br = world.reduced ? 0 : 1, t = world.time; world.shake = Math.max(0, world.shake - dt * 1.8); const h = world.shake * world.shake * 0.22 * br
@@ -94,6 +102,7 @@ function move(dt: number) {
   let [nx, nz] = walls.slide(you.x, you.z, clamp(you.x + you.vx * dt, you.minX, you.maxX), clamp(you.z + you.vz * dt, you.minZ, you.maxZ), 0.34)
   for (const b of blocks) if (b.on() && you.z > b.z && nz < b.z + b.r) { nz = Math.max(nz, b.z + b.r); you.vz *= 0.2 }
   for (const b of posts) if (b.on()) { const dx = nx - b.x, dz = nz - b.z, d = Math.hypot(dx, dz), m = b.r + 0.32; if (d < m) { nx = b.x + (dx / (d || 1)) * m; nz = b.z + (dz / (d || 1)) * m } }
+  for (const h of houses) { const dx = nx - h.x, dz = nz - h.z, w = h.w / 2 + 0.34, d = h.d / 2 + 0.34; if (Math.abs(dx) < w && Math.abs(dz) < d) { if (w - Math.abs(dx) < d - Math.abs(dz)) nx = h.x + Math.sign(dx || 1) * w; else nz = h.z + Math.sign(dz || 1) * d } }
   if (bound) [nx, nz] = bound(nx, nz, you.x, you.z)
   you.x = nx; you.z = nz; resting = Math.hypot(you.vx, you.vz) < 0.4 ? resting + dt : 0; const g = groundY(nx, nz)
   if (!still() && input.tapped('jump') && you.y <= 0.02 && you.stun <= 0) { you.vy = 4.6 - you.heavy * 1.6; sound.play('jump') } you.vy -= 12 * dt; you.y = Math.max(0, you.y + you.vy * dt); if (you.y === 0) you.vy = Math.max(0, you.vy)
@@ -178,7 +187,7 @@ async function enter(place: sets.Place, y: (x: number, z: number) => number, loo
   loaded = false; walls.clear(); ui.mark(''); ui.call(''); ui.count('', null); setGoal(''); brake = null; slow = 0; watch = null; ui.foe('', null); Object.assign(cam, EYE)
   for (const o of others.splice(0)) o.remove(); blocks = []; tick = () => {}; auto = null; cam.shot = null; focus = null; poseHold = 0; world.sky.u.stars.value = 0
   Object.assign(you, { speed: 1, heavy: 0, face: null, stun: 0, locked: true, minX: -4, maxX: 4, minZ: -200, maxZ: 6 }, look); world.clear(); groundY = y; hero.add(world.scene); hero.root.visible = hero.world.visible = halo.g.visible = true; hero.offYaw = 0; hero.bow = 0; hero.lamp = 1; hero.power = 1 + 0.09 * story.lights.length; input.flush()
-  bits.add(); prints.clear(); soft = place === 'shore' || place === 'sloth' || place === 'wrath'; prints.col.set(place === 'sloth' ? '#3a4a60' : '#0c0a09'); world.scene.add(dust.pts, sparks.pts, prints.mesh, halo.g, glint.m); sound.setMood(place === 'crossing' || place === 'void' ? 'self' : place === 'home' ? 'dawn' : place); sound.floor = place === 'sloth' ? 'snow' : place === 'greed' ? 'marble' : place === 'wrath' ? 'earth' : place === 'self' ? 'water' : place === 'crossing' ? 'hall' : 'stone'; posts = []; bound = null; folk.length = 0; marks.length = 0; orbit.yaw = orbit.pitch = 0; cam.yaw = 0; assist = place !== 'crossing'; input.fresh = false; input.look.x = input.look.y = 0; shatter.add()
+  houses = []; bits.add(); prints.clear(); soft = place === 'shore' || place === 'sloth' || place === 'wrath'; prints.col.set(place === 'sloth' ? '#3a4a60' : '#0c0a09'); world.scene.add(dust.pts, sparks.pts, prints.mesh, halo.g, glint.m); sound.setMood(place === 'crossing' || place === 'void' ? 'self' : place === 'home' ? 'dawn' : place); sound.floor = place === 'sloth' ? 'snow' : place === 'greed' ? 'marble' : place === 'wrath' ? 'earth' : place === 'self' ? 'water' : place === 'crossing' ? 'hall' : 'stone'; posts = []; bound = null; folk.length = 0; marks.length = 0; orbit.yaw = orbit.pitch = 0; cam.yaw = 0; assist = place !== 'crossing'; input.fresh = false; input.look.x = input.look.y = 0; shatter.add()
 }
 async function other(look: ConstructorParameters<typeof Figure>[0], x: number, z: number, yaw: number) { const f = await new Figure(look).build(); f.add(world.scene); f.place(x, groundY(x, z), z, yaw); others.push(f); return f }
 /** Compile and upload everything while the screen is still dark. */
@@ -1036,7 +1045,7 @@ function between2(k: number) { const o = world.film.mOut.uniforms; o.ex.value = 
 /** The valley, open from the start. For now only Sloth can be played: never stop, five small steps, and the bell beside its ear. */
 async function valley(H: Home) {
   part = null; const hx = H.hill.at.x, hz = H.hill.at.z, L = (x: number, z: number): [number, number] => [hx + x, hz + z], say = (t: string, ms = 3200) => void ui.say(t, ms, 'Neri'), own = (t: string, ms = 3400) => void ui.say(t, ms, 'You')
-  for (const [x, z, r] of H.hill.trunks) solid(hx + x, hz + z, r); solid(hx + 1.6, hz + 5, 3.1); solid(hx + 7, hz + 2, 5.1); H.hill.breath = 0.3
+  for (const [x, z, r] of H.hill.trunks) solid(hx + x, hz + z, r); houses.push({ x: hx + 1.6, z: hz + 5, w: 4.4, d: 4.4 }, { x: hx + 7, z: hz + 2, w: 7, d: 13 }); H.hill.breath = 0.3
   const steps = given.steps.length === 5 ? given.steps : oracle.NOTHING.steps, at5 = [[20, 78], [24, 52], [-8, 40], [-20, 22], [-4, 13.4]] as const, st = steps.map((t, i) => { const q = mkStone(t, ...L(at5[i][0], at5[i][1])); q.hp = 2; solid(q.x, q.z, 1.2, () => wide(q)); return q })
   // people who sat down
   const spots = [[13, 81, 0.6], [27, 66, 2.6], [15, 47, -0.6], [-12, 33, 2.2], [-16, 14, 0.8]] as const, kn = await sets.Kneelers.make(spots.map(([x, z, r]) => [x, Hill.top(x, z) - 0.05, z, r, 1]), '#6f7680', 0.8); kn.group.userData.moves = true; H.hill.g.add(kn.group)
