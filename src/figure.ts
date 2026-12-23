@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { own, type Own } from './own.js'
-import { air, view, bake, clamp, copyMat, damp, smooth, flame, kit, model, prop, scanned, tex, weather } from './engine.js'
+import { air, fresh, view, bake, clamp, copyMat, damp, smooth, flame, kit, model, prop, scanned, tex, weather } from './engine.js'
 
 // ---------------------------------------------------------------- the cloak: simulated cloth
 const COLS = 40, ROWS = 21, V = THREE.Vector3
@@ -128,7 +128,7 @@ let MOVES: Moves = {}, loading: Promise<Moves> | null = null
 const CUT: Record<string, [number, number]> = { slash: [0.42, 0.82], slash2: [0.5, 1.02], lunge: [0.46, 0.76] }
 export function loadMoves() {
   return (loading ??= (async () => {
-    const b = await (await fetch('/m/moves.bin')).arrayBuffer(), n = new DataView(b).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))) as { body: string[]; fingers: string[]; clips: Record<string, { n: number; rate: number; at: number; speed?: number; lead?: number }> }, D = new Int16Array(b.slice(4 + n)), J = h.body.length, F = h.fingers.length
+    const b = await (await fetch(fresh('/m/moves.bin'))).arrayBuffer(), n = new DataView(b).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))) as { body: string[]; fingers: string[]; clips: Record<string, { n: number; rate: number; at: number; speed?: number; lead?: number }> }, D = new Int16Array(b.slice(4 + n)), J = h.body.length, F = h.fingers.length
     for (const [name, c] of Object.entries(h.clips)) {
       const o = c.at / 2, T = Float32Array.from({ length: c.n }, (_, i) => i / c.rate), hips = new Float32Array(c.n * 3).map((_, i) => D[o + i] / 100), q0 = o + c.n * 3
       const tracks: THREE.KeyframeTrack[] = [new THREE.VectorKeyframeTrack('mixamorigHips.position', T as never, hips as never)]

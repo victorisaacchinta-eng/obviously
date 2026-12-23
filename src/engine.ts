@@ -90,13 +90,15 @@ export function copyMat<T extends THREE.Material>(m: T): T { const u = m.userDat
 // ---------------------------------------------------------------- loading
 const manager = new THREE.LoadingManager(), gl = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder), tl = new THREE.TextureLoader(manager), hl = new HDRLoader(manager)
 /** How much of the first place has arrived, counted in bytes. */
-export function loading(f: (k: number) => void) { let got = 0; const seen = new Set<string>(); manager.onProgress = (u) => { const n = SIZES[u]; if (!n || seen.has(u)) return; seen.add(u); arrived.add(u); got += n; f(Math.min(1, got / FIRST)) } }
+/** Browsers keep files for an hour. A file that changed gets a new address, so nobody plays with half an old version. */
+export const fresh = (u: string) => (SIZES[u] ? `${u}?v=${SIZES[u].toString(36)}` : u)
+export function loading(f: (k: number) => void) { let got = 0; const seen = new Set<string>(); manager.onProgress = (url) => { const u = url.split('?')[0], n = SIZES[u]; if (!n || seen.has(u)) return; seen.add(u); arrived.add(u); got += n; f(Math.min(1, got / FIRST)) } }
 const arrived = new Set<string>()
 /** Everything behind the doors, one file after another, while the first place is being played. */
-export async function fetchRest() { for (const u of Object.keys(SIZES)) if (!arrived.has(u)) try { await (await fetch(u, { priority: 'low' } as RequestInit)).arrayBuffer() } catch { return } }
+export async function fetchRest() { for (const u of Object.keys(SIZES)) if (!arrived.has(u)) try { await (await fetch(fresh(u), { priority: 'low' } as RequestInit)).arrayBuffer() } catch { return } }
 const models = new Map<string, Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }>>(), texes = new Map<string, THREE.Texture>()
 export const kit: Record<string, THREE.BufferGeometry> = {}
-export function model(name: string) { let p = models.get(name); if (!p) models.set(name, (p = gl.loadAsync(`/m/${name}.glb`) as never)); return p! }
+export function model(name: string) { let p = models.get(name); if (!p) models.set(name, (p = gl.loadAsync(fresh(`/m/${name}.glb`)) as never)); return p! }
 export async function loadKit() { const g = await model('kit'); g.scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) kit[o.name] = bake(o as THREE.Mesh) }) }
 /** Undo meshopt quantisation so geometry can be instanced and merged safely. */
 export function bake(o: THREE.Mesh) {
@@ -107,7 +109,7 @@ export function bake(o: THREE.Mesh) {
 let aniso = 8
 export function tex(file: string, srgb = false, repeat = 1) {
   const key = file + srgb + repeat; let t = texes.get(key)
-  if (!t) { t = tl.load(`/t/${file}.webp`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat, repeat); t.anisotropy = aniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; texes.set(key, t) }
+  if (!t) { t = tl.load(fresh(`/t/${file}.webp`)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat, repeat); t.anisotropy = aniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; texes.set(key, t) }
   return t
 }
 /** A scanned material: colour, normal, and packed occlusion / roughness / metal. */
