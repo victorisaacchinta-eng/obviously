@@ -988,7 +988,7 @@ async function opening() {
     if (seat === 1) { if (input.held.has('up') && went < 1) { went = Math.min(1, went + dt * 1.5); H.sit.lit[0] = 0.56; if (went >= 1) { first.tried++; H.sit.lit[0] = 0; ui.hint('In a moment.'); after(1.6, () => ui.hint('')) } } else if (!input.held.has('up')) { went = 0; H.sit.lit[0] = 0 } }
     extra?.(dt)
   }
-  fovK = 1.1; fovUp = fovTo = -6; shot([0.42, 1.02, 5.85], [0.24, 1.2, 0], 0); camera(0, true); await ready({ minX: -5, maxX: 6, minZ: -4, maxZ: 8.2 }); ui.beaten(0)
+  fovK = 1.1; fovUp = fovTo = -6; shot([0.42, 1.02, 5.85], [0.24, 1.2, 0], 0); camera(0, true); await ready({ minX: -5, maxX: 6, minZ: -4, maxZ: 8.2 }); for (const f of [...H.far, H.biter, H.jaw]) f.g.visible = true; H.hill.eye.visible = true; for (let i = 0; i < 3; i++) { world.render(0); await secs(0.05) } // every picture and every shader is used once behind the black, so nothing stumbles later
   music({ dawn: 0.34 }, { from: 0, fade: 3 }); void ui.fade(false, 1600)
   await secs(1.7); void ui.say('Come on! It is nearly dark.', 3000, 'Neri'); await secs(3.4); lift = 0.1; await secs(1.0)
   // what are you still doing?
@@ -1027,7 +1027,7 @@ async function opening() {
   // outside. Her voice is in the other lamp
   await ui.fade(true, 700); fovTo = 0; fovUp = 0; H.sit.group.visible = false; hero.root.visible = hero.world.visible = halo.g.visible = true; hero.lamp = 0; fovTo = fovUp = 4; warp(-1.15, -2.7, Math.PI * 0.97); shot([0.92, 0.34, 1.35], [-0.5, 1.12, -4], 9, [0.86, 0.42, 1.0], [-0.42, 1.5, -5], 3); camera(0, true); await secs(0.5); void ui.fade(false, 1200); await secs(1.6); sting('hook', 0.5, 1); void ui.say('Hey? Are you coming?', 3600, 'Neri'); await secs(1.2); $('name').classList.add('on'); await secs(4.2); $('name').classList.remove('on')
   fovTo = 0; cam.shot = null; solemn = false; orbit.yaw = cam.yaw = 0.2; you.locked = false; setGoal('Take the lamp', () => [{ x: H.lamp.position.x, y: 0.7, z: H.lamp.position.z, label: '' }]); await until(() => { const d = Math.hypot(you.x - H.lamp.position.x, you.z - H.lamp.position.z); if (d < 2.6) at3(new V(H.lamp.position.x, 0.62, H.lamp.position.z), '{hold}take the lamp'); return d < 2.6 && input.tapped('hold') })
-  H.lamp.visible = false; hero.lamp = 1; sound.play('light'); sparks.burst(hero.lantern!.position, 30, 0.8, 0.1, 0.5); setGoal(''); void ui.say('Good. Now walk. I will tell you when it gets warmer.', 4200, 'Neri'); return H
+  H.lamp.visible = false; hero.lamp = 1; sound.play('light'); sparks.burst(hero.lantern!.position, 30, 0.8, 0.1, 0.5); setGoal(''); return H
 }
 /** Down on the step, or up again. */
 function rising2(f: Figure, to: number) { const was = tick; let on = true; tick = (dt) => { was(dt); if (!on) return; f.kneel = damp(f.kneel, to || 1e-4, 2.6, dt); if (Math.abs(f.kneel - to) < 0.01) { f.kneel = to || 1e-4; on = false } } }
@@ -1043,16 +1043,18 @@ async function valley(H: Home) {
   const fires = [[29.5, 61], [-17, 31]].map(([x, z]) => { const g = new THREE.Group(), f = flame(1.5, 6), l = new THREE.PointLight('#ff9a48', 60, 22, 1.6); f.position.y = 0.55; l.position.y = 1.1; g.add(f, l); g.position.set(x, Hill.top(x, z), z); H.hill.g.add(g); return g })
   const WORDS = ['I only sat down for five minutes.', 'It is warm, if you do not move.', 'Wake me up later.', 'I was nearly at the top.', 'It is a nice hill. It is so quiet.'], heard = new Set<number>(), CHEER = ['One! I heard that.', 'Two. You sound closer.', 'Three. Do not stop now.', 'Four. Your nose is running, I bet.', 'Five! There is a bell up there. Ring it!']
   let drowse = 0, broke = 0, rings = 0, pull = 0, asleep = false, warned = false, foot = false, sat = false, gust = 6, blow = 0, awake = false, told = 0
-  const frost = $('frost'), onHill = () => Hill.top(you.x - hx, you.z - hz) > 3.2, base = tick
+  let sung = -99; const frost = $('frost'), onHill = () => Hill.top(you.x - hx, you.z - hz) > 3.2, base = tick
+  // what happened, and what to do, in her words. She keeps talking while you walk
+  void (async () => { for (const [t, ms] of [['There you are! It swallowed me. I am okay.', 3400], ['It smells terrible in here.', 2400], ['It ate the sun too. Look, seven pieces. We need them back.', 4600], ['Start with the hill. It is the nearest.', 3200]] as const) { if (foot) return; await ui.say(t, ms, 'Neri'); await secs(0.7) } })()
   /** You stopped. The snow is warm, and one of the small steps grows back. */
   const nap = async () => { asleep = true; you.locked = true; hero.bow = 1; own('Just five minutes.', 2600); await secs(1.6); await ui.fade(true, 1100, true); const q = st.filter((n) => n.dead).pop(); if (q) { q.dead = false; q.hp = 2; q.hit = 0; q.up = 0; q.to = 1; broke-- } const [x, z] = L(14, 96); warp(x, z); hero.bow = 0; drowse = 0; frost.style.opacity = '0'; await secs(0.9); void ui.fade(false, 1200, true); say('Wake up! You stopped.', 3200); you.locked = false; asleep = false; music({ unlit: 0.36 }, { fade: 2 }) }
   tick = (dt) => {
     base(dt); kn.tick(dt); const v = Math.hypot(you.vx, you.vz), here = onHill() && !awake; let near: Stone | null = null
     for (const q of st) if (stand(q, dt)) near = q
-    if (near && !you.locked) { const n = near as Stone; at3(new V(n.x + 1.9, groundY(n.x, n.z) + 2.5, n.z + 0.4), '{hit}click to break it'); if (input.tapped('strike') && !hero.striking) chip(n, () => { broke++; drowse = 0; say(CHEER[Math.min(4, broke - 1)]); H.hill.breath = 0.3 + broke * 0.06 }) }
+    if (near && !you.locked) { const n = near as Stone; at3(new V(n.x + 1.9, groundY(n.x, n.z) + 2.5, n.z + 0.4), '{hit}click to break it'); if (input.tapped('strike') && !hero.striking) chip(n, () => { broke++; drowse = 0; say(`“${n.text}.” ${CHEER[Math.min(4, broke - 1)]}`, 4200); H.hill.breath = 0.3 + broke * 0.06 }) }
     if (!foot && here) { foot = true; say('Brr. I know this hill. Whatever you do, do not stop.', 4200); music({ unlit: 0.36 }, { fade: 4 }) }
     // standing still is warm
-    if (here && !you.locked) { const still = v < 0.9 && !hero.striking; drowse = still ? Math.min(1, drowse + dt / (sat ? 4 : 7.5)) : Math.max(0, drowse - dt / 1.3); if (drowse > 0.28 && told === 0) { told = 1; own('Sit down. You earned it.') } if (drowse < 0.05) told = 0; if (drowse > 0.6 && !warned) { warned = true; say('Hey! Keep walking!', 2200) } if (drowse < 0.1) warned = false; if (drowse >= 1 && !asleep) void nap() }
+    if (here && !you.locked) { const still = v < 0.9 && !hero.striking; drowse = still ? Math.min(1, drowse + dt / (sat ? 4 : 7.5)) : Math.max(0, drowse - dt / 1.3); if (drowse > 0.28 && told === 0) { told = 1; if (world.time - sung > 14) { sung = world.time; own('Sit down. You earned it.') } } if (drowse < 0.05) told = 0; if (drowse > 0.6 && !warned) { warned = true; say('Hey! Keep walking!', 2200) } if (drowse < 0.1) warned = false; if (drowse >= 1 && !asleep) void nap() }
     frost.style.opacity = String(asleep ? 1 : drowse ** 1.4 * 0.95); hero.cover(here ? drowse : 0); 
     // the wind comes down the hill
     if (here) { gust -= dt; if (gust < 0) { gust = rand(7, 11); blow = 1.7; sound.play('fade') } if (blow > 0) { blow -= dt; const k = Math.sin((1 - blow / 1.7) * Math.PI) * 5.2 * dt, dx = you.x - hx, dz = you.z - hz, d = Math.hypot(dx, dz) || 1; if (!you.locked) { you.vx += (dx / d) * k * 2.4; you.vz += (dz / d) * k * 2.4 } if (Math.random() < dt * 60) dust.burst(new V(you.x - (dx / d) * 6 + rand(-5, 5), groundY(you.x, you.z) + rand(0.2, 2), you.z - (dz / d) * 6 + rand(-3, 3)), 4, 3, 0.6, 0.2) } wind.set(1.6 + blow * 4, 0, 1.2 + blow * 5) } else wind.set(1.6, 0, 1.2)

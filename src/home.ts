@@ -31,7 +31,7 @@ export type Thing = 'book' | 'letter' | 'shoes'
 const PLACES: [Head, number, number, number, boolean][] = [['Gluttony', -236, -92, 96, true], ['Lust', -214, -236, 178, true], ['Envy', -132, -318, 214, true], ['Pride', 46, -396, 268, false], ['Wrath', 152, -286, 168, false], ['Greed', 214, -186, 142, false]]
 
 export async function buildHome(w: World) {
-  const s = w.scene, r = seeded(17); await w.setMood(GOLD)
+  const s = w.scene, r = seeded(17); await w.setMood(GOLD); await Promise.all([w.skyTex('self'), w.env('self')]) // the night is ready before anyone needs it
   const hill = new Hill(), sun = new Sun(27), shards = new Shards(), y = (x: number, z: number) => (inside(x, z) ? 0 : Math.abs(x - STEP.x) < 1.75 && z > -1.75 && z < 0 ? -0.16 : Math.max(land(x, z), hill.y(x, z))); s.add(hill.g, sun.m, shards.g)
   // the ground
   const g = new THREE.PlaneGeometry(760, 760, 190, 190); g.rotateX(-Math.PI / 2); g.translate(0, 0, -190); { const p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setY(i, land(x, z)); uv.setXY(i, x / 5, z / 5) } g.computeVertexNormals(); g.userData.ground = true }
