@@ -7,7 +7,7 @@ const COLS = 40, ROWS = 21, V = THREE.Vector3
 interface Cap { a: THREE.Vector3; b: THREE.Vector3; r: number }
 class Cloak {
   mesh: THREE.Mesh; private p: Float64Array; private q: Float64Array; private shown: Float32Array; private rest: number[][] = []; private links: { a: Uint16Array; b: Uint16Array; l: Float64Array; ka: Float64Array; kb: Float64Array }; private form: Float64Array; private geo = new THREE.BufferGeometry(); ready = false; wind = new V(0, 0, 0)
-  constructor(mat: THREE.Material, private gap: number, private hem: number, private open = false, private wide = 1, private len = 1) {
+  constructor(mat: THREE.Material, private gap: number, private hem: number, private open = false, private wide = 1, private len = 1, private big = 1) {
     const n = COLS * ROWS; this.p = new Float64Array(n * 3); this.q = new Float64Array(n * 3); this.shown = new Float32Array(n * 3)
     const uv = new Float32Array(n * 2), ix: number[] = []
     for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) { const i = r * COLS + c; uv[i * 2] = (c / COLS) * 5; uv[i * 2 + 1] = (r / ROWS) * 2.7; if (r < ROWS - 1 && c < COLS - 1) ix.push(i, i + 1, i + COLS, i + 1, i + COLS + 1, i + COLS) }
@@ -26,7 +26,7 @@ class Cloak {
     const PIN = COLS * 3, live = this.rest.filter(([a, b]) => a >= PIN || b >= PIN), m = live.length,
       // threads that share a point never follow each other: then the processor can work on several at once, and the cloak costs half
       turn = (a: number, b: number) => { const ra = Math.floor(a / COLS), ca = a % COLS, dr = Math.floor(b / COLS) - ra, dc = (b % COLS) - ca; return dr === 0 && dc === 1 ? ca % 2 : dr === 1 && dc === 0 ? 2 + (ra % 2) : dr === 1 && dc === 1 ? 4 + (ra % 2) : dr === 1 && dc === -1 ? 6 + (ra % 2) : dr === 0 && dc === 2 ? 8 + ((ca >> 1) % 2) : dr === 2 ? 10 + ((ra >> 1) % 2) : 12 }, k = (this.links = { a: new Uint16Array(m), b: new Uint16Array(m), l: new Float64Array(m), ka: new Float64Array(m), kb: new Float64Array(m) })
-    live.sort((x, y) => turn(x[0], x[1]) - turn(y[0], y[1])); live.forEach(([a, b, L, f], i) => { const wa = a < PIN ? 0 : 1, wb = b < PIN ? 0 : 1; k.a[i] = a * 3; k.b[i] = b * 3; k.l[i] = L; k.ka[i] = (f * wa) / (wa + wb); k.kb[i] = (f * wb) / (wa + wb) }); this.rest = []
+    live.sort((x, y) => turn(x[0], x[1]) - turn(y[0], y[1])); live.forEach(([a, b, L, f], i) => { const wa = a < PIN ? 0 : 1, wb = b < PIN ? 0 : 1; k.a[i] = a * 3; k.b[i] = b * 3; k.l[i] = L * big; k.ka[i] = (f * wa) / (wa + wb); k.kb[i] = (f * wb) / (wa + wb) }); this.rest = []
     this.form = new Float64Array(PIN * 3); for (let r = 0; r < 3; r++) for (let c = 0; c < COLS; c++) { const s = S(r, c); this.form.set([s.x, s.y, s.z], (r * COLS + c) * 3) }
   }
   /** Rest shape around the shoulders. t: neck to hem, u: around the body. */
@@ -41,12 +41,12 @@ class Cloak {
   step(m: THREE.Matrix4, caps: Cap[], dt: number, floor: number, time: number, rounds = 7) {
     if (!this.ready) { this.reset(m); this.lastY = m.elements[13] }
     { const up = (m.elements[13] - this.lastY) * 0.85; this.lastY = m.elements[13]; if (Math.abs(up) > 1e-4 && Math.abs(up) < 0.5) for (let j = 1; j < COLS * ROWS * 3; j += 3) { this.p[j] += up; this.q[j] += up } } // a jump carries the cloth with it, or it would fly over his head
-    const p = this.p, q = this.q, n = COLS * ROWS, pinned = COLS * 3, F = this.form, e = m.elements, N = n * 3, P0 = pinned * 3; { const x = F[0], y = F[1], z = F[2]; if (Math.hypot(e[0] * x + e[4] * y + e[8] * z + e[12] - p[0], e[1] * x + e[5] * y + e[9] * z + e[13] - p[1], e[2] * x + e[6] * y + e[10] * z + e[14] - p[2]) > 0.6) this.reset(m) } // a jump, not a step: hang it again instead of dragging it through the air
+    const p = this.p, q = this.q, n = COLS * ROWS, pinned = COLS * 3, F = this.form, e = m.elements, N = n * 3, P0 = pinned * 3; { const x = F[0], y = F[1], z = F[2]; if (Math.hypot(e[0] * x + e[4] * y + e[8] * z + e[12] - p[0], e[1] * x + e[5] * y + e[9] * z + e[13] - p[1], e[2] * x + e[6] * y + e[10] * z + e[14] - p[2]) > 0.6 * this.big) this.reset(m) } // a jump, not a step: hang it again instead of dragging it through the air
     for (let i = 0; i < P0; i += 3) { const x = F[i], y = F[i + 1], z = F[i + 2]; p[i] = q[i] = e[0] * x + e[4] * y + e[8] * z + e[12]; p[i + 1] = q[i + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; p[i + 2] = q[i + 2] = e[2] * x + e[6] * y + e[10] * z + e[14] }
-    const g = -9.5 * dt * dt, wx = this.wind.x * dt * dt, wz = this.wind.z * dt * dt, t1 = time * 2.1, t2 = time * 0.9
+    const g = -9.5 * dt * dt, wx = this.wind.x * dt * dt, wz = this.wind.z * dt * dt, t1 = time * 2.1, t2 = time * 0.9, most = 0.11 * this.big
     for (let j = P0; j < N; j += 3) {
       const x = p[j], y = p[j + 1], z = p[j + 2], gust = 0.5 + 0.8 * Math.sin(t1 + x * 3 + z * 2 + y * 2.4) * Math.sin(t2 + z); let dx = (x - q[j]) * 0.965, dy = (y - q[j + 1]) * 0.965, dz = (z - q[j + 2]) * 0.965
-      dx = dx < -0.11 ? -0.11 : dx > 0.11 ? 0.11 : dx; dy = dy < -0.11 ? -0.11 : dy > 0.11 ? 0.11 : dy; dz = dz < -0.11 ? -0.11 : dz > 0.11 ? 0.11 : dz
+      dx = dx < -most ? -most : dx > most ? most : dx; dy = dy < -most ? -most : dy > most ? most : dy; dz = dz < -most ? -most : dz > most ? most : dz
       p[j] = x + dx + wx * gust; p[j + 1] = y + dy + g; p[j + 2] = z + dz + wz * gust; q[j] = x; q[j + 1] = y; q[j + 2] = z
     }
     const { a: A, b: B2, l: L, ka: KA, kb: KB } = this.links, M = A.length, low = floor + 0.03
@@ -195,7 +195,7 @@ export class Figure {
     }
     this.mixer = new THREE.AnimationMixer(body); for (const c of src.animations) { const a = this.mixer.clipAction(c); this.acts[c.name] = a; if (['idle', 'walk', 'run'].includes(c.name)) { a.play(); a.setEffectiveWeight(c.name === 'idle' ? 1 : 0) } }
     const torn = L.pose === 'kneel' ? cloth : scanned('rough_linen', { tint: L.cloak, normal: 2.2, side: THREE.DoubleSide, body: this.center, rag: true, ...S, macro: 0.6 }); if (torn !== cloth) { torn.aoMap = null; if (L.heat) { torn.emissive.copy(cloth.emissive); torn.emissiveIntensity = cloth.emissiveIntensity; torn.emissiveMap = cloth.emissiveMap; this.hot.push({ m: torn, k: cloth.emissiveIntensity }) } this.mats.push(torn) }
-    this.cloak = L.kid ? new Cloak(cloth, 0.05, 0.2, false, 1, 0.6) : new Cloak(torn, L.pose === 'kneel' ? 0.05 : L.armour ? 0.62 : L.mask ? 0.12 : 0.3, L.pose === 'kneel' ? 0.4 : 0.2, !!L.armour, L.armour ? 1.2 : 1); this.world.add(this.cloak.mesh)
+    this.cloak = L.kid ? new Cloak(cloth, 0.05, 0.2, false, 1, 0.6) : new Cloak(torn, L.pose === 'kneel' ? 0.05 : L.armour ? 0.62 : L.mask ? 0.12 : 0.3, L.pose === 'kneel' ? 0.4 : 0.2, !!L.armour, L.armour ? 1.2 : 1, 1, (L.scale ?? 1) > 1.5 ? L.scale : 1); this.world.add(this.cloak.mesh)
     this.hood = new THREE.Group(); const h = new THREE.Mesh(L.mask || L.angry || L.lamp === 'lit' ? kit.hood : kit.hoodfar, cloth); h.castShadow = h.receiveShadow = true; this.hood.add(h); this.world.add(this.hood)
     const dark = new THREE.Mesh(new THREE.SphereGeometry(0.118, 16, 12), new THREE.MeshBasicMaterial({ color: L.armour ? '#020202' : L.mask ? '#120a05' : '#020202' })); dark.position.set(0, 0.2, L.mask || L.armour || L.angry ? -0.045 : -0.02); dark.scale.set(1.0, 1.25, 0.95); this.hood.add(dark); this.soft.push(dark.material)
     if (L.kid) { // short hair, a round head, a scarf

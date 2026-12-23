@@ -34,8 +34,10 @@ export function rock() { const g = new THREE.DodecahedronGeometry(1, 0), p = g.a
 export const FIELD = { x: 108, z: -306, R: 19, ux: -0.333, uz: 0.943 }
 /** Greed lives here: a gorge, a rock in the middle, one bridge. u points to the bridge, and home. */
 export const GORGE = { x: 158, z: -176, P: 15, R: 35, y: 0.3, ux: -0.668, uz: 0.744 }
+/** Envy lives here: a frozen lake. */
+export const LAKE = { x: -84, z: -334, R: 36, y: -0.3 }
 /** The valley floor without the hill. Flat around the house, higher at the rim. */
-export const land = (x: number, z: number, flat = false) => { const d = Math.hypot(x, z + 2), c = Math.hypot(x, z + 190), rim = smooth(215, 330, c); if (!flat && Math.hypot(x - GORGE.x, z - GORGE.z) < GORGE.R + 0.5) return -70; return -0.42 + noise(x, z) * smooth(12, 60, d) + rim * 34 + rim * Math.sin(x * 0.05) * Math.sin(z * 0.06) * 7 }
+export const land = (x: number, z: number, flat = false) => { const d = Math.hypot(x, z + 2), c = Math.hypot(x, z + 190), rim = smooth(215, 330, c); if (!flat && Math.hypot(x - GORGE.x, z - GORGE.z) < GORGE.R + 0.5) return -70; const lake = Math.hypot(x - LAKE.x, z - LAKE.z); return -0.42 + noise(x, z) * smooth(12, 60, d) * smooth(LAKE.R - 2, LAKE.R + 22, lake) + rim * 34 + rim * Math.sin(x * 0.05) * Math.sin(z * 0.06) * 7 }
 export const inside = (x: number, z: number) => x > ROOM.x0 && x < ROOM.x1 && z > -WALL - 0.12 && z < ROOM.z1
 export type Thing = 'book' | 'letter' | 'shoes'
 /** Which head stands where, how high, and which way it looks. Every one of them can be seen from the step. */
@@ -74,7 +76,7 @@ export async function buildHome(w: World) {
   const fire = flame(0.42, 7); fire.position.y = 0.125; lamp.add(fire); const pl = new THREE.PointLight('#ffb573', 4, 16, 1.7); pl.position.set(0, 0.3, -0.05); lamp.add(pl); lamp.position.set(DOOR.x + 0.84, -0.16, -0.78); s.add(lamp); const pool = glowPool(5.5, '#ff9a48'); pool.position.set(lamp.position.x, -0.14, lamp.position.z); pool.visible = false; s.add(pool)
   // rocks and dead trees, so that walking has something to pass
   const L: THREE.Matrix4[] = [], stone = rock(), posts: [number, number, number][] = []
-  for (let i = 0; i < 420; i++) { const q = r() * 6.283, d = 14 + Math.sqrt(r()) * 250, x = Math.sin(q) * d, z = -120 - Math.cos(q) * d * 0.9, k = 0.25 + r() ** 5 * 5.5; if (Math.hypot(x, z) < 11 || Math.hypot(x - GORGE.x, z - GORGE.z) < GORGE.R + 7 || Math.hypot(x - FIELD.x, z - FIELD.z) < FIELD.R + 8 || (Math.abs(x) < 3 && z > -60 && z < 0) || Hill.top(x - hill.at.x, z - hill.at.z) > 1) continue; L.push(at(x, land(x, z) + k * 0.12, z, r() * 6, [k, k * (0.6 + r() * 0.7), k])); if (k > 0.7) posts.push([x, z, k * 0.92]) }
+  for (let i = 0; i < 420; i++) { const q = r() * 6.283, d = 14 + Math.sqrt(r()) * 250, x = Math.sin(q) * d, z = -120 - Math.cos(q) * d * 0.9, k = 0.25 + r() ** 5 * 5.5; if (Math.hypot(x, z) < 11 || Math.hypot(x - GORGE.x, z - GORGE.z) < GORGE.R + 7 || Math.hypot(x - FIELD.x, z - FIELD.z) < FIELD.R + 8 || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.R + 3 || (Math.abs(x) < 3 && z > -60 && z < 0) || Hill.top(x - hill.at.x, z - hill.at.z) > 1) continue; L.push(at(x, land(x, z) + k * 0.12, z, r() * 6, [k, k * (0.6 + r() * 0.7), k])); if (k > 0.7) posts.push([x, z, k * 0.92]) }
   s.add(many(stone, scanned('dark_rock_02', { tint: '#8d9096', cover: 0.6, coverCol: '#a7b2c0', macro: 0.6 }), L))
   const far = PLACES.map(([n, x, z, h, f]) => new Far(n, x, z, land(x, z) - 3, h, f)), biter = new Far('biter', 35, -320, -52, 204, true), jaw = new Far('jaw', 35, -320, -52, 204, true); for (const f of [...far, biter, jaw]) s.add(f.g)
   const haze = mist(Array.from({ length: 22 }, () => [(r() - 0.5) * 380, 1 + r() * 5, -40 - r() * 330, 60 + r() * 80, 7 + r() * 12] as [number, number, number, number, number]), '#52627c', 0.3), dust = new Drift(420, { color: '#ffd9a0', size: 0.016, box: [9, 4, 9], fall: 0.03, sway: 0.18, bright: 1 }).points, ash = new Drift(1100, { color: '#c4cfdd', size: 0.03, box: [40, 18, 40], fall: 0.4, sway: 0.6, bright: 0.8 }).points; haze.visible = ash.visible = false; s.add(haze, dust, ash)
