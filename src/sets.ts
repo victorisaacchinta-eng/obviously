@@ -95,6 +95,31 @@ export function fogDoor(w: number, h: number, color: string, power = 1) {
   const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { ...air, col: { value: new THREE.Color(color) }, p: { value: power }, sz: { value: new THREE.Vector2(w, h) } }, vertexShader: 'varying vec2 vU; varying vec3 vWP; void main(){ vU=uv; vec4 p=modelMatrix*vec4(position,1.); vWP=p.xyz; gl_Position=projectionMatrix*viewMatrix*p; }', fragmentShader: `varying vec2 vU; varying vec3 vWP; uniform vec3 col; uniform float p; uniform vec2 sz; ${FOG} void main(){ vec2 e=vec2(abs(vU.x-.5)*sz.x,vU.y*sz.y-sz.y*.56); float R=sz.x*.98; if(e.y>0.&&length(e+vec2(R-sz.x*.5,0.))>R) discard; float a=texture2D(tNoise,vU*vec2(.5,.9)+vec2(time*.02,-time*.05)).r,b=texture2D(tNoise,vU*vec2(.9,1.3)-vec2(time*.035,time*.03)+a*.3).g; float k=smoothstep(.2,.8,a*.6+b*.6); gl_FragColor=vec4(breathe(col*(.55+k*1.5)*p,vWP),smoothstep(0.,.02,vU.y)*.96); }` })
   const g = new THREE.PlaneGeometry(w, h); g.translate(0, h / 2, 0); return new THREE.Mesh(g, m)
 }
+/** A way in. You look down a passage: its walls catch the glow near the frame, fog hangs in it in veils, and there is a light at the far end.
+ *  me: where the hero stands, seen from the door. The fog parts around him. go: from 0 to 1 the light comes and takes him. */
+export function deepDoor(w: number, h: number, color: string, power = 1) {
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { ...air, col: { value: new THREE.Color(color) }, p: { value: power }, sz: { value: new THREE.Vector2(w, h) }, me: { value: new V(0, 0, 30) }, go: { value: 0 } }, vertexShader: 'varying vec2 vU; varying vec3 vWP,vP,vE; void main(){ vU=uv; vP=position; vE=(inverse(modelMatrix)*vec4(cameraPosition,1.)).xyz; vec4 p=modelMatrix*vec4(position,1.); vWP=p.xyz; gl_Position=projectionMatrix*viewMatrix*p; }',
+    fragmentShader: `varying vec2 vU; varying vec3 vWP,vP,vE; uniform vec3 col,me; uniform float p,go; uniform vec2 sz; ${FOG}
+float inside(vec2 q){ vec2 e=vec2(abs(q.x),q.y-sz.y*.56); float R=sz.x*.98; return e.y>0.?R-length(e+vec2(R-sz.x*.5,0.)):sz.x*.5-e.x; }
+void main(){ vec2 q=vec2((vU.x-.5)*sz.x,vU.y*sz.y); float ed=inside(q); if(ed<0.) discard;
+ vec3 v=normalize(vP-vE); vec2 s=v.xy/max(abs(v.z),.15); vec4 n0=texture2D(tNoise,q*.11+vec2(time*.02,-time*.045)); float k=smoothstep(.2,.8,n0.r*.6+texture2D(tNoise,q*.19-vec2(time*.035,time*.03)+n0.r*.3).g*.6);
+ // where he stands the fog gives way
+ vec2 hv=(q-vec2(me.x,1.05))/vec2(1.,1.5); float near=smoothstep(7.5,1.4,abs(me.z)), hd=length(hv)+(n0.g-.5)*.7, open=near*smoothstep(1.5,.7,hd); vec2 push=hv/(.4+dot(hv,hv))*near*.45;
+ // how far the eye gets before it meets a wall, the floor or the vault
+ float D=0., sp=max(length(s),.02); for(int i=0;i<7;i++) D+=max(min(inside(q+s*D),s.y<0.?(q.y+s.y*D)*sp/-s.y:9.),0.)/sp; D=min(D,17.); vec2 e=q+s*D; float hit=step(D,16.9), grd=smoothstep(.35,.0,e.y);
+ // stone in the light that comes from behind you and from the far end, an arch every few steps
+ float st=texture2D(tNoise,vec2(D*.17,(e.x*sign(e.x)+e.y)*.23)).r, rb=abs(fract(D/3.1+.5)-.5)*3.1, rib=smoothstep(.34,.20,rb)*(1.-grd), lee=smoothstep(.2,.55,rb)*smoothstep(1.1,.5,rb);
+ vec3 c=col*hit*(.05+.30*st*st)*(exp(-D*.30)*.95+exp(-(17.-D)*.42)*.8)*(1.+rib*1.5-lee*.45+grd*.5);
+ // the light at the far end, and what it leaves on the floor
+ vec2 far=(q+s*17.-vec2(0.,1.7))*vec2(1.,.8); c+=col*(exp(-dot(far,far)*mix(.42,.004,go))*(1.1+go*2.5)+exp(-length(far)*.55)*.10); c+=col*hit*grd*exp(-abs(e.x)*1.4)*(.10+.12*st)*smoothstep(0.,9.,D);
+ for(int i=2;i>=0;i--){ float d=1.4+float(i)*float(i)*1.7+float(i)*1.4; if(d<D){ vec2 z=q+s*d+push*(1.-float(i)*.25); float a=texture2D(tNoise,z*.085+vec2(float(i)*.37+time*.012*float(i+1),-time*(.03-.006*float(i)))).r, b=texture2D(tNoise,z*.21+a*.35-vec2(time*.02,0.)).g, low=smoothstep(3.4,.2,z.y); c+=col*(.05+.20*b*b)*exp(-d*.06)*smoothstep(.42,.9,a*.62+b*.5+low*.22)*(.55+.5*low); } }
+ // the first veil clings to the frame and lies on the sill. In the middle it is thin
+ float rag=(n0.b-.5)*1.3+(k-.5)*.5, veil=clamp(pow(smoothstep(1.35,-.1,ed+rag),1.6)*.95+pow(smoothstep(1.5,-.1,q.y+rag),1.5)*.6,0.,1.)*(1.-open);
+ c=mix(c,col*(.22+k*k*1.15),veil); c+=col*near*exp(-pow((hd-1.45)*2.4,2.))*.28*k;
+ float self=exp(-max(hd-.2,0.)*1.1); c=c*p+col*p*(go*go*(1.7+k*1.1)+smoothstep(0.,.45,go)*self*1.2); // the light comes to him first, then to all of the door
+ gl_FragColor=vec4(breathe(c,vWP),smoothstep(0.,.02,vU.y)*mix(.985,1.,go)); }` })
+  const g = new THREE.PlaneGeometry(w, h); g.translate(0, h / 2, 0); return new THREE.Mesh(g, m)
+}
 /** Fire in an iron cage by the road. power runs from 0, dark, to 1. */
 export interface Fire { at: THREE.Vector3; to: number; now: number; f: THREE.Mesh; pool: THREE.Mesh; k: number }
 function cages(s: THREE.Scene, spots: [number, number, number, number, number][], tint: string): Fire[] {
@@ -243,7 +268,7 @@ export async function buildCrossing(w: World, done: Set<string>) {
   const fg = new THREE.CircleGeometry(44, 48); fg.rotateX(-Math.PI / 2); const P = fg.attributes.position, uv = fg.attributes.uv; for (let i = 0; i < P.count; i++) uv.setXY(i, P.getX(i) / 5, P.getZ(i) / 5); const floor = new THREE.Mesh(fg, scanned('stone_tile_wall', { tint: '#62676a', macro: 0.75, wet: 0.7, normal: 1.6 })); floor.receiveShadow = true; s.add(floor)
   const doors: Door[] = []
   for (const [id, x, z, ry, col] of [['sloth', -25, 0, Math.PI / 2, '#a9c8ec'], ['greed', 0, -25, 0, '#ffb648'], ['wrath', 25, 0, -Math.PI / 2, '#ff5a30']] as const) {
-    const g = new THREE.Mesh(kit.rose, st); g.position.set(x, 16.05, z); g.rotation.y = ry; g.castShadow = g.receiveShadow = true; s.add(g); const f = fogDoor(5.2, 8, col, done.has(id) ? 0.06 : 1.5); f.position.set(x * 1.004, 0.2, z * 1.004); f.rotation.y = ry; s.add(f)
+    const g = new THREE.Mesh(kit.rose, st); g.position.set(x, 16.05, z); g.rotation.y = ry; g.castShadow = g.receiveShadow = true; s.add(g); const f = deepDoor(5.2, 8, col, done.has(id) ? 0.06 : 1.5); f.position.set(x * 1.004, 0.2, z * 1.004); f.rotation.y = ry; s.add(f)
     const l = new THREE.PointLight(col, done.has(id) ? 6 : 260, 34, 1.6); l.position.set(x * 0.86, 4, z * 0.86); s.add(l); doors.push({ id, x, z, ry, fog: f, light: l, col })
   }
   // eight hooks. One of them has never had a lamp.
@@ -257,7 +282,7 @@ export async function buildCrossing(w: World, done: Set<string>) {
   const well = fogDoor(3.5, 3.5, done.has('all') ? '#9fc3ff' : '#0a1016', done.has('all') ? 2.2 : 0.3); (well.geometry as THREE.BufferGeometry).translate(0, -1.75, 0); (well.material as THREE.ShaderMaterial).fragmentShader = (well.material as THREE.ShaderMaterial).fragmentShader.replace('if(e.y>0.&&length(e+vec2(R-sz.x*.5,0.))>R) discard;', 'if(length(vU-.5)>.5) discard;'); well.rotation.x = -Math.PI / 2; well.position.y = 0.5; s.add(well)
   const wl = new THREE.PointLight('#9fc3ff', done.has('all') ? 160 : 0, 26, 1.6); wl.position.y = 2; s.add(wl)
   const S = await prop('gothic_statue', { tint: '#8c8a86', macro: 0.8, wet: 0.3 }); for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + Math.PI / 4, q = S.clone(); q.scale.setScalar(6.2); q.position.set(Math.cos(a) * 21.8, -0.6, Math.sin(a) * 21.8); q.rotation.y = -a - Math.PI / 2; s.add(q) }
-  const [ra, rm] = await rock('moon_rock_03', '#6c6f70', { macro: 0.8, wet: 0.3 }), RK: M4[] = []; for (let i = 0; i < 46; i++) { const a = r() * 6.3, d = 16.5 + r() * 7, k = 0.25 + r() * r() * 1.8; RK.push(at(Math.cos(a) * d, 0, Math.sin(a) * d, r() * 6, k)) } s.add(many(ra, rm, RK))
+  const [ra, rm] = await rock('moon_rock_03', '#6c6f70', { macro: 0.8, wet: 0.3 }), RK: M4[] = []; for (let i = 0; i < 46; i++) { const a = r() * 6.3, d = 16.5 + r() * 7, k = 0.25 + r() * r() * 1.8; const X = Math.cos(a) * d, Z = Math.sin(a) * d, m = at(X, 0, Z, r() * 6, k); if (!(Math.min(Math.abs(X), Math.abs(Z)) < 2.4 + k && Z < 15)) RK.push(m) /* nothing lies in front of a door */ } s.add(many(ra, rm, RK))
   s.add(shaft(new V(-7, 38, 8), new V(0.2, -1, -0.24), 9, 44, '#c9d8e4', 0.1)); s.add(mist(list(26, () => { const a = r() * 6.3, d = 4 + r() * 20; return [Math.cos(a) * d, 0.6 + r() * 2, Math.sin(a) * d, 12 + r() * 14, 2 + r() * 3] }), '#75889a', 0.26), new Drift(700, { color: '#cfd8df', size: 0.018, box: [26, 12, 26], fall: 0.05, sway: 0.25, bright: 1.1 }).points, crows(9, [0, 44, 0], 30))
   return { doors, bell: hang, well, wl, hooks, flames }
 }
