@@ -1302,8 +1302,9 @@ async function thrown() {
 /** Wrath: two burnt heads that lunge in a rhythm. Your lamp, lifted at the right moment, burns them out. Your sword only makes more of them. The last one you beat by doing nothing. */
 /** The last picture: far behind you the next one stands up. It is bigger. */
 async function tease(H: Home) {
-  const f = H.far.find((q) => q.name === 'Pride')!, px = 26 - you.x, pz = -375 - you.z, l = Math.hypot(px, pz), ex = you.x - (px / l) * 24 + (pz / l) * 6, ez = you.z - (pz / l) * 24 - (px / l) * 6; f.up = Math.min(f.up, 0.05); f.to = f.lit = 1; f.speed = 1.5; solemn = you.locked = true; hero.yawTo = Math.atan2(px, pz); sound.play('thunder'); sound.play('rise'); world.shake = 1.2; clear7(new V(ex, 0, ez), 4)
-  shot([ex, groundY(ex, ez) + 1.6, ez], [6, 24, -355], 4.6, undefined, [6, 112, -355], 9); camera(0, true); fovTo = 24; fovK = 1.2; after(2.4, () => neri('That one is awake now.', 2600)); await secs(6.4); fovTo = 0; cam.shot = null
+  // seen from the field of swords, where you see all of its neck
+  const f = H.far.find((q) => q.name === 'Pride')!, px = 26 - you.x, pz = -375 - you.z, ex = 116.3, ez = -279.7; riding = true; f.up = Math.min(f.up, 0.05); f.to = f.lit = 1; f.speed = 1.5; solemn = you.locked = true; hero.yawTo = Math.atan2(px, pz); sound.play('thunder'); sound.play('rise'); world.shake = 1.2; clear7(new V(ex, 0, ez), 4)
+  shot([ex, groundY(ex, ez) + 1.6, ez], [6, 24, -355], 4.6, undefined, [6, 112, -355], 9); camera(0, true); fovTo = 24; fovK = 1.2; after(2.4, () => neri('That one is awake now.', 2600)); await secs(6.4); fovTo = 0; cam.shot = null; riding = false
 }
 let clear7: (p: THREE.Vector3, r: number) => void = () => {}
 /** After Wrath: a line comes down out of the dark, takes you by the cloak, and you are the fish. */
@@ -1340,7 +1341,7 @@ async function envy7(H: Home, hour: () => void): Promise<Beast> {
   const through7 = (q: Thin) => { q.k = 2; const [x, z] = S(q.a, q.b); ice.burst(x, z, q.r, 34); sound.play('break'); sound.play('thunder'); sound.play('crack'); world.shake = 1.1; impact(0.08, 0.8); dust.burst(new V(x, Y + 0.3, z), 50, 4, 0.9); dbl.play('fall', { from: 0.05, to: 0.5, speed: 0.7, hold: true, fade: 0.1 }); bite = 'idle'; if (round >= LAST) { won = true; to('gone', 9); return } to('pull', 3.8); setGoal('') }
   const go = (dt: number) => {
     const d = Math.hypot(you.x - cx, you.z - cz), [pa, pb] = ab(you.x, you.z); if (d < 150) ice.tick(dt, world.time); ice.g.visible = d < 190; onIce = d < R + 0.5
-    ice.u.lamp.value.copy(hero.lantern!.position); ice.u.lampI.value = hero.lamp; ice.u.lure.value.copy(beast.bait).setY(Y + 1.1); ice.u.lureI.value = beast.g.visible ? beast.heat : 0; const hi = world.film.useAO || world.quality !== 'low'; if (hi !== mirror7) { mirror7 = hi; ice.mirror(hi) }
+    ice.u.lamp.value.copy(hero.lantern!.position); ice.u.lampI.value = hero.lamp; beast.look.value.copy(world.cam.position); ice.u.lure.value.copy(beast.bait).setY(Y + 1.1); ice.u.lureI.value = beast.g.visible ? beast.heat : 0; const hi = world.film.useAO || world.quality !== 'low'; if (hi !== mirror7) { mirror7 = hi; ice.mirror(hi) }
     for (const q of thin) ice.thin[q.i].w = q.k; if (drop7 > 0) { drop7 += dt; hero.pos.y = Y - 7 * drop7 * drop7; hero.floor = hero.ground = hero.pos.y } if (over) { beast.tick(dt, world.time); return }
     if (d < 95 && !seen) { seen = true; far7.to = 0; far7.speed = 1.4; far7.lit = 0; sound.play('rise') } else if (d > 140 && seen && mode === 'sleep') { seen = false; far7.to = far7.lit = 1 }
     you.slip = d < R + 1 && !over ? 1 : 0; if (d > 150) return
