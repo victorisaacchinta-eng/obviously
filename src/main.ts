@@ -1185,7 +1185,7 @@ let chest7: Chest | null = null
 /** Greed: gold sticks to you and makes you slow. It bites, and while its mouth lies open you throw everything in. It cannot stop swallowing. */
 async function greed7(H: Home, hour: () => void): Promise<Beast> {
   await loadGreed()
-  const { x: cx, z: cz, P, R, y: gy, ux, uz } = GORGE, S = (a: number, b: number): [number, number] => [cx + ux * a + uz * b, cz + uz * a - ux * b], NEED = 20, BITE = 3.2
+  const { x: cx, z: cz, P, R, y: gy, ux, uz } = GORGE, S = (a: number, b: number): [number, number] => [cx + ux * a + uz * b, cz + uz * a - ux * b], NEED = 26, BITE = 3.2
   world.scene.add(gorge()); const [bx, bz] = S(-P - 12, 0), chest = new Chest(new V(bx, -44, bz)); chest7 = chest; world.scene.add(chest.g); const gold = new Gold(150, () => gy); world.scene.add(gold.m)
   const card7 = H.far.find((f) => f.name === 'Greed')!, ring = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffb040').multiplyScalar(1.6), transparent: true, opacity: 0, depthWrite: false })), blot = new THREE.Mesh(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0, depthWrite: false })); ring.position.y = gy + 0.06; blot.position.y = gy + 0.04; ring.renderOrder = blot.renderOrder = 2; ring.userData.moves = blot.userData.moves = true; world.scene.add(blot, ring)
   let mode: 'sleep' | 'rise' | 'idle' | 'wind' | 'strike' | 'rest' | 'lift' | 'spit' | 'gone' = 'sleep', t = 0, held = 0, fed = 0, onWay = 0, slide = 0, sx = 0, sz = 0, tx = 0, tz = 0, bites = 0, swings = 0, falls = 0, seen = false, over = false, fell = false, spits = 0, chime = 0, sung = -99, close7 = false, goal8 = -1, combo = 0, threw = -99, drop = 0
@@ -1193,7 +1193,7 @@ async function greed7(H: Home, hour: () => void): Promise<Beast> {
   chest.at.set(bx, -30, bz); chest.g.visible = false; const shine = beacon('#ffb03c'); shine.position.set(cx, gy, cz); shine.scale.set(3, 0.7, 1); world.scene.add(shine); const lure = new THREE.PointLight('#ff9d3c', 170, 60, 1.5); lure.position.set(S(P + 11, 5)[0], -11, S(P + 11, 5)[1]); world.scene.add(lure)
   /** Gold lies on the way in and all over the rock. */
   const scatter = (n: number) => { for (let i = 0; i < n; i++) { const a = rand(0, 6.283), d = Math.sqrt(Math.random()) * (P - 2.5); gold.lay(cx + Math.sin(a) * d, cz + Math.cos(a) * d) } }
-  for (let i = 0; i < 5; i++) gold.lay(...S(P + 3 + i * 3.8, 0.7 * Math.sin(i * 1.9))); scatter(16); carry7 = (n) => { held = Math.min(12, held + n) }
+  for (let i = 0; i < 5; i++) gold.lay(...S(P + 3 + i * 3.8, 0.7 * Math.sin(i * 1.9))); scatter(16); carry7 = (n) => { held = Math.min(8, held + n) }
   const old = bound; bound = (x, z, ox, oz) => { const d = Math.hypot(x - cx, z - cz); if (d > R + 1.4 || d < P - 0.5 || onBridge(x, z) || fell) return old ? old(x, z, ox, oz) : [x, z]; const o = Math.hypot(ox - cx, oz - cz); if (onBridge(ox, oz)) { const a = (x - cx) * ux + (z - cz) * uz, b = (x - cx) * uz - (z - cz) * ux; return S(a, clamp(b, -1.5, 1.5)) } const q = o > (P + R) / 2 ? R + 1.45 : P - 0.55; return [cx + ((x - cx) / d) * q, cz + ((z - cz) / d) * q] }
   const face = (x: number, z: number) => Math.atan2(x - chest.at.x, z - chest.at.z), turn = (a: number, b: number, k: number, dt: number) => a + turnBy(b - a) * (1 - Math.exp(-k * dt)), to = (m: typeof mode, s: number) => { mode = m; t = s; from.copy(chest.at) }
   /** It got you. Everything you carry flies out of your arms, and you fly too. */
@@ -1209,7 +1209,7 @@ async function greed7(H: Home, hour: () => void): Promise<Beast> {
     const near7 = d < P + 5; if (near7 !== close7) { close7 = near7; watch = near7 ? () => { if (mode === 'rise') return { x: chest.at.x, z: chest.at.z, slack: 0.5 }; if (mode !== 'rest') return null; const m = chest.mouth(eye8); return Math.hypot(m.x - you.x, m.z - you.z) < 14 ? { x: m.x, z: m.z, slack: 0.45 } : null } : null } cam.dist = damp(cam.dist, near7 ? 8.2 : EYE.dist, 1.8, dt); cam.high = damp(cam.high, near7 ? 3.4 : EYE.high, 1.8, dt); cam.aim = damp(cam.aim, near7 ? 2.5 : EYE.aim, 1.8, dt)
     // gold sticks to you
     const rock7 = d < P; for (const q of gold.c) if (q.s === 'ground' && !q.safe && Math.hypot(q.p.x - you.x, q.p.z - you.z) < 1.7 && you.stun <= 0 && !you.locked) { onWay++; gold.lift(q, () => hero.pos.clone().setY(hero.pos.y + 1.1), 0.17, 0.4, () => { onWay--; held++; sound.play('coin', held) }) }
-    if (held) { ui.meter('You carry', held / 20, held === 1 ? '1 coin' : `${held} coins`); once('take', () => void ui.say('Take it. It is yours.', 2800, MINE)); if (held > 13) once('slow', () => neri('Why are you walking like grandpa? It is the gold!', 3400)) } else ui.meter('', null)
+    if (held) { ui.meter('You carry', held / 26, held === 1 ? '1 coin' : `${held} coins`); once('take', () => void ui.say('Take it. It is yours.', 2800, MINE)); if (held > 13) once('slow', () => neri('Why are you walking like grandpa? It is the gold!', 3400)) } else ui.meter('', null)
     you.heavy = damp(you.heavy, clamp(held / 36), 5, dt); if (slide <= 0 && !fell && d < R + 3) hero.bow = you.heavy * 0.42
     if (d < R + 12) once('edge', () => { neri('One bridge. Do not look down.', 2600); setGoal('Go over the bridge') })
     // the head
