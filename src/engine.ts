@@ -338,7 +338,7 @@ export const STEPS = [
   { mp: 0.55, ao: false, msaa: 0, dof: false, rays: false, shadow: 512, every: 3, fine: 0.35, near: 7 },
   { mp: 0.36, ao: false, msaa: 0, dof: false, rays: false, shadow: 512, every: 4, fine: 0.25, near: 6 }]
 /** Where the camera is, and how near something has to be to be drawn in full. */
-export const view = { eye: new THREE.Vector3(), near: 14 }
+export const view = { eye: new THREE.Vector3(), near: 14, /** how often a second a cloak is worked out, and how carefully */ cloth: [90, 7] as [number, number] }
 export type Quality = 'auto' | 'high' | 'medium' | 'low'
 const PLACE = { high: 0, medium: 2, low: 5 }
 
@@ -394,7 +394,7 @@ export class World {
   card = ''; soft = false; told: string[] = []; level = 0; size = [0, 0]; quality: Quality = 'auto'; fps = 60; slowest = 0; private f = 0
   private acc = 0; private n = 0; private worst = 0; private settle = 2; private low = 0; private good = 0; private roof = 0; private trial = 0; private hold = 0; private tried: { from: number; fps: number } | null = null
   private to(n: number) {
-    n = Math.max(0, Math.min(STEPS.length - 1, n)); const q = STEPS[n], F = this.film, sh = this.sun.shadow; this.level = n; F.useAO = q.ao; F.msaa = q.msaa; F.useDof = q.dof; F.useRays = q.rays; view.near = q.near
+    n = Math.max(0, Math.min(STEPS.length - 1, n)); const q = STEPS[n], F = this.film, sh = this.sun.shadow; this.level = n; F.useAO = q.ao; F.msaa = q.msaa; F.useDof = q.dof; F.useRays = q.rays; view.near = q.near; view.cloth = n <= 1 ? [90, 7] : n <= 3 ? [60, 6] : [45, 5]
     if (sh.mapSize.x !== q.shadow) { sh.mapSize.setScalar(q.shadow); sh.map?.dispose(); (sh as { map: unknown }).map = null } this.f = 0; this.resize(); this.thin(); this.settle = 2; this.low = this.good = 0
   }
   /** Fewer specks in the air and fewer coins in the pit on the lighter steps. Called again whenever a new place has been built. */

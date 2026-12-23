@@ -6,12 +6,12 @@ import { air, view, bake, clamp, copyMat, damp, smooth, flame, kit, model, prop,
 const COLS = 40, ROWS = 21, V = THREE.Vector3
 interface Cap { a: THREE.Vector3; b: THREE.Vector3; r: number }
 class Cloak {
-  mesh: THREE.Mesh; private p: Float32Array; private q: Float32Array; private rest: number[][] = []; private links: { a: Uint16Array; b: Uint16Array; l: Float64Array; ka: Float64Array; kb: Float64Array }; private form: Float64Array; private geo = new THREE.BufferGeometry(); ready = false; wind = new V(0, 0, 0)
+  mesh: THREE.Mesh; private p: Float64Array; private q: Float64Array; private shown: Float32Array; private rest: number[][] = []; private links: { a: Uint16Array; b: Uint16Array; l: Float64Array; ka: Float64Array; kb: Float64Array }; private form: Float64Array; private geo = new THREE.BufferGeometry(); ready = false; wind = new V(0, 0, 0)
   constructor(mat: THREE.Material, private gap: number, private hem: number, private open = false, private wide = 1, private len = 1) {
-    const n = COLS * ROWS; this.p = new Float32Array(n * 3); this.q = new Float32Array(n * 3)
+    const n = COLS * ROWS; this.p = new Float64Array(n * 3); this.q = new Float64Array(n * 3); this.shown = new Float32Array(n * 3)
     const uv = new Float32Array(n * 2), ix: number[] = []
     for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) { const i = r * COLS + c; uv[i * 2] = (c / COLS) * 5; uv[i * 2 + 1] = (r / ROWS) * 2.7; if (r < ROWS - 1 && c < COLS - 1) ix.push(i, i + 1, i + COLS, i + 1, i + COLS + 1, i + COLS) }
-    this.geo.setAttribute('position', new THREE.BufferAttribute(this.p, 3).setUsage(THREE.DynamicDrawUsage)); this.geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage)); this.geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); this.geo.setIndex(ix)
+    this.geo.setAttribute('position', new THREE.BufferAttribute(this.shown, 3).setUsage(THREE.DynamicDrawUsage)); this.geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage)); this.geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); this.geo.setIndex(ix)
     this.mesh = new THREE.Mesh(this.geo, mat); this.mesh.frustumCulled = false; this.mesh.castShadow = this.mesh.receiveShadow = true
     const S = (r: number, c: number) => this.shape(r / (ROWS - 1), c / (COLS - 1))
     const link = (a: number, b: number, k: number, x: THREE.Vector3, y: THREE.Vector3) => this.rest.push([a, b, x.distanceTo(y), k])
@@ -23,8 +23,10 @@ class Cloak {
       if (c < COLS - 2) link(i, i + 2, 0.7, s, S(r, c + 2)); if (r < ROWS - 2) link(i, i + COLS * 2, 0.22, s, S(r + 2, c))
     }
     // The same threads in plain number arrays. This loop runs hundreds of thousands of times a second, and lists of lists made it four times slower.
-    const PIN = COLS * 3, live = this.rest.filter(([a, b]) => a >= PIN || b >= PIN), m = live.length, k = (this.links = { a: new Uint16Array(m), b: new Uint16Array(m), l: new Float64Array(m), ka: new Float64Array(m), kb: new Float64Array(m) })
-    live.forEach(([a, b, L, f], i) => { const wa = a < PIN ? 0 : 1, wb = b < PIN ? 0 : 1; k.a[i] = a * 3; k.b[i] = b * 3; k.l[i] = L; k.ka[i] = (f * wa) / (wa + wb); k.kb[i] = (f * wb) / (wa + wb) }); this.rest = []
+    const PIN = COLS * 3, live = this.rest.filter(([a, b]) => a >= PIN || b >= PIN), m = live.length,
+      // threads that share a point never follow each other: then the processor can work on several at once, and the cloak costs half
+      turn = (a: number, b: number) => { const ra = Math.floor(a / COLS), ca = a % COLS, dr = Math.floor(b / COLS) - ra, dc = (b % COLS) - ca; return dr === 0 && dc === 1 ? ca % 2 : dr === 1 && dc === 0 ? 2 + (ra % 2) : dr === 1 && dc === 1 ? 4 + (ra % 2) : dr === 1 && dc === -1 ? 6 + (ra % 2) : dr === 0 && dc === 2 ? 8 + ((ca >> 1) % 2) : dr === 2 ? 10 + ((ra >> 1) % 2) : 12 }, k = (this.links = { a: new Uint16Array(m), b: new Uint16Array(m), l: new Float64Array(m), ka: new Float64Array(m), kb: new Float64Array(m) })
+    live.sort((x, y) => turn(x[0], x[1]) - turn(y[0], y[1])); live.forEach(([a, b, L, f], i) => { const wa = a < PIN ? 0 : 1, wb = b < PIN ? 0 : 1; k.a[i] = a * 3; k.b[i] = b * 3; k.l[i] = L; k.ka[i] = (f * wa) / (wa + wb); k.kb[i] = (f * wb) / (wa + wb) }); this.rest = []
     this.form = new Float64Array(PIN * 3); for (let r = 0; r < 3; r++) for (let c = 0; c < COLS; c++) { const s = S(r, c); this.form.set([s.x, s.y, s.z], (r * COLS + c) * 3) }
   }
   /** Rest shape around the shoulders. t: neck to hem, u: around the body. */
@@ -36,7 +38,7 @@ class Cloak {
   }
   reset(m: THREE.Matrix4) { const v = new V(); for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) { v.copy(this.shape(r / (ROWS - 1), c / (COLS - 1))).applyMatrix4(m); this.p.set([v.x, v.y, v.z], (r * COLS + c) * 3) } this.q.set(this.p); this.ready = true }
   private lastY = 0
-  step(m: THREE.Matrix4, caps: Cap[], dt: number, floor: number, time: number) {
+  step(m: THREE.Matrix4, caps: Cap[], dt: number, floor: number, time: number, rounds = 7) {
     if (!this.ready) { this.reset(m); this.lastY = m.elements[13] }
     { const up = (m.elements[13] - this.lastY) * 0.85; this.lastY = m.elements[13]; if (Math.abs(up) > 1e-4 && Math.abs(up) < 0.5) for (let j = 1; j < COLS * ROWS * 3; j += 3) { this.p[j] += up; this.q[j] += up } } // a jump carries the cloth with it, or it would fly over his head
     const p = this.p, q = this.q, n = COLS * ROWS, pinned = COLS * 3, F = this.form, e = m.elements, N = n * 3, P0 = pinned * 3; { const x = F[0], y = F[1], z = F[2]; if (Math.hypot(e[0] * x + e[4] * y + e[8] * z + e[12] - p[0], e[1] * x + e[5] * y + e[9] * z + e[13] - p[1], e[2] * x + e[6] * y + e[10] * z + e[14] - p[2]) > 0.6) this.reset(m) } // a jump, not a step: hang it again instead of dragging it through the air
@@ -48,21 +50,21 @@ class Cloak {
       p[j] = x + dx + wx * gust; p[j + 1] = y + dy + g; p[j + 2] = z + dz + wz * gust; q[j] = x; q[j + 1] = y; q[j + 2] = z
     }
     const { a: A, b: B2, l: L, ka: KA, kb: KB } = this.links, M = A.length, low = floor + 0.03
-    for (let k = 0; k < 7; k++) {
+    for (let k = 0; k < rounds; k++) {
       for (let o = 0; o < M; o++) {
         const i = A[o], j = B2[o], dx = p[j] - p[i], dy = p[j + 1] - p[i + 1], dz = p[j + 2] - p[i + 2], d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6, f = (d - L[o]) / d, u = f * KA[o], w = f * KB[o]
         if (u !== 0) { p[i] += dx * u; p[i + 1] += dy * u; p[i + 2] += dz * u } if (w !== 0) { p[j] -= dx * w; p[j + 1] -= dy * w; p[j + 2] -= dz * w }
       }
-      if (k % 3 === 0 || k === 6) for (let o = 0; o < caps.length; o++) {
-        const { a, b, r } = caps[o], ax = a.x, ay = a.y, az = a.z, bx = b.x - ax, by = b.y - ay, bz = b.z - az, bb = bx * bx + by * by + bz * bz || 1e-6, rr = r * r
-        for (let j = P0; j < N; j += 3) { const x = p[j] - ax, y = p[j + 1] - ay, z = p[j + 2] - az; let t = (x * bx + y * by + z * bz) / bb; t = t < 0 ? 0 : t > 1 ? 1 : t; const ox = x - bx * t, oy = y - by * t, oz = z - bz * t, d2 = ox * ox + oy * oy + oz * oz; if (d2 < rr) { const d = Math.sqrt(d2) || 1e-6, f = (r - d) / d; p[j] += ox * f; p[j + 1] += oy * f; p[j + 2] += oz * f; q[j] += (p[j] - q[j]) * 0.25; q[j + 2] += (p[j + 2] - q[j + 2]) * 0.25 } }
+      if (k % 3 === 0 || k === rounds - 1) for (let o = 0; o < caps.length; o++) {
+        const { a, b, r } = caps[o], ax = a.x, ay = a.y, az = a.z, bx = b.x - ax, by = b.y - ay, bz = b.z - az, bb = bx * bx + by * by + bz * bz || 1e-6, rr = r * r, lx = (bx < 0 ? bx : 0) - r, hx = (bx > 0 ? bx : 0) + r, ly = (by < 0 ? by : 0) - r, hy = (by > 0 ? by : 0) + r, lz = (bz < 0 ? bz : 0) - r, hz = (bz > 0 ? bz : 0) + r
+        for (let j = P0; j < N; j += 3) { const y = p[j + 1] - ay; if (y < ly || y > hy) continue; const x = p[j] - ax; if (x < lx || x > hx) continue; const z = p[j + 2] - az; if (z < lz || z > hz) continue; let t = (x * bx + y * by + z * bz) / bb; t = t < 0 ? 0 : t > 1 ? 1 : t; const ox = x - bx * t, oy = y - by * t, oz = z - bz * t, d2 = ox * ox + oy * oy + oz * oz; if (d2 < rr) { const d = Math.sqrt(d2) || 1e-6, f = (r - d) / d; p[j] += ox * f; p[j + 1] += oy * f; p[j + 2] += oz * f; q[j] += (p[j] - q[j]) * 0.25; q[j + 2] += (p[j + 2] - q[j + 2]) * 0.25 } }
       }
       for (let j = P0; j < N; j += 3) if (p[j + 1] < low) { p[j + 1] = low; q[j] += (p[j] - q[j]) * 0.5; q[j + 2] += (p[j + 2] - q[j + 2]) * 0.5 }
     }
   }
   /** Hands the new shape to the graphics card, with a direction for every point so the light falls right. */
   publish() {
-    const p = this.p, ix = this.geo.index!.array, at = this.geo.attributes.normal, N = at.array as Float32Array; N.fill(0)
+    this.shown.set(this.p); const p = this.p, ix = this.geo.index!.array, at = this.geo.attributes.normal, N = at.array as Float32Array; N.fill(0)
     for (let i = 0; i < ix.length; i += 3) { const a = ix[i] * 3, b = ix[i + 1] * 3, c = ix[i + 2] * 3, ux = p[c] - p[b], uy = p[c + 1] - p[b + 1], uz = p[c + 2] - p[b + 2], vx = p[a] - p[b], vy = p[a + 1] - p[b + 1], vz = p[a + 2] - p[b + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; N[a] += x; N[a + 1] += y; N[a + 2] += z; N[b] += x; N[b + 1] += y; N[b + 2] += z; N[c] += x; N[c + 1] += y; N[c + 2] += z }
     for (let i = 0; i < N.length; i += 3) { const l = Math.sqrt(N[i] * N[i] + N[i + 1] * N[i + 1] + N[i + 2] * N[i + 2]) || 1; N[i] /= l; N[i + 1] /= l; N[i + 2] /= l } at.needsUpdate = this.geo.attributes.position.needsUpdate = true
   }
@@ -298,7 +300,7 @@ export class Figure {
     const neck = g('Neck', new V()), sp1 = g('Spine1', new V()), upv = neck.clone().sub(sp1).normalize(), fwd = new V(0, 0, 1).applyQuaternion(this.root.quaternion), rt = new V().crossVectors(upv, fwd).normalize(); if (this.mo > 0) { const sh = C[2].a.clone().sub(C[4].a); sh.addScaledVector(upv, -sh.dot(upv)).normalize(); rt.lerp(sh, this.mo).normalize() } const f2 = new V().crossVectors(rt, upv)
     this.m4.makeBasis(rt, upv, f2); this.q.setFromRotationMatrix(this.m4); this.m4.compose(neck.addScaledVector(upv, 0.02 * sc), this.q, new V(sc, sc, sc))
     this.center.copy(C[0].a); if (wind) this.cloak.wind.copy(wind)
-    this.acc = Math.min(this.acc + dt, 0.05); const h = this.look.angry || view.eye.distanceToSquared(this.pos) > 484 ? 1 / 55 : 1 / 90; let did = false; while (this.acc >= h) { this.cloak.step(this.m4, C, h, this.floor, time); this.acc -= h; did = true } if (did) this.cloak.publish()
+    this.acc = Math.min(this.acc + dt, 0.05); const far = view.eye.distanceToSquared(this.pos) > 484, h = far ? 1 / 45 : 1 / Math.min(view.cloth[0], this.look.angry ? 55 : 90); let did = false; while (this.acc >= h) { this.cloak.step(this.m4, C, h, this.floor, time, view.cloth[1]); this.acc -= h; did = true } if (did) this.cloak.publish()
     b.Head.scale.setScalar(0.001); const head = g('Head', new V()), hu = head.clone().sub(neck); if (this.mo > 0) f2.lerp(new V(0, 0, 1).applyQuaternion(b.Head.getWorldQuaternion(new THREE.Quaternion())), this.mo).normalize(); if (this.headTurn) f2.applyAxisAngle(upv, this.headTurn)
     const hv = upv.clone().lerp(hu.clone().normalize(), 0.55).normalize(), hx = new V().crossVectors(hv, f2).normalize(), hz = new V().crossVectors(hx, hv), hq = this.q.setFromRotationMatrix(new THREE.Matrix4().makeBasis(hx, hv, hz)); this.hood.position.copy(neck).addScaledVector(hu, 0.15).addScaledVector(upv, this.look.armour ? -0.035 : 0); this.hood.quaternion.slerp(hq, this.lp.y < -8 ? 1 : 1 - Math.exp(-14 * dt)); this.hood.scale.setScalar(this.look.kid ? sc * 1.22 : sc)
     if (this.blade) { const h = g('LeftHand', new V()).addScaledVector(this.bd.clone().applyQuaternion(this.root.quaternion), 0.03 * sc), d = this.bd.clone().applyQuaternion(this.root.quaternion); this.blade.position.copy(h); this.blade.quaternion.setFromUnitVectors(new V(0, -1, 0), d); this.blade.rotateY(this.yaw + 1.2); this.blade.scale.setScalar(0.082 * sc); this.trail?.tick(h, d, 1.15 * sc, this.cutting, dt) }
