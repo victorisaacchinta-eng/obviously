@@ -6,7 +6,7 @@ import { Forest } from './trees.js'
 import { own, plain, type Own } from './own.js'
 import { lay, type Spot } from './things.js'
 import { church, NOSE, over, sleeper, solid, Steam } from './giant.js'
-import { air, at, clamp, damp, FOG, many, model, seeded, smooth, tex, view, weather } from './engine.js'
+import { air, at, clamp, damp, FOG, many, model, see, seeded, smooth, tex, view, weather } from './engine.js'
 
 // The Sevenfold is one creature. From far away six of its heads stand on the horizon and sway.
 // The seventh is the hill behind the house.
@@ -71,7 +71,7 @@ static top(x: number, z: number) { const u = x / 74, w = z / 58, back = 46 * Mat
     const spots: Spot[] = [['stump1', 11, 96, 0.4, 0.95], ['stump1', 27, 79, 2.1, 1.1], ['stump0', 34, 60, 0.7, 1]], P7 = Hill.PATH, busy: [number, number][] = [[24, 52], [15, 47], [13, 44.6], [-8, 40], [-12, 33], [20, 78], [29, 68]], free = (x: number, z: number, d: number) => busy.every(([a, b]) => Math.hypot(x - a, z - b) > d)
     for (let i = 20, k = 0; i < 35; i += 2, k++) { const [x, z] = P7[i], [a, b] = P7[i + 1], l = Math.hypot(a - x, b - z), nx = -(b - z) / l, nz = (a - x) / l; for (const sd of [-1, 1]) { const w = 4.3 + r() * 0.5, bx = x + nx * sd * w, bz = z + nz * sd * w; if (!free(bx, bz, 2.6) || (k * 7 + sd) % 5 === 0) continue; const s = 0.62 + 0.36 * Math.sin(((i - 19) / 16) * Math.PI) + r() * 0.1; spots.push([['rib0', 'rib1', 'rib0', 'rib2'][(k + (sd > 0 ? 1 : 0)) % 4], bx, bz, Math.atan2(-nz * sd, nx * sd) + (r() - 0.5) * 0.35, s, (r() - 0.5) * 0.22, (r() - 0.5) * 0.12, 0.1]); this.solids.push([bx, bz, 0.42]) } }
     for (let i = 0; i < 13; i++) { const q = i / 12, x = 41 - q * 27, z = 79 - q * 42 + Math.sin(q * 5) * 2.5, s = 0.75 + Math.sin(q * Math.PI) * 1.15 + r() * 0.2; if (!free(x, z, 2.2) || P7.some(([a, b]) => Math.hypot(x - a, z - b) < 2.6)) continue; spots.push([`plate${i % 3}`, x, z, 0.62 + (r() - 0.5) * 0.5, s, -0.18 + (r() - 0.5) * 0.3, (r() - 0.5) * 0.4, 0.28 * s]); this.solids.push([x, z, 0.4 * s]) }
-    for (const [n, x, z] of spots) if (String(n).startsWith('stump')) this.solids.push([x, z, 0.75]); this.g.add((this.near7 = lay(spots, Hill.top))); this.near7.userData.moves = true; for (const m of this.near7.children) m.userData.moves = true
+    for (const [n, x, z] of spots) if (String(n).startsWith('stump')) this.solids.push([x, z, 0.75]); this.g.add((this.near7 = lay(spots, Hill.top))); see(this.near7); this.near7.userData.moves = true; for (const m of this.near7.children) m.userData.moves = true
     // the church on its head
     const y0 = Hill.CROWN - 0.12, C = this.house; C.base.position.set(2.33, y0, 0.2); this.spire.add(C.spire); this.spire.position.copy(C.pivot).add(C.base.position); this.g.add(C.base, this.spire); this.mats.push(C.m, this.giant.m)
     // the bell under its beam, and a twisted rope
