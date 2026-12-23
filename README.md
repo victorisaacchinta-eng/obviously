@@ -160,7 +160,9 @@ Story, design and direction: Victor Isaac.
 | Text AI in the game | Claude Sonnet 5.6, Claude Haiku 5.5, gpt-oss-120b on Groq | It writes your five stones, speaks for The Other and reads your own answers. Plain code decides what they count for. | [anthropic.com](https://www.anthropic.com)<br>[groq.com](https://groq.com) |
 | Voices | Google Gemini | Generated with Gemini text to speech. | [aistudio.google.com](https://aistudio.google.com) |
 | Music | Google Flow Music | Generated, prompted for acoustic instruments. | [flowmusic.app](https://www.flowmusic.app) |
-| Movement | Mixamo | Walking, sword moves, hits and falls are motion capture clips from Adobe Mixamo. The skeleton is Mixamo's Xbot, from the three.js examples. Adobe's own terms. | [mixamo.com](https://www.mixamo.com) |
+| Movement | Mixamo | Walking, running, sitting, waving, sword moves, hits and falls are motion capture clips from Adobe Mixamo. The skeleton is Mixamo's Xbot, from the three.js examples. Adobe's own terms. | [mixamo.com](https://www.mixamo.com) |
+| You and Neri | MakeHuman, Donitz, Rehman Polanski, punkduck | Two people made with MakeHuman, in clothes from its community. Neri's boots are by punkduck. CC0, the boots CC BY 4.0. | [static.makehumancommunity.org](https://static.makehumancommunity.org) |
+| The eye in the hill | Jeffrey Tuhtan | The scales come from his scan of a crocodile. The brow, the lids and the eye are built for this game. CC BY 4.0. | [sketchfab.com](https://sketchfab.com/3d-models/889ef0150eef4eee90616feb34deb53d) |
 | The armour | Hunyuan3D-2 | Shape from Tencent Hunyuan3D-2, after a picture by Google Gemini. Rigged during the build. Tencent Hunyuan 3D 2.0 Community Licence. | [github.com/Tencent-Hunyuan/Hunyuan3D-2](https://github.com/Tencent-Hunyuan/Hunyuan3D-2) |
 | Stone, statues and props | Poly Haven | Scanned textures, skies and models. CC0. | [polyhaven.com](https://polyhaven.com) |
 | Architecture | Blender | Arches, piers and spires are built by Blender scripts written for this game. | [blender.org](https://www.blender.org) |

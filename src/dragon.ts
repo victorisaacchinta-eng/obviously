@@ -1,5 +1,7 @@
 import * as THREE from 'three'
 import SHEET from './skyline.json'
+import { snowfield } from './snow.js'
+import { Eye } from './eye.js'
 import { air, at, clamp, damp, FOG, many, scanned, seeded, smooth, tex, weather } from './engine.js'
 
 // The Sevenfold is one creature. From far away six of its heads are flat shapes that sway, drawn from one small picture.
@@ -43,7 +45,7 @@ export class Far {
 
 /** The hill behind the house. It stands up a little every time somebody says "five minutes". */
 export class Hill {
-  g = new THREE.Group(); up = 0; to = 0; open = 0; lid = 0; look = new THREE.Vector2(); lit = 0; private burn = 0; readonly eyes: THREE.ShaderMaterial; readonly at = new V(-22, 0, -178); private mats: THREE.MeshStandardMaterial[] = []; /** where the trees stand, and how thick they are */ trunks: [number, number, number][] = []; /** it breathes: how far, in metres */ breath = 0; private t = 0
+  g = new THREE.Group(); up = 0; to = 0; open = 0; lid = 0; look = new THREE.Vector2(); lit = 0; private burn = 0; readonly seer = new Eye(); readonly at = new V(-22, 0, -178); private mats: THREE.MeshStandardMaterial[] = []; /** where the trees stand, and how thick they are */ trunks: [number, number, number][] = []; /** it breathes: how far, in metres */ breath = 0; private t = 0
   static readonly LOW = -31; static readonly HIGH = 0
   /** The slope, or the valley floor where the slope has gone under it. */
   low(x: number, z: number) { return this.drop > 0.5 ? Math.max(Hill.top(x, z), this.drop - 0.36) : Hill.top(x, z) }
@@ -53,7 +55,7 @@ export class Hill {
   static top(x: number, z: number) { const u = x / 74, w = z / 58, back = 46 * Math.exp(-(u * u + w * w)), s = (x + 78) / 52, v = (z - 14) / 34, snout = 17 * Math.exp(-(s * s * s * s * 0.6 + v * v)); return back + snout * (1 - Math.exp(-(u * u + w * w)) * 0.7) + 1.6 * Math.sin(x * 0.11 + 1) * Math.sin(z * 0.13) * Math.min(1, (back + snout) / 12) - 1.5 }
   constructor() {
     const r = seeded(21), geo = new THREE.PlaneGeometry(300, 220, 110, 84); geo.rotateX(-Math.PI / 2); const p = geo.attributes.position, uv = geo.attributes.uv; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setY(i, Hill.top(x, z) - 6 * smooth(0.8, 1, Math.max(Math.abs(x) / 150, Math.abs(z) / 110))); uv.setXY(i, x / 9, z / 9) } geo.computeVertexNormals()
-    const m = scanned('worn_rock_natural_01', { tint: '#3a3a3d', macro: 0.9, cover: 0.12, coverCol: '#b9c4d2', air: 0.75 }); this.mats.push(m); const hill = new THREE.Mesh(geo, m); hill.userData.moves = true; this.g.add(hill)
+    const m = snowfield({ rock: 1, thin: 0.78 }); const hill = new THREE.Mesh(geo, m); hill.userData.moves = true; this.g.add(hill)
     // pines, thinner towards the snout
     const cone = (y: number, h: number, w: number) => { const c = new THREE.ConeGeometry(w, h, 6, 1, true); c.translate(0, y + h / 2, 0); return c }, parts = [cone(0.12, 0.42, 0.22), cone(0.36, 0.36, 0.17), cone(0.58, 0.3, 0.115), cone(0.78, 0.22, 0.06)], pos: number[] = [], nor: number[] = []; for (const c of parts) { const q = c.toNonIndexed(); pos.push(...(q.attributes.position.array as unknown as number[])); nor.push(...(q.attributes.normal.array as unknown as number[])) }
     const tree = new THREE.BufferGeometry(); tree.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); tree.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); tree.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2))
@@ -74,17 +76,10 @@ export class Hill {
     const cast = new THREE.Mesh(new THREE.LatheGeometry([[0.05, 1.5], [0.26, 1.46], [0.42, 1.28], [0.48, 0.95], [0.56, 0.5], [0.72, 0.16], [0.88, 0], [0.8, 0.02], [0.62, 0.24], [0.44, 0.9], [0.1, 1.36]].map(([a, b]) => new THREE.Vector2(a, b - 1.6)), 28), iron), rope = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 5.2, 6), new THREE.MeshStandardMaterial({ color: '#8d7650', roughness: 1 })); rope.position.y = -4; const knot = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), rope.material); knot.position.y = -6.5; knot.scale.y = 1.5; for (const q of [cast, rope, knot]) { q.castShadow = true; q.userData.moves = true } this.bell.add(cast, rope, knot); this.bellY = y0 + 6.95; this.bell.position.set(1.6, y0 + 6.95, 9.3); this.g.add(this.bell)
     const pane = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 2.3), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff9a45').multiplyScalar(2.2) })); pane.position.set(1.6, y0 + 10.2, 7.23); pane.userData.moves = true; const bar = box(0.12, 2.4, 0.1, 1.6, y0 + 10.2, 7.25), bar2 = box(1.1, 0.12, 0.1, 1.6, y0 + 10.5, 7.25); void bar; void bar2; this.g.add(pane); const glow = new THREE.PointLight('#ff9a45', 26, 15, 1.6); glow.position.set(1.6, y0 + 8.6, 10.2); this.g.add(glow)
     // the eye in the slope that looks at the house
-    this.eyes = new THREE.ShaderMaterial({ transparent: true, side: THREE.DoubleSide, uniforms: { ...air, open: { value: 0 }, look: { value: this.look }, k: { value: 1 } }, vertexShader: 'varying vec2 q; varying vec3 vWP; void main(){ q=position.xy; vec4 p=modelMatrix*vec4(position,1.); vWP=p.xyz; gl_Position=projectionMatrix*viewMatrix*p; }', fragmentShader: `varying vec2 q; varying vec3 vWP; uniform float open,k; uniform vec2 look; ${FOG}
- void main(){ vec2 p=q/vec2(21.,11.); float x=clamp(abs(p.x),0.,1.), top=(1.-pow(x,1.9))*(p.x<0.?1.:.96), lid=mix(-.62,1.,open)*top+.02, low=-.66*(1.-pow(x,2.4)); float n=texture2D(tNoise,q*.06).r, m=texture2D(tNoise,q*.21).g;
-  float in_=smoothstep(0.,.05,lid-p.y-(n-.5)*.10)*smoothstep(0.,.05,p.y-low-(m-.5)*.08)*step(abs(p.x),1.);
-  vec2 e=(q-look*vec2(6.,2.5)-vec2(1.2,.6)); float r=length(e)/9.2, a=atan(e.y,e.x); float fib=texture2D(tNoise,vec2(a*1.1,r*.35)).r; float vein=smoothstep(.10,.0,abs(texture2D(tNoise,q*vec2(.05,.11)+vec2(0.,m*.06)).g-.5))*smoothstep(.9,1.5,r); vec3 white=mix(vec3(.30,.10,.03),vec3(.62,.36,.13),smoothstep(1.75,.8,r))*(.5+.6*m)*(1.-vein*.55); vec3 iris=mix(vec3(1.7,.92,.22),vec3(.95,.24,.04),smoothstep(.15,1.,r))*(.55+.85*fib);
-  vec3 c=mix(iris,white,smoothstep(.94,1.04,r)); c*=1.-.8*smoothstep(.12,.0,abs(r-1.)); float s=abs(e.x)/(1.25*sqrt(max(0.,1.-pow(e.y/8.1,2.)))+.001); c*=smoothstep(.82,1.12,s+step(8.1,abs(e.y))*9.);
-  c+=vec3(1.4,1.2,.9)*smoothstep(1.4,.5,length(e-vec2(-3.2,4.0))); c*=mix(.35,1.,smoothstep(.0,.42,lid-p.y)); // the lid throws a shadow on it
-  float edge=smoothstep(.20,.0,abs(p.y-lid))*step(abs(p.x),1.02)*open; if(in_<.01) discard; gl_FragColor=vec4(mix(c*k,breathe(c*k,vWP),.35),in_); }` })
-    const e = new THREE.Mesh(new THREE.PlaneGeometry(46, 26), this.eyes); e.userData.moves = true; e.position.set(9, 11.5, 78); e.rotation.set(-0.3, 0, -0.05); e.scale.setScalar(0.92); e.renderOrder = 1; this.g.add(e); this.eye = e
+    this.seer.look = this.look; this.eye = this.seer.g; this.eye.position.set(9, 11.2, 77.5); this.eye.rotation.set(-0.36, 0, -0.05); this.eye.scale.setScalar(0.95); this.g.add(this.eye)
     this.g.position.copy(this.at); this.tick(0)
   }
-  eye: THREE.Mesh; /** seconds since the crown broke: the pines fall over, from the top down */ fell = { value: 0 }; /** how far it has dropped, in metres, and where to */ drop = 0; dropTo = 0; /** the top of the church tower, which breaks off */ spire = new THREE.Group(); /** the rope goes down as you pull */ tug = 0; private falls: { o: THREE.Object3D; v: THREE.Vector3; w: THREE.Vector3; r: number; hit: (hard: number) => void }[] = []; private rocks?: THREE.InstancedMesh; private rolling: { x: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; w: THREE.Vector3; s: number }[] = []; private ro = new THREE.Object3D(); /** where you are, for the pines */ you = new V(0, 0, 0); bell = new THREE.Group(); /** how hard it still swings */ swing = 0
+  eye: THREE.Group; /** seconds since the crown broke: the pines fall over, from the top down */ fell = { value: 0 }; /** how far it has dropped, in metres, and where to */ drop = 0; dropTo = 0; /** the top of the church tower, which breaks off */ spire = new THREE.Group(); /** the rope goes down as you pull */ tug = 0; private falls: { o: THREE.Object3D; v: THREE.Vector3; w: THREE.Vector3; r: number; hit: (hard: number) => void }[] = []; private rocks?: THREE.InstancedMesh; private rolling: { x: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; w: THREE.Vector3; s: number }[] = []; private ro = new THREE.Object3D(); /** where you are, for the pines */ you = new V(0, 0, 0); bell = new THREE.Group(); /** how hard it still swings */ swing = 0
   /** Snow: a little in the evening, much more once it is awake and breathing cold. */
   snow(k: number) { for (const m of this.mats) (m.userData.u.sCover as { value: number }).value = k }
   private bellY = 0
@@ -103,7 +98,7 @@ export class Hill {
   bellAt(o = new V()) { return this.bell.getWorldPosition(o) }
   /** The ground here, when it stands as high as it does now. */
   y(x: number, z: number) { return Hill.top(x - this.at.x, z - this.at.z) + this.g.position.y }
-  tick(dt: number) { this.up = damp(this.up, this.to, 0.9, dt); this.lid = this.lid < this.open ? Math.min(this.open, this.lid + dt * (this.lid < 0.12 ? 0.09 : 0.75)) : damp(this.lid, this.open, this.fell.value ? 11 : 3, dt); this.burn = damp(this.burn, this.lit, 2, dt); this.t += dt; this.swing = damp(this.swing, 0, 0.55, dt); if (!this.fell.value) { this.bell.rotation.x = Math.sin(this.t * 3.1) * 0.55 * this.swing + Math.sin(this.t * 0.9) * 0.012; this.bell.position.y = this.bellY - 0.62 * this.tug } this.drop = damp(this.drop, this.dropTo, 11, dt); if (this.fell.value > 0) { this.fell.value += dt; this.slide(dt) } this.g.position.y = -this.drop + Hill.LOW + (Hill.HIGH - Hill.LOW) * this.up + Math.sin(this.t * 0.85) * this.breath; this.eyes.uniforms.open.value = this.lid; this.eye.visible = this.lid > 0.01 }
+  tick(dt: number) { this.up = damp(this.up, this.to, 0.9, dt); this.lid = this.lid < this.open ? Math.min(this.open, this.lid + dt * (this.lid < 0.12 ? 0.09 : 0.75)) : damp(this.lid, this.open, this.fell.value ? 11 : 3, dt); this.burn = damp(this.burn, this.lit, 2, dt); this.t += dt; this.swing = damp(this.swing, 0, 0.55, dt); if (!this.fell.value) { this.bell.rotation.x = Math.sin(this.t * 3.1) * 0.55 * this.swing + Math.sin(this.t * 0.9) * 0.012; this.bell.position.y = this.bellY - 0.62 * this.tug } this.drop = damp(this.drop, this.dropTo, 11, dt); if (this.fell.value > 0) { this.fell.value += dt; this.slide(dt) } this.g.position.y = -this.drop + Hill.LOW + (Hill.HIGH - Hill.LOW) * this.up + Math.sin(this.t * 0.85) * this.breath; this.seer.lid = this.lid; this.seer.tick(dt) }
 }
 
 /** The sun you can look at. One bite takes half of it. */
