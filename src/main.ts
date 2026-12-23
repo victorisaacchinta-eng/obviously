@@ -988,7 +988,8 @@ function step(real: number) {
 }
 /** A phone has no keyboard, so it gets a picture and the link, and downloads nothing else. */
 function onPhone() {
-  if (TEST || Q.has('touch') || (matchMedia('(any-pointer: fine)').matches && Math.min(screen.width, screen.height) > 500)) return false
+  const m = (q: string) => matchMedia(`(${q})`).matches // only a device that really has fingers on glass, and nothing finer. When in doubt, it is a computer
+  if (TEST || Q.has('touch') || !navigator.maxTouchPoints || !m('any-pointer: coarse') || (m('any-pointer: fine') && Math.min(screen.width, screen.height) > 500)) return false
   document.body.classList.add('phone'); $('phone').hidden = false; $('here').hidden = Math.min(screen.width, screen.height) < 600; void ui.fade(false, 600); const b = $('send2'), url = 'https://obviously.live'
   b.onclick = async () => { try { if (navigator.share) await navigator.share({ title: 'The Sevenfold', url }); else { await navigator.clipboard.writeText(url); b.textContent = 'Copied: obviously.live' } } catch { /* they closed the sheet */ } }
   return true
