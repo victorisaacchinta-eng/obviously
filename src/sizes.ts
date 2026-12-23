@@ -30,7 +30,7 @@ export const SIZES: Record<string, number> = {
  "/m/neri.glb": 1322624,
  "/m/rocks.glb": 591624,
  "/m/room.glb": 6576044,
- "/m/skull.glb": 2505700,
+ "/m/skull.glb": 2518660,
  "/m/things.glb": 1205760,
  "/m/treasure_chest.glb": 741832,
  "/m/trees.glb": 1207792,
