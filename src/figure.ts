@@ -332,6 +332,6 @@ export class Figure {
     this.root.traverse((o) => { const m = o as THREE.SkinnedMesh; if (!m.isSkinnedMesh) return; const keep = m.skeleton.bones.map((b) => /Hand|LeftForeArm/.test(b.name)), si = m.geometry.attributes.skinIndex, ix = m.geometry.index!, out: number[] = []; for (let i = 0; i < ix.count; i += 6) if (keep[si.getX(ix.getX(i))] && keep[si.getX(ix.getX(i + 1))]) for (let k = 0; k < 6 && i + k < ix.count; k++) out.push(ix.getX(i + k)); const sub = m.geometry.clone(); sub.setIndex(out); push(sub, (i, a, b) => { m.getVertexPosition(i, a); a.applyMatrix4(m.matrixWorld).applyMatrix4(inv); b.set(0, 1, 0) }, 3) })
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); return g
   }
-  remove() { this.root.removeFromParent(); this.world.removeFromParent(); this.cloak.dispose() }
+  remove() { this.frozen = true; this.root.removeFromParent(); this.world.removeFromParent(); this.cloak.dispose() }
 }
 void air
