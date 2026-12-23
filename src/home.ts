@@ -6,6 +6,7 @@ import { loadEye } from './eye.js'
 import { Forest, loadTrees } from './trees.js'
 import { loadRocks, rockGeo, rockMat, Scatter, tones } from './scatter.js'
 import { GLOW, snowfield } from './snow.js'
+import { loadGiant } from './giant.js'
 import { Far, Hill, loadHeads, Shade, Shards, Sun, type Head } from './dragon.js'
 
 // The house, the evening, and the valley behind it. The whole first minute happens in one place, so nothing has to load.
@@ -46,7 +47,7 @@ export const inside = (x: number, z: number) => x > ROOM.x0 && x < ROOM.x1 && z 
 export const PLACES: [Head, number, number, number][] = [['Gluttony', -236, -92, 96], ['Lust', -214, -236, 178], ['Envy', -132, -318, 214], ['Pride', 46, -396, 268], ['Wrath', 152, -286, 168], ['Greed', 214, -186, 142]]
 
 export async function buildHome(w: World) {
-  const s = w.scene, r = seeded(17); await w.setMood(GOLD); GLOW.value = 0.95; await Promise.all([w.skyTex('self'), w.env('self'), loadRocks(), loadEye(), loadTrees(), loadHeads()]) // the night is ready before anyone needs it
+  const s = w.scene, r = seeded(17); await w.setMood(GOLD); GLOW.value = 0.95; await Promise.all([w.skyTex('self'), w.env('self'), loadRocks(), loadEye(), loadTrees(), loadHeads(), loadGiant()]) // the night is ready before anyone needs it
   const hill = new Hill(), sun = new Sun(27), shards = new Shards(), y = (x: number, z: number) => (inside(x, z) ? 0 : Math.hypot(x - GORGE.x, z - GORGE.z) < GORGE.R + 1.2 ? GORGE.y : Math.abs(x - STEP.x) < 1.75 && z > -1.75 && z < 0 ? -0.16 : Math.max(land(x, z), hill.y(x, z))); s.add(hill.g, sun.m, shards.g)
   // the ground
   const g = new THREE.PlaneGeometry(2, 2, 230, 230); { const p = g.attributes.position, far = (a: number, near: number, all: number) => Math.sign(a) * (Math.abs(a) * near + Math.abs(a) ** 3 * (all - near)); for (let i = 0; i < p.count; i++) { const x = far(p.getX(i), 46, 385), z = -62 - far(p.getY(i), 84, 510); p.setXYZ(i, x, land(x, z), z) } // small squares where you walk, big ones where nobody goes
