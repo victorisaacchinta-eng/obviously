@@ -2,7 +2,9 @@
 /** Bytes of everything that is loaded before the title can be played. */
 export const FIRST = 10053233
 /** Only the first look at what comes next needs these. */
-export const NEXT: string[] = ["/m/church.glb","/m/eye.glb","/m/giant.glb","/m/heads.glb","/m/neri.glb","/m/rocks.glb","/m/room.glb","/m/things.glb","/m/trees.glb","/m/you.glb","/t/brown_planks_09_d.webp","/t/brown_planks_09_n.webp","/t/brown_planks_09_r.webp","/t/castle_wall_slates_d.webp","/t/castle_wall_slates_n.webp","/t/castle_wall_slates_r.webp","/t/evening.webp","/t/medieval_wall_01_d.webp","/t/medieval_wall_01_n.webp","/t/medieval_wall_01_r.webp","/t/skyline-sheet.webp","/t/snow_field_aerial_d.webp","/t/snow_field_aerial_n.webp"]
+export const NEXT: string[] = ["/m/church.glb","/m/eye.glb","/m/giant.glb","/m/heads.glb","/m/maw.glb","/m/neri.glb","/m/rocks.glb","/m/room.glb","/m/things.glb","/m/trees.glb","/m/you.glb","/t/brown_planks_09_d.webp","/t/brown_planks_09_n.webp","/t/brown_planks_09_r.webp","/t/castle_wall_slates_d.webp","/t/castle_wall_slates_n.webp","/t/castle_wall_slates_r.webp","/t/evening.webp","/t/medieval_wall_01_d.webp","/t/medieval_wall_01_n.webp","/t/medieval_wall_01_r.webp","/t/scales_d.webp","/t/scales_n.webp","/t/skyline-sheet.webp","/t/snow_field_aerial_d.webp","/t/snow_field_aerial_n.webp"]
+/** For places that nobody can reach yet: not loaded. */
+export const LATER: string[] = ["/m/mimic.glb"]
 export const SIZES: Record<string, number> = {
  "/m/body.glb": 517840,
  "/m/brass_diya_lantern.glb": 322240,
@@ -20,6 +22,8 @@ export const SIZES: Record<string, number> = {
  "/m/large_castle_door.glb": 560100,
  "/m/lion_head.glb": 453832,
  "/m/marble_bust_01.glb": 368848,
+ "/m/maw.glb": 667840,
+ "/m/mimic.glb": 1069032,
  "/m/moon_rock_01.glb": 179520,
  "/m/moon_rock_03.glb": 146700,
  "/m/moves.bin": 292302,
@@ -63,6 +67,8 @@ export const SIZES: Record<string, number> = {
  "/t/rough_linen_d.webp": 159664,
  "/t/rough_linen_n.webp": 234262,
  "/t/rough_linen_r.webp": 36710,
+ "/t/scales_d.webp": 42532,
+ "/t/scales_n.webp": 61008,
  "/t/skyline-sheet.webp": 90486,
  "/t/snow_02_d.webp": 41874,
  "/t/snow_02_n.webp": 291780,

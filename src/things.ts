@@ -11,6 +11,8 @@ export async function loadThings() {
     wood: own(surf('brown_planks_09'), { tint: '#7d6c60', sat: 0.4, val: 0.62, dirt: 0.85, wear: 0.5, wearCol: '#8d8a86', frost: 0.7, snow: 1, normal: 1.6 }), props: own(sheet, { sat: 0.5, val: 0.8, dirt: 0.8, wear: 0.3, frost: 0.55, snow: 1, normal: 1.4 }),
     bone: own(surf('worn_rock_natural_01'), { tint: '#cbbfa6', sat: 0.35, val: 1.5, dirt: 0.95, dirtCol: '#2a2016', wear: 0.55, wearCol: '#d8d0be', frost: 0.45, snow: 1, normal: 1.2, roughMul: 0.8 }), plate: own(surf('dark_rock_02'), { tint: '#77807c', sat: 0.4, val: 0.85, dirt: 0.8, wear: 0.75, wearCol: '#a5aaa4', frost: 0.45, snow: 1, normal: 1.1, roughMul: 0.72 }) }
 }
+/** The surfaces, for other places. */
+export const surface = (n: 'wood' | 'props' | 'bone' | 'plate') => mats![n]
 /** what, x, z, turned by, how big, leaning (x, z), sunk in by */
 export type Spot = [string, number, number, number, number?, number?, number?, number?]
 const O = new THREE.Object3D(); O.rotation.order = 'YXZ'

@@ -1,9 +1,10 @@
 import * as THREE from 'three'
 import SHEET from './skyline.json'
 import { snowfield } from './snow.js'
+import { bend } from './neck.js'
 import { Eye } from './eye.js'
 import { Forest } from './trees.js'
-import { own, type Own } from './own.js'
+import { own, plain, type Own } from './own.js'
 import { lay, type Spot } from './things.js'
 import { church, NOSE, over, sleeper, Steam } from './giant.js'
 import { air, at, clamp, damp, FOG, many, model, seeded, smooth, tex, view, weather } from './engine.js'
@@ -53,7 +54,7 @@ export async function loadHeads() { if (six) return; const o: Record<string, THR
 const NECK: [string, number, number] = ['#8f8a80', 0.95, 0]
 /** turned away from you by this much, how far it sways, and its surface */
 const LOOK: Record<Head, { turn: number; sway: number; o: Own; wide?: number; heart?: number; at?: [number, number, number] }> = {
-  Greed: { turn: -0.55, sway: 1, at: [0, 0.725, 0.0], wide: 0.06, o: { sat: 0.45, val: 0.75, tint: '#c9c2b4', dirt: 0.8, regs: [['#ffffff', 1, 0], NECK] } }, Wrath: { turn: -0.6, sway: 1, at: [0, 0.725, 0.0], wide: 0.055, o: { sat: 0.55, val: 1.15, tint: '#d8d2c6', dirt: 0.85, regs: [['#ffffff', 1, 0], NECK] } }, Envy: { turn: 0.75, sway: 1, o: { sat: 0.7, val: 1.3, tint: '#a9c4c0', dirt: 0.6, roughMul: 0.6, regs: [['#ffffff', 1, 0], ['#5f7478', 0.6, 0]] } },
+  Greed: { turn: -1.0, sway: 1, at: [0, 0.725, 0.0], wide: 0.06, o: { sat: 0.45, val: 0.75, tint: '#c9c2b4', dirt: 0.8, regs: [['#ffffff', 1, 0], NECK] } }, Wrath: { turn: -0.6, sway: 1, at: [0, 0.725, 0.0], wide: 0.055, o: { sat: 0.55, val: 1.15, tint: '#d8d2c6', dirt: 0.85, regs: [['#ffffff', 1, 0], NECK] } }, Envy: { turn: 0.75, sway: 1, o: { sat: 0.7, val: 1.3, tint: '#a9c4c0', dirt: 0.6, roughMul: 0.6, regs: [['#ffffff', 1, 0], ['#5f7478', 0.6, 0]] } },
   Pride: { turn: -0.8, sway: 0.8, o: { val: 1.15, tint: '#e4e2dc', dirt: 0.7, gold: 0, regs: [['#ffffff', 1, 0]] } }, Gluttony: { turn: 0.7, sway: 0.4, o: { sat: 0.55, val: 0.9, tint: '#cbb3a8', dirt: 0.7, regs: [['#ffffff', 0.7, 0]] } }, Lust: { turn: 0.5, sway: 0.3, heart: 0.15, at: [0, 0.6, 0.3], wide: 0.09, o: { val: 0.5, tint: '#9a93a8', dirt: 0.5, roughMul: 1.2, normal: 0.6, regs: [['#ffffff', 1, 0]] } } }
 export class Far {
   g = new THREE.Group(); up = 0; to = 0; lit = 0; burn = 0; speed = 0.7; readonly throat = new V(); readonly m: THREE.Mesh; private th: THREE.Vector3; private halo: THREE.Mesh; private t = 0; private ph: number
@@ -89,7 +90,7 @@ static top(x: number, z: number) { const u = x / 74, w = z / 58, back = 46 * Mat
     const m = snowfield({ rock: 1, thin: 0.78 }); const hill = new THREE.Mesh(geo, m); hill.userData.moves = true; this.g.add(hill)
     // firs, thinner towards the snout
     const L: THREE.Matrix4[] = []
-    for (let n = 0; L.length < 600 && n < 6000; n++) { const x = (r() - 0.5) * 230, z = (r() - 0.5) * 150, y = Hill.top(x, z); if (y < 5 || r() > smooth(5, 26, y) * (x < -52 ? 0.25 : 1)) continue; if (over(x, z) || Math.hypot(x - 2, z - 0.5) < 14.5 || (z > 18 && Math.hypot((x + 26) / 34, (y - 17) / 13) < 1)) continue; const gr = Math.sin(x * 0.075 + 1.3) * Math.sin(z * 0.092 + 0.4) + 0.55 * Math.sin(x * 0.17 - z * 0.13 + 2); if (gr < -0.12 && r() < 0.9) continue; const k = (gr > 0.45 ? 9.5 : 5.2) + r() * r() * (gr > 0.45 ? 13 : 7); if (Hill.PATH.some(([a, b]) => Math.hypot(x - a, z - b) < 7.5)) continue; this.trunks.push([x, z, 0.16 + k * 0.025]); const f = 0.95 + r() * 0.45; L.push(at(x, y - 0.3, z, r() * 6, [k * f, k, k * f], (r() - 0.5) * 0.1, (r() - 0.5) * 0.1)) }
+    for (let n = 0; L.length < 600 && n < 6000; n++) { const x = (r() - 0.5) * 230, z = (r() - 0.5) * 150, y = Hill.top(x, z); if (y < 5 || r() > smooth(5, 26, y) * (x < -52 ? 0.25 : 1)) continue; if (over(x, z) || Math.hypot(x - 2, z - 0.5) < 14.5 || (z > 18 && Math.hypot((x + 26) / 34, (y - 17) / 13) < 1)) continue; let near = 1e9; for (const [a, b] of Hill.PATH) near = Math.min(near, Math.hypot(x - a, z - b)); const front = z > 4 && x > -60 && x < 62; if (near < 11 || (front && r() < 0.62 + 0.38 * smooth(34, 12, near)) || (z > 4 && Math.abs(x - 2 - (z - 8) * 0.14) < 11)) continue; const gr = Math.sin(x * 0.075 + 1.3) * Math.sin(z * 0.092 + 0.4) + 0.55 * Math.sin(x * 0.17 - z * 0.13 + 2); if (gr < -0.12 && r() < 0.9) continue; const k = ((gr > 0.45 ? 9.5 : 5.2) + r() * r() * (gr > 0.45 ? 13 : 7)) * (front ? 0.72 : 1); this.trunks.push([x, z, 0.16 + k * 0.025]); const f = 0.95 + r() * 0.45; L.push(at(x, y - 0.3, z, r() * 6, [k * f, k, k * f], (r() - 0.5) * 0.1, (r() - 0.5) * 0.1)) }
     // a few of them grow on the giant itself. They show how big it is
     for (let n = 0, k = 0; n < 400 && k < 9; n++) { const x = -100 + r() * 50, z = 6 + r() * 40, y = over(x, z), slope = Math.max(...[[5, 0], [-5, 0], [0, 5], [0, -5]].map(([a, b]) => Math.abs(over(x + a, z + b) - y))); if (y < 14 || slope > 5) continue; const q = 4.5 + r() * 4; L.push(at(x, y - 1.2, z, r() * 6, [q, q, q], (r() - 0.5) * 0.2, (r() - 0.5) * 0.2)); k++ }
     this.wood = new Forest(L, r, this.you, this.fell); this.g.add(this.wood.g, this.giant.g, this.steam.g)
@@ -189,18 +190,23 @@ void main(){ float x=(vU.x-.5)*2., t=clamp(vU.y,0.,1.), y=t*sh.x; vec2 q=vec2(x*
   const g = new THREE.PlaneGeometry(1, 1, 1, 14); g.translate(0, 0.5, 0); const e = new THREE.Mesh(g, m); e.frustumCulled = false; e.renderOrder = 5; e.userData.moves = true; return e
 }
 
+let jaws: THREE.Mesh | null = null
+export async function loadMaw() { if (!jaws) (await model('maw')).scene.traverse((m) => { if ((m as THREE.Mesh).isMesh) jaws = m as THREE.Mesh }) }
 /** The mouth that comes to the door. For a moment the open door itself has teeth. */
 export class Maw {
-  g = new THREE.Group(); private high = new THREE.Group(); private low = new THREE.Group(); neck: THREE.Mesh; /** 1 wide open, 0 shut */ open = 1; private static readonly SEG = 140; private skin: THREE.MeshStandardMaterial
+  g = new THREE.Group(); neck: THREE.Mesh; /** 1 wide open, 0 shut */ open = 1; private static readonly SEG = 150; private static readonly R = 18; private jaw = { value: 0 }; private mats: THREE.Material[] = []; private head: THREE.Mesh
   constructor(road: THREE.Curve<THREE.Vector3>) {
-    const r = seeded(31), skin = (this.skin = weather(new THREE.MeshStandardMaterial({ color: '#15171d', roughness: 0.72 }), { macro: 0.8, air: 0.7 })), bone = new THREE.MeshStandardMaterial({ color: '#a89f88', roughness: 0.45 }), eye = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff9a3c').multiplyScalar(2.6) })
-    const rough7 = (g: THREE.BufferGeometry) => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 + 0.06 * Math.sin(p.getX(i) * 5.1 + p.getZ(i) * 3.3) + 0.05 * Math.sin(p.getY(i) * 9.7 + p.getZ(i) * 4.1); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k) } g.computeVertexNormals(); return g }
-    const half = (up: number) => { const g = new THREE.SphereGeometry(1, 26, 12, 0, Math.PI * 2, 0, Math.PI / 2); rough7(g); g.scale(2.35, up > 0 ? 1.7 : 1.0, 4.6); if (up < 0) g.rotateZ(Math.PI); g.translate(0, 0, -2.9); const m = new THREE.Mesh(g, skin); m.castShadow = true; return m }
-    const teeth = (dir: number) => { for (let i = 0; i < 17; i++) { const a = (i / 16 - 0.5) * 2.5, big = i % 4 === 2 ? 1.5 : 1, h = (0.55 + r() * 0.35) * big, w = 0.13 * (0.8 + big * 0.35), t = new THREE.Mesh(new THREE.ConeGeometry(w, h, 6), bone); t.position.set(Math.sin(a) * 2.0, -dir * (h / 2 - 0.06), Math.cos(a) * 1.5); t.rotation.set(dir > 0 ? Math.PI : 0, 0, (r() - 0.5) * 0.18); t.castShadow = true; (dir > 0 ? this.high : this.low).add(t) } }
-    this.high.add(half(1)); this.low.add(half(-1)); teeth(1); teeth(-1); for (const q of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), eye); e.scale.set(1.5, 0.42, 0.8); e.position.set(q * 1.15, 1.28, 0.25); e.rotation.z = q * 0.35; this.high.add(e) }
-    this.neck = new THREE.Mesh(new THREE.TubeGeometry(road, Maw.SEG, 1.35, 10), skin); this.neck.frustumCulled = false; this.g.add(this.high, this.low); this.g.traverse((q) => { q.userData.moves = true; q.frustumCulled = false }); this.neck.userData.moves = true; this.set(1, 0)
+    const src = jaws!, H = src.userData.hinge as [number, number, number], S = 9.4, m = own(src.material as THREE.MeshStandardMaterial, { sat: 0.55, val: 1.5, tint: '#a8b4c0', dirt: 0.6, wear: 0.35, wearCol: '#8d9aa4', frost: 0.12, snow: 0.35, slip: 0.2, normal: 1.4, rim: 2.2, regs: [['#ffffff', 0.62, 0], ['#d8c8a8', 0.4, 0], ['#ffffff', 0.4, 0], ['#ffffff', 0.2, 0]] }), head = (this.head = new THREE.Mesh(src.geometry, m)); head.castShadow = head.receiveShadow = true
+    bend(head, m, { jawA: this.jaw }, 'uniform float jawA;', ` { float q_=_cav.a*jawA, c_=cos(q_), s_=sin(q_); vec2 h_=vec2(${H[1].toFixed(4)},${H[2].toFixed(4)}), d_=transformed.yz-h_; transformed.yz=h_+vec2(d_.x*c_+d_.y*s_,d_.y*c_-d_.x*s_); objectNormal.yz=vec2(objectNormal.y*c_+objectNormal.z*s_,objectNormal.z*c_-objectNormal.y*s_); }`, '|jaw')
+    // its eyes and the lamp on its forehead burn by themselves, and the snow lights it from below
+    { const was = m.onBeforeCompile; m.onBeforeCompile = (sh, q) => { was.call(m, sh, q); sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', ' if(ri==3) outgoingLight+=vec3(2.6,1.15,.28); if(ri==2) outgoingLight+=vec3(.10,.42,.34)*(.8+.2*sin(time*3.))*(.4+max(0.,wn.y+.6));\n#include <opaque_fragment>') } }
+    head.scale.setScalar(S); head.position.set(0, 1.1 - H[1] * S - 1.55, -0.36 * S - 0.1); this.g.add(head)
+    // the neck: the same scales as everything that belongs to it, in folds
+    const g = new THREE.TubeGeometry(road, Maw.SEG, 1.5, Maw.R), p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv, L = road.getLength(); for (let i = 0; i < p.count; i++) { const ring = Math.floor(i / (Maw.R + 1)), j = i % (Maw.R + 1), f = 1 - ((ring / 4) % 1), a = (j / Maw.R) * 6.283, k = 0.24 * f ** 0.7 + 0.12 * Math.sin(a * 3 + ring) + (ring % 4 === 1 && j % 3 === 0 ? 0.4 : 0); p.setXYZ(i, p.getX(i) + n.getX(i) * k, p.getY(i) + n.getY(i) * k, p.getZ(i) + n.getZ(i) * k); uv.setXY(i, (ring / Maw.SEG) * L / 3.2, (j / Maw.R) * 4) } g.computeVertexNormals()
+    const skin = own(new THREE.MeshStandardMaterial({ map: tex('scales_d', true), normalMap: tex('scales_n') }), { sat: 0.3, val: 0.5, tint: '#8794a0', dirt: 0.9, wear: 0.4, frost: 0.1, snow: 0.3, slip: 0.2, normal: 1.5, rim: 1.6 }); this.neck = new THREE.Mesh(plain(g, 185, 130), skin); this.mats.push(m, skin)
+    this.neck.frustumCulled = false; this.g.traverse((q) => { q.userData.moves = true; q.frustumCulled = false }); this.neck.userData.moves = true; this.set(1, 0)
   }
   /** How wide it is open, and how far along the road back to the hill it has gone. */
-  set(open: number, k: number) { this.open = open; this.high.position.y = 0.62 + 2.35 * open; this.low.position.y = 0.42 - 1.75 * open; this.high.rotation.x = -0.32 * open; this.low.rotation.x = 0.26 * open; const from = Math.min(Maw.SEG, Math.floor((k + 0.012) * Maw.SEG)); this.neck.geometry.setDrawRange(from * 60, (Maw.SEG - from) * 60) }
-  gone() { this.g.removeFromParent(); this.neck.removeFromParent(); this.neck.geometry.dispose(); this.skin.dispose() }
+  set(open: number, k: number) { this.open = open; this.jaw.value = 0.46 * (1 - Math.min(1.25, open)); this.head.rotation.x = -0.16 * open; const from = Math.min(Maw.SEG, Math.floor((k + 0.03) * Maw.SEG)), q = Maw.R * 6; this.neck.geometry.setDrawRange(from * q, (Maw.SEG - from) * q) }
+  gone() { this.g.removeFromParent(); this.neck.removeFromParent(); this.neck.geometry.dispose(); for (const m of this.mats) m.dispose() }
 }

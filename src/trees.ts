@@ -16,11 +16,12 @@ export class Forest {
   g = new THREE.Group(); private s: Scatter[]; private u: { uYou: { value: THREE.Vector3 }; uFell: { value: number } }
   constructor(list: THREE.Matrix4[], r: () => number, you: THREE.Vector3, fell: { value: number }) {
     const { near, mid, far, tree, flat } = src!, u = (this.u = { uYou: { value: you }, uFell: fell }), k = own(tree, { tint: '#76877f', sat: 0.32, val: 0.46, dirt: 0.6, wear: 0, frost: 0.22, snow: 0.6, slip: 0.1, normal: 0.6, rough: 0.92, cut: 0.4, rim: 0.7 }); k.side = THREE.DoubleSide
-    const was = k.onBeforeCompile, key = k.customProgramCacheKey.call(k); k.customProgramCacheKey = () => key + '|fir'; k.onBeforeCompile = (sh, q) => { was.call(k, sh, q); Object.assign(sh.uniforms, u); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uYou; uniform float uFell;').replace('#include <begin_vertex>', `#include <begin_vertex>
+    const was = k.onBeforeCompile, key = k.customProgramCacheKey.call(k); k.customProgramCacheKey = () => key + '|fir'; k.onBeforeCompile = (sh, q) => { was.call(k, sh, q); Object.assign(sh.uniforms, u); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uYou; uniform float uFell; varying float vK;').replace('#include <begin_vertex>', `#include <begin_vertex>
 #ifdef USE_INSTANCING
- { vec2 tr=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xz, a=cameraPosition.xz, ab=uYou.xz-a; float h=clamp(dot(tr-a,ab)/max(dot(ab,ab),.01),-.4,1.15), far=length(tr-a-ab*h), k=smoothstep(2.2,5.4,far); transformed.y*=mix(.05,1.,k); transformed.xz*=mix(.55,1.,k);
+ { vec2 tr=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xz, a=cameraPosition.xz, ab=uYou.xz-a; float h=clamp(dot(tr-a,ab)/max(dot(ab,ab),.01),-.4,1.15), far=length(tr-a-ab*h), k=smoothstep(2.0,5.0,far); vK=k; if(k<.03) transformed*=0.;
   if(uFell>0.){ transformed*=smoothstep(.2,.9,k); vec2 ip_=instanceMatrix[3].xz; ${RND} float c=cos(f_), s=sin(f_); transformed.yz=vec2(transformed.y*c-transformed.z*s,transformed.y*s+transformed.z*c); } }
 #endif`)
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vK;').replace('#include <map_fragment>', 'if(vK<.98&&fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))>vK) discard;\n#include <map_fragment>')
       // a needle has no back: light from behind shines through it a little
       sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight+=diffuseColor.rgb*fSun*pow(max(dot(normalize(vWP-cameraPosition),fDir),0.),3.)*.35;\n#include <opaque_fragment>') }
     const b = new THREE.MeshStandardMaterial({ map: flat.map, normalMap: flat.normalMap, alphaTest: 0.4, roughness: 0.95 }); b.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, air, u)
