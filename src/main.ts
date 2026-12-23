@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { Sound } from './audio.js'
 import { UI, freeze, life, pace, wait } from './ui.js'
-import { air, Prints, World, fetchRest, loading, type Quality, at, clamp, damp, flame, kit, loadKit, hole, many, rand, scanned, shaft, smooth, weather } from './engine.js'
+import { air, Prints, World, fetchNext, fetchRest, loading, type Quality, at, clamp, damp, flame, kit, loadKit, hole, many, rand, scanned, shaft, smooth, weather } from './engine.js'
 import { Figure } from './figure.js'
 import { Walls } from './walls.js'
 import { Carving, HookWall, type Cut } from './wall.js'
@@ -1372,7 +1372,7 @@ async function main() {
   ui.voice = (text, id) => { const k = id ?? LINES[text]; return k ? sound.speak(k, k[0] === 'o' ? 0.12 : k[0] === 'c' ? 0.7 : k[0] === 'n' ? 0.22 : k[0] === 's' ? 0.5 : 1.1) : 0 }
   ui.tap = () => sound.play('nudge'); addEventListener('click', (e) => { if ((e.target as HTMLElement).closest?.('button')) sound.play('click') })
   const begin = $('begin') as HTMLButtonElement; $('mute').onclick = () => { $('mute').textContent = sound.toggle() ? 'Sound off' : 'Sound on' }; $('menu').onclick = () => pause(true); $('resume').onclick = () => pause(false); $('restart').onclick = restart; $('quit').onclick = () => { leaving = true; location.href = location.pathname }; $('credits').onclick = () => ui.credits(null); $('ideas').onclick = () => { $('ideatext').hidden = !$('ideatext').hidden }
-  loading((k) => { if (begin.disabled) begin.textContent = `Lighting the lamp ${Math.round(k * 100)}%` })
+  const share = DRAGON ? 0.45 : 1; loading((k) => { if (begin.disabled) begin.textContent = `Lighting the lamp ${Math.round(k * 100 * share)}%` })
   await Promise.all([loadKit(), document.fonts.ready])
   prints = new Prints(); bits = new Bits(260, scanned('worn_rock_natural_01', { tint: '#9aa0a8', macro: 0.4 })); dust = new Puff(420, '#c9d2dc', 0.34, false, 0.25); sparks = new Puff(420, '#ff9a3d', 0.03, true, 0.7)
   halo = new Halo(); glint = new Glint(); shatter = new Shatter(scanned('dark_rock_02', { tint: '#a9b0b8', cover: 0.5, coverCol: '#e8eef6', macro: 0.6, normal: 1.3, repeat: 0.6 })); hero = await new Figure({ ...(DRAGON ? { who: 'you' as const, cloak: '#332b25' } : { cloak: '#37312d' }), lamp: 'lit', sword: true, armour: true }).build(); hero.onStep = () => { sound.play('step'); if (!soft) return; foot = -foot; const c = Math.cos(hero.yaw), q = Math.sin(hero.yaw), x = hero.pos.x + c * 0.1 * foot + q * 0.12, z = hero.pos.z - q * 0.1 * foot + c * 0.12, y = groundY(x, z); prints.add(x, y, z, hero.yaw, 0); dust.burst(new V(x, y + 0.04, z), world.mood === sets.MOODS.sloth ? 5 : 2, 0.32, 0.07, 0.5) }
@@ -1384,7 +1384,7 @@ async function main() {
   const from = Q.get('realm'), kept = from || (TEST && !Q.has('save')) ? null : saved(), cont = $('continue') as HTMLButtonElement
   if (kept) { $('where').textContent = `You stopped ${AT[kept.where]}. ${soFar(kept.done.length)}.`; $('where').hidden = cont.hidden = false; begin.textContent = 'Start again'; begin.className = 'quiet'; cont.focus({ preventScroll: true }) }
   const on = TEST ? !!kept : await new Promise<boolean>((r) => { begin.onclick = () => r(false); cont.onclick = () => r(true) }); playing = true; document.body.classList.add('playing')
-  sound.start(); sound.recorded = true; sound.setMood('shore'); for (const c of ['unlit', 'shore', 'hook', 'wail', 'face'] as const) void sound.score.load(c); sound.voices.preload(''); fetchRest(DRAGON); ui.show('title', false); ui.show('touch', true); idle = false; void idle
+  sound.start(); sound.recorded = true; sound.setMood('shore'); for (const c of ['unlit', 'shore', 'hook', 'wail', 'face'] as const) void sound.score.load(c); sound.voices.preload(''); fetchRest(); ui.show('title', false); ui.show('touch', true); idle = false; void idle
   await ui.fade(true, 700); input.grab()
   const order = ['shore', 'sloth', 'greed', 'wrath', 'self', 'dawn'], go = Math.max(0, order.indexOf(from ?? 'shore'))
   if (go > 1 && TEST) for (const [realm, did] of [['sloth', 'You left 2 of the 5 steps for later, and they came back bigger.'], ['greed', 'You carried 36 gold, and left the child behind.'], ['wrath', 'You hit back 9 times, and each one made one more. It ended when you stopped.']] as const) if (order.indexOf(realm) < go) ledger.push({ realm, did, facts: did, truth: '' })
@@ -1398,8 +1398,8 @@ async function main() {
   await play(self); keep('dawn'); await play(dawn); over()
 }
 async function dragon(begin: HTMLButtonElement) {
-  document.body.classList.add('dragon'); $('kept').textContent = 'This early version does not save yet.'; await world.skyTex('dawn'); last = performance.now(); requestAnimationFrame(frame); void ui.fade(false, 900); begin.disabled = false; begin.textContent = 'Begin'; document.title = 'The Sevenfold'; if (world.soft) $('soft').hidden = false; if (TEST) Object.assign(window, { READY: 1 })
-  await new Promise<void>((r) => { begin.onclick = () => r() }); playing = true; document.body.classList.add('playing'); sound.start(); sound.recorded = true; for (const c of ['dawn', 'unlit', 'hook', 'wail'] as const) void sound.score.load(c); fetchRest(DRAGON); ui.show('title', false); await ui.fade(true, 500); input.grab()
+  document.body.classList.add('dragon'); $('kept').textContent = 'This early version does not save yet.'; await world.skyTex('dawn'); last = performance.now(); requestAnimationFrame(frame); void ui.fade(false, 900); await fetchNext((k) => { begin.textContent = `Lighting the lamp ${Math.round(45 + 55 * k)}%` }); begin.disabled = false; begin.textContent = 'Begin'; document.title = 'The Sevenfold'; if (world.soft) $('soft').hidden = false; if (TEST) Object.assign(window, { READY: 1 })
+  await new Promise<void>((r) => { begin.onclick = () => r() }); playing = true; document.body.classList.add('playing'); sound.start(); sound.recorded = true; for (const c of ['dawn', 'unlit', 'hook', 'wail'] as const) void sound.score.load(c); ui.show('title', false); await ui.fade(true, 500); input.grab()
   const H = await play(opening); await valley(H)
 }
 /** The end has been seen. There is nothing left to come back to. */
