@@ -970,7 +970,7 @@ function play<T>(f: () => Promise<T>) { return new Promise<T>((end) => { part = 
 function run() { const p = part!, my = life.n; void p.f().then((v) => { if (my === life.n) p.end(v) }, (e) => { console.error(e); $('line').textContent = 'Something broke. Press Esc and start this part again.'; $('line').classList.add('on'); loaded = true }) }
 function pause(on: boolean) {
   if (!playing || on === paused) return; paused = on; pausedAt = performance.now(); freeze(on); sound.hold(on); ui.show('pause', on); document.body.classList.toggle('paused', on); input.flush(); input.turn.x = input.turn.y = 0
-  if (on) { input.free(); $('pausewhere').textContent = given === oracle.NOTHING ? '' : `You keep putting off ${given.name}. ${soFar(done.size)}.`; ($('restart') as HTMLButtonElement).hidden = !part || !loaded; $('resume').focus({ preventScroll: true }); graphics() } else if (input.enabled) input.grab(); else if ($('ask').classList.contains('on')) $('answer').focus({ preventScroll: true })
+  if (on) { input.free(); $('pausewhere').textContent = document.body.classList.contains('dragon') ? 'Neri waits.' : given === oracle.NOTHING ? '' : `You keep putting off ${given.name}. ${soFar(done.size)}.`; ($('restart') as HTMLButtonElement).hidden = !part || !loaded; $('resume').focus({ preventScroll: true }); graphics() } else if (input.enabled) input.grab(); else if ($('ask').classList.contains('on')) $('answer').focus({ preventScroll: true })
 }
 /** The same part from its door, with everything it changed put back. */
 function restart() { if (!part || !loaded) return; life.n++; waits.length = 0; sound.voices.stop(); put(part.was); ui.reset(); auto = null; brake = null; slow = stop = punch = 0; solemn = false; poseHold = 0; tick = () => {}; you.locked = true; you.guard = 0; hero.release(0.01); hero.ready = hero.brace = 0; input.enabled = true; pause(false); void ui.fade(true, 250).then(run) }
@@ -1063,7 +1063,7 @@ async function valley(H: Home) {
   const lee = () => { const x = you.x - hx, z = you.z - hz, d = Math.hypot(x, z) || 1, ux = x / d, uz = z / d; if (d < 13) return true; const hid = (a: number, b: number, r: number) => { const k = a * ux + b * uz, off = Math.abs(a * uz - b * ux); return k < d && d - k < r + 3.4 && off < r + 0.25 }; return nook.some((n) => hid(n.rx, n.rz, 1.9)) || st.some((q) => wide(q) && hid(q.x - hx, q.z - hz, 1.6)) }
   hillState = () => ({ R: wave.R, on: wave.on, breath, gust, drowse, broke, tumbles, leaps, shelters, lee: lee(), d: Math.hypot(you.x - hx, you.z - hz), y: you.y })
   /** You stopped. The snow is warm, and one of the small steps grows back. */
-  const nap = async () => { asleep = true; you.locked = true; hero.bow = 1; own('Just five minutes.', 2600); await secs(1.6); await ui.fade(true, 1100, true); const q = st.filter((n) => n.dead).pop(); if (q) { q.dead = false; q.hp = 2; q.hit = 0; q.up = 0; q.to = 1; broke-- } const [x, z] = L(14, 96); warp(x, z); hero.bow = 0; drowse = 0; frost.style.opacity = '0'; await secs(0.9); void ui.fade(false, 1200, true); say('Wake up! You stopped.', 3200); you.locked = false; asleep = false; music({ unlit: 0.36 }, { fade: 2 }) }
+  const nap = async () => { asleep = true; you.locked = true; hero.bow = 1; own('Just five minutes.', 2600); await secs(1.6); await ui.fade(true, 1100, true); const q = st.filter((n) => n.dead).pop(); if (q) { q.dead = false; q.hp = 2; q.hit = 0; q.up = 0; q.to = 1; broke-- } const [x, z] = L(14, 96); warp(x, z); hero.bow = 0; drowse = 0; frost.style.opacity = '0'; await secs(0.9); void ui.fade(false, 1200, true); say('Wake up! You stopped.', 3200); wave.on = false; breath = 0; gust = 4; you.locked = false; asleep = false; music({ unlit: 0.36 }, { fade: 2 }) }
   tick = (dt) => {
     base(dt); kn.tick(dt); const v = Math.hypot(you.vx, you.vz), here = onHill() && !awake; let near: Stone | null = null
     for (const q of st) if (stand(q, dt)) near = q
@@ -1156,7 +1156,7 @@ async function main() {
   await play(self); keep('dawn'); await play(dawn); over()
 }
 async function dragon(begin: HTMLButtonElement) {
-  document.body.classList.add('dragon'); await world.skyTex('dawn'); last = performance.now(); requestAnimationFrame(frame); void ui.fade(false, 900); begin.disabled = false; begin.textContent = 'Begin'; document.title = 'The Sevenfold'; if (world.soft) $('soft').hidden = false; if (TEST) Object.assign(window, { READY: 1 })
+  document.body.classList.add('dragon'); $('kept').textContent = 'This early version does not save yet.'; await world.skyTex('dawn'); last = performance.now(); requestAnimationFrame(frame); void ui.fade(false, 900); begin.disabled = false; begin.textContent = 'Begin'; document.title = 'The Sevenfold'; if (world.soft) $('soft').hidden = false; if (TEST) Object.assign(window, { READY: 1 })
   await new Promise<void>((r) => { begin.onclick = () => r() }); playing = true; document.body.classList.add('playing'); sound.start(); sound.recorded = true; for (const c of ['dawn', 'unlit', 'hook', 'wail'] as const) void sound.score.load(c); fetchRest(); ui.show('title', false); await ui.fade(true, 500); input.grab()
   const H = await play(opening); await valley(H)
 }

@@ -177,3 +177,4 @@ body:not(.dragon) #title .new { display: none; }
 #frost { position: fixed; inset: 0; opacity: 0; pointer-events: none; z-index: 3; background: radial-gradient(ellipse at 50% 52%, rgba(226, 236, 248, 0) 18%, rgba(226, 236, 248, .55) 62%, rgba(236, 243, 252, .96) 100%); }
 .dragon #legend span:nth-child(5) { display: none; }
 .dragon #title #first { font: 500 clamp(28px, 3.4vw, 46px)/1.25 var(--serif); max-width: 16em; color: #f2dfc0; text-wrap: balance; }
+#legend i { font-style: normal; } body:not(.dragon) #legend .new, .dragon #legend .old { display: none; }
