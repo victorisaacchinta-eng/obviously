@@ -15,9 +15,9 @@ for k,(name,(f,S,cy,th,ns,rad)) in enumerate(H.items()):
     for s_ in('Metallic','Roughness'):
         for l in list(bs.inputs[s_].links): nt.links.remove(l)
     bs.inputs['Metallic'].default_value=0
-    bpy.ops.object.duplicate(); o=bpy.context.view_layer.objects.active; n0=sum(len(p.vertices)-2 for p in o.data.polygons); want=2700 if ns else 3400
+    bpy.ops.object.duplicate(); o=bpy.context.view_layer.objects.active; n0=sum(len(p.vertices)-2 for p in o.data.polygons); want=2700 if ns else 7000 if name=='Lust' else 3400
     # one skin: points that lie on each other become one, so the simplifier keeps the shape closed
-    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.remove_doubles(threshold=.0006); bpy.ops.object.mode_set(mode='OBJECT')
+    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.remove_doubles(threshold=.0006 if name!='Lust' else .0001); bpy.ops.object.mode_set(mode='OBJECT')
     n0=sum(len(p.vertices)-2 for p in o.data.polygons); m=o.modifiers.new('d','DECIMATE'); m.ratio=min(1,want/n0); m.use_collapse_triangulate=True; bpy.ops.object.modifier_apply(modifier='d'); m=o.modifiers.new('t','TRIANGULATE'); bpy.ops.object.modifier_apply(modifier='t'); bpy.ops.object.shade_smooth()
     while o.data.uv_layers: o.data.uv_layers.remove(o.data.uv_layers[0])
     o.data.uv_layers.new(name='u'); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.smart_project(angle_limit=np.radians(66),island_margin=.006,area_weight=.3,correct_aspect=False,scale_to_bounds=False); bpy.ops.object.mode_set(mode='OBJECT')

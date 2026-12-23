@@ -29,12 +29,15 @@ All of these are CC0 (public domain).
 | Rock 09 | Jenelle van Heerden | rocks in the snow | https://polyhaven.com/a/rock_09 |
 | Spinning Wheel 01 | Sofia Pahaoja | the spinning wheel | https://polyhaven.com/a/spinning_wheel_01 |
 | Sweet Potato | Jan Martens | in the basket | https://polyhaven.com/a/sweet_potato |
+| Tree Stump 01 | Rob Tuytel | the stump with the axe, on the hill | https://polyhaven.com/a/tree_stump_01 |
+| Tree Stump 02 | Rob Tuytel | stumps on the hill | https://polyhaven.com/a/tree_stump_02 |
 | Wicker Basket 01 | Kuutti Siitonen | the basket by the door | https://polyhaven.com/a/wicker_basket_01 |
 | Wicker Basket 02 | Kuutti Siitonen | the basket by the wall | https://polyhaven.com/a/wicker_basket_02 |
-| Wine Barrel 01 | James Ray Cock | the barrel | https://polyhaven.com/a/wine_barrel_01 |
-| Wooden Axe 02 | Ulan Cabanilla | the axe | https://polyhaven.com/a/wooden_axe_02 |
+| Wine Barrel 01 | James Ray Cock | the barrels | https://polyhaven.com/a/wine_barrel_01 |
+| Wooden Axe 02 | Ulan Cabanilla | the axes | https://polyhaven.com/a/wooden_axe_02 |
 | Wooden Bowl 02 | Kuutti Siitonen | the two bowls | https://polyhaven.com/a/wooden_bowl_02 |
 | Wooden Broom | Balen | the broom | https://polyhaven.com/a/wooden_broom |
+| Wooden Bucket 01 | James Ray Cock | the bucket on the cart | https://polyhaven.com/a/wooden_bucket_01 |
 | Wooden Bucket 02 | James Ray Cock | the bucket | https://polyhaven.com/a/wooden_bucket_02 |
 | Wooden Candlestick | Josh Dean | the candle | https://polyhaven.com/a/wooden_candlestick |
 | Wooden Crate 01 | James Ray Cock | the crate | https://polyhaven.com/a/wooden_crate_01 |
@@ -53,6 +56,15 @@ I read the licence on each page and looked for a "NoAI" tag before I used a mode
 | Model | By | Licence | Used for | What I changed | Page |
 |---|---|---|---|---|---|
 | Crocodile Head | Jeffrey Tuhtan | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | the scales round the eye in the hill, `public/m/eye.glb` | I took only the scales on the snout, as heights and colour, and put them on a brow, two lids and an eye of my own | https://sketchfab.com/3d-models/889ef0150eef4eee90616feb34deb53d |
+| Crocodile Head | Jeffrey Tuhtan | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | the giant that sleeps under the hill, `public/m/giant.glb`, and the scales on the necks of the far heads | Made 120 metres long, laid under the snow, only what looks out is kept, fewer triangles, colour and bumps on a new picture | https://sketchfab.com/3d-models/889ef0150eef4eee90616feb34deb53d |
+| Karelian Orthodox Chapel | andrea.notarstefano | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | the church on the hill, `public/m/church.glb` | Fewer triangles, smaller pictures, the top of the tower is its own piece, a beam for the bell, light in the windows, snow | https://sketchfab.com/3d-models/0dbc0ad6c0e5447cb817711f2167f76f |
+| Fir tree | evolveduk | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | all firs, `public/m/trees.glb` | Three trees made from one, in three sizes of detail, new colours, snow | https://sketchfab.com/3d-models/3f39aa5485e94477a36b435f7a1a8b54 |
+| Mimic | Corey Keeling (thecore37) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Greed, far away, `public/m/heads.glb` | About 3,000 triangles, new picture, our colours, a neck of my own | https://sketchfab.com/3d-models/daec1bc608d640598b94700067382ecd |
+| Demon Skull (Textured) | Cyril43 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Wrath, far away, `public/m/heads.glb` | The same | https://sketchfab.com/3d-models/0d80a357e2a4422883c6dc4b6095b7d3 |
+| Anglerfish | Abby_Holzworth1 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Envy, far away, `public/m/heads.glb` | The same | https://sketchfab.com/3d-models/5e2f4b2d2e1a4613a008b6caaf40d50c |
+| elder dragon (ready for 3D print) free download | facerate | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Pride, far away, `public/m/heads.glb` | The same, and a surface like marble | https://sketchfab.com/3d-models/7e8d9fca2e8b4f35aa494d86a48d2e7c |
+| Pig Demon | Lexington Dath (Lexinator117) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Gluttony, far away, `public/m/heads.glb` | About 3,000 triangles, new picture, our colours | https://sketchfab.com/3d-models/bba636efaee04b3ea988b2ae4487cfc1 |
+| Arachne, Weaver of the Gods | TooManyDemons | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Lust, far away, `public/m/heads.glb` | About 7,000 triangles, new picture, our colours | https://sketchfab.com/3d-models/1eafa0bf9508469eb9553a763aebbdd9 |
 
 ## You and Neri
 
@@ -84,7 +96,12 @@ Under Adobe's own terms: they may be used inside a game, and they may not be pas
 | File | Script |
 |---|---|
 | `public/m/kit.glb`: arches, columns, the sword, the stones, the coins, the hood | `tools/kit.py` |
-| The seven heads on the skyline | `tools/dragon/heads.py` and `tools/dragon/skyline.py` |
+| The dark mouth that takes the sun | `tools/dragon/heads.py` and `tools/dragon/skyline.py` |
+| `public/m/heads.glb`: the six far heads, from the models above, and their necks | `tools/look/farheads.py` |
+| `public/m/giant.glb`: the sleeping head | `tools/look/giant.py` |
+| `public/m/church.glb`: the chapel and the beam for its bell | `tools/look/church.py` |
+| `public/m/trees.glb`: the firs | `tools/look/trees.py` |
+| `public/m/things.glb`: the cart, the fence, the fires, the logs, ribs and plates, with the scans from Poly Haven above | `tools/look/things.py` |
 | `public/m/room.glb`: the house, its doors, the fence, with the scans from Poly Haven above | `tools/look/room.py` |
 | `public/m/eye.glb`: brow, lids and eye | `tools/look/eye.py` |
 | `public/m/rocks.glb`: three rocks in three sizes of detail | `tools/look/rocks.py` |

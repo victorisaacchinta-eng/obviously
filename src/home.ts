@@ -7,6 +7,7 @@ import { Forest, loadTrees } from './trees.js'
 import { loadRocks, rockGeo, rockMat, Scatter, tones } from './scatter.js'
 import { GLOW, snowfield } from './snow.js'
 import { loadGiant } from './giant.js'
+import { lay, loadThings, type Spot } from './things.js'
 import { Far, Hill, loadHeads, Shade, Shards, Sun, type Head } from './dragon.js'
 
 // The house, the evening, and the valley behind it. The whole first minute happens in one place, so nothing has to load.
@@ -14,7 +15,7 @@ const V = THREE.Vector3
 /** A warm evening. The only warm light for a long time. */
 export const GOLD = MOODS.home
 export const RED: Mood = { ...GOLD, skyTint: '#d8472c', skyGain: 0.62, sat: 1.0, horizon: 3.4, fog: '#4a1613', fogSun: '#e2562a', density: 0.0017, sun: '#ff5426', sunPower: 2.6, env: 0.1, exposure: 0.98, lift: '#080203', gain: '#ffeadf', bloom: 0.22, contrast: 1.18, final: 1.04 }
-export const NIGHT: Mood = { ...GOLD, sky: 'self', turn: 0.385, skyTint: '#90a8d2', skyGain: 0.5, sat: 0.55, horizon: 5, fog: '#22324a', fogSun: '#5b7fb4', tight: 5, density: 0.0044, fall: 0.03, base: 0, sun: '#b9d0ff', sunPower: 3.6, sunDir: [-0.8, 0.46, -0.3], env: 0.42, exposure: 1.5, lift: '#02050c', gain: '#f6f8ff', bloom: 0.16, rays: 0.25, contrast: 1.12, final: 0.93 }
+export const NIGHT: Mood = { ...GOLD, sky: 'self', turn: 0.385, skyTint: '#90a8d2', skyGain: 0.5, sat: 0.55, horizon: 5, fog: '#22324a', fogSun: '#5b7fb4', tight: 5, density: 0.0044, fall: 0.03, base: 0, sun: '#b9d0ff', sunPower: 3.6, sunDir: [-0.62, 0.36, -0.72], env: 0.42, exposure: 1.5, lift: '#02050c', gain: '#f6f8ff', bloom: 0.16, rays: 0.25, contrast: 1.12, final: 0.93 }
 /** One hour later: the first blue. */
 const step = (o: Partial<Mood>): Mood => ({ ...NIGHT, ...o })
 export const HOUR: Mood[] = [NIGHT,
@@ -47,7 +48,7 @@ export const inside = (x: number, z: number) => x > ROOM.x0 && x < ROOM.x1 && z 
 export const PLACES: [Head, number, number, number][] = [['Gluttony', -236, -92, 96], ['Lust', -214, -236, 178], ['Envy', -132, -318, 214], ['Pride', 46, -396, 268], ['Wrath', 152, -286, 168], ['Greed', 214, -186, 142]]
 
 export async function buildHome(w: World) {
-  const s = w.scene, r = seeded(17); await w.setMood(GOLD); GLOW.value = 0.95; await Promise.all([w.skyTex('self'), w.env('self'), loadRocks(), loadEye(), loadTrees(), loadHeads(), loadGiant()]) // the night is ready before anyone needs it
+  const s = w.scene, r = seeded(17); await w.setMood(GOLD); GLOW.value = 0.95; await Promise.all([w.skyTex('self'), w.env('self'), loadRocks(), loadEye(), loadTrees(), loadHeads(), loadGiant(), loadThings()]) // the night is ready before anyone needs it
   const hill = new Hill(), sun = new Sun(27), shards = new Shards(), y = (x: number, z: number) => (inside(x, z) ? 0 : Math.hypot(x - GORGE.x, z - GORGE.z) < GORGE.R + 1.2 ? GORGE.y : Math.abs(x - STEP.x) < 1.75 && z > -1.75 && z < 0 ? -0.16 : Math.max(land(x, z), hill.y(x, z))); s.add(hill.g, sun.m, shards.g)
   // the ground
   const g = new THREE.PlaneGeometry(2, 2, 230, 230); { const p = g.attributes.position, far = (a: number, near: number, all: number) => Math.sign(a) * (Math.abs(a) * near + Math.abs(a) ** 3 * (all - near)); for (let i = 0; i < p.count; i++) { const x = far(p.getX(i), 46, 385), z = -62 - far(p.getY(i), 84, 510); p.setXYZ(i, x, land(x, z), z) } // small squares where you walk, big ones where nobody goes
@@ -63,11 +64,13 @@ export async function buildHome(w: World) {
   // rocks and dead trees, so that walking has something to pass
   const L: THREE.Matrix4[][] = [[], [], []], posts: [number, number, number][] = []
   for (let i = 0; i < 420; i++) { const q = r() * 6.283, d = 14 + Math.sqrt(r()) * 250, x = Math.sin(q) * d, z = -120 - Math.cos(q) * d * 0.9, k = 0.25 + r() ** 5 * 5.5; if (Math.hypot(x, z) < 11 || Math.hypot(x - GORGE.x, z - GORGE.z) < GORGE.R + 7 || Math.hypot(x - FIELD.x, z - FIELD.z) < FIELD.R + 8 || (Math.abs(x) < 3 && z > -60 && z < 0) || Hill.top(x - hill.at.x, z - hill.at.z) > 1) continue; L[i % 3].push(at(x, land(x, z) + k * 0.02, z, r() * 6, [k * 1.15, k * (0.9 + r() * 0.8), k * 1.15], (r() - 0.5) * 0.3, (r() - 0.5) * 0.3)); if (k > 0.7) posts.push([x, z, k * 0.92]) }
-  const rocks = L.map((q, i) => new Scatter([{ geo: rockGeo(i, 0), mat: rockMat(i), far: 34, shadow: true }, { geo: rockGeo(i, 1), mat: rockMat(i), far: 90, shadow: true }, { geo: rockGeo(i, 2), mat: rockMat(i), far: 900 }], q, tones(q.length, r))); for (const q of rocks) { q.tick(0, 0, true); s.add(q.g) }
+  const rocks = L.map((q, i) => new Scatter([{ geo: rockGeo(i, 0), mat: rockMat(i), far: 20, shadow: true }, { geo: rockGeo(i, 1), mat: rockMat(i), far: 90, shadow: true }, { geo: rockGeo(i, 2), mat: rockMat(i), far: 900 }], q, tones(q.length, r))); for (const q of rocks) { q.tick(0, 0, true); s.add(q.g) }
   // groups of firs in the valley. They leave the way free, and show how far away things are
-  const W: THREE.Matrix4[] = [], groups: [number, number, number, number][] = [[-19, -27, 9, 9], [21, -34, 10, 10], [-36, -66, 14, 13], [38, -78, 15, 12], [-62, -30, 18, 13], [66, -44, 18, 14], [-84, -96, 20, 14], [74, -118, 16, 9], [-30, 26, 12, 8], [34, 22, 14, 9], [-128, -150, 26, 14], [16, -262, 24, 12]]
+  const W: THREE.Matrix4[] = [], groups: [number, number, number, number][] = [[-19, -27, 9, 9], [21, -34, 10, 10], [-27, -80, 11, 11], [38, -78, 15, 12], [-62, -30, 18, 13], [66, -44, 18, 14], [-134, -50, 18, 14], [74, -118, 16, 9], [-30, 26, 12, 8], [34, 22, 14, 9], [-128, -150, 26, 14], [16, -262, 24, 12]]
   for (const [gx, gz, R, n] of groups) for (let i = 0, t = 0; i < n && t < 90; t++) { const a = r() * 6.283, d = Math.sqrt(r()) * R, x = gx + Math.cos(a) * d, z = gz + Math.sin(a) * d; if (W.some((q) => Math.hypot(q.elements[12] - x, q.elements[14] - z) < 2.6) || Math.hypot(x - GORGE.x, z - GORGE.z) < GORGE.R + 9 || Math.hypot(x - FIELD.x, z - FIELD.z) < FIELD.R + 10 || Hill.top(x - hill.at.x, z - hill.at.z) > 2) continue; const k = 6 + r() * r() * 9, f = 0.95 + r() * 0.45; W.push(at(x, land(x, z) - 0.3, z, r() * 6, [k * f, k, k * f], (r() - 0.5) * 0.1, (r() - 0.5) * 0.1)); posts.push([x, z, 0.2 + k * 0.025]); i++ }
   const wood = new Forest(W, r, hill.you, { value: 0 }); s.add(wood.g)
+  // somebody lived here before you: a fence that sinks into the snow, a cart that never got home, stumps, and an axe
+  const LEFT: Spot[] = [['fence0', -7.5, -23.2, 1.66], ['fence1', -8.2, -29.8, 1.5, 1, 0.05], ['fence2', -9.3, -36.6, 1.62, 1, -0.06, 0, 0.3], ['fence1', 7.2, -46.5, 1.32, 1, 0.08, 0, 0.42], ['fence2', 8.9, -53, 1.4, 1, 0, 0.05, 0.6], ['cart', 4.4, -61, 2.25, 1, 0.03, -0.07, 0.12], ['stump0', 6.2, -30.4, 0.6], ['stump1', 10.4, -33.6, 2.2, 1.15], ['stump1', -6.4, -45.5, 4, 0.9], ['stump1', -9.8, -58, 1, 1.2]], left = lay(LEFT, (x, z) => land(x, z)); s.add(left); posts.push([4.4, -61, 1.5], [6.2, -30.4, 0.75], [10.4, -33.6, 0.8], [-6.4, -45.5, 0.7], [-9.8, -58, 0.85])
   const far = PLACES.map(([n, x, z, h]) => new Far(n, x, z, land(x, z) - 3, h)), biter = new Shade('biter', 35, -320, -52, 204, true), jaw = new Shade('jaw', 35, -320, -52, 204, true); for (const f of [...far, biter, jaw]) s.add(f.g)
   const haze = mist(Array.from({ length: 22 }, () => [(r() - 0.5) * 380, 1 + r() * 5, -40 - r() * 330, 60 + r() * 80, 7 + r() * 12] as [number, number, number, number, number]), '#52627c', 0.3), dust = new Drift(420, { color: '#ffd9a0', size: 0.016, box: [9, 4, 9], fall: 0.03, sway: 0.18, bright: 1 }).points, ash = new Drift(1100, { color: '#c4cfdd', size: 0.03, box: [40, 18, 40], fall: 0.4, sway: 0.6, bright: 0.8 }).points; haze.visible = ash.visible = false; s.add(haze, dust, ash)
   // your sword leans beside the door. You did not need it today

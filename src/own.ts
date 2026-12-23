@@ -5,7 +5,7 @@ import { air, FOG, tex } from './engine.js'
 // our frost and our snow. So a scan from a museum, a sculpt by an artist and our own work all belong to one world.
 export interface Own {
   tint?: string; /** colour left, and how bright */ sat?: number; val?: number; /** in the corners */ dirt?: number; dirtCol?: string; /** on the edges */ wear?: number; wearCol?: string
-  frost?: number; snow?: number; /** snow piled up from the ground, in metres */ low?: number; ground?: { value: number }; /** cracks filled with gold */ gold?: number
+  frost?: number; snow?: number; /** snow piled up from the ground, in metres */ low?: number; ground?: { value: number }; /** cracks filled with gold */ gold?: number; /** snow needs a flatter place to lie: 0 normal, 0.3 only on top */ slip?: number; /** how much of the mist may cover it */ thin?: number
   rough?: number; roughMul?: number; metal?: number; /** a second, finer surface on top */ detail?: string; dScale?: number; dN?: number; dC?: number
   /** colour, roughness and metal for the parts of a model: 0 main, 1 leather, 2, 3, 4, 5 skin */ regs?: [string, number, number][]; glowCol?: string; glow?: number; cut?: number
   /** a person: soft skin, and dirt that stays where it is while he moves */ body?: THREE.Vector3; skin?: string; bump?: number; rim?: number; normal?: number; side?: THREE.Side; /** colours painted on the points, half as bright as they are meant */ painted?: boolean; /** snow and frost only outside this house: x0, x1, wall height, ridge */ house?: [number, number, number, number]
@@ -26,7 +26,7 @@ export function own(src: THREE.MeshStandardMaterial | null, o: Own) {
   if (o.painted) m.vertexColors = true
   if (m.normalMap) m.normalScale.setScalar(o.normal ?? 1.25)
   const regs = (o.regs ?? [['#ffffff', 1, 0]]).slice(); while (regs.length < 6) regs.push(regs[regs.length - 1])
-  const u = { ...air, oTint: { value: C(o.tint ?? '#fff') }, oP: { value: new THREE.Vector4(o.sat ?? 1, (o.val ?? 1) * (o.painted ? 2 : 1), o.dirt ?? 0.7, o.wear ?? 0.3) }, oQ: { value: new THREE.Vector4(o.frost ?? 0.3, o.snow ?? 0.8, o.low ?? 0, o.gold ?? 0) }, sCover: { value: 1 }, oDirt: { value: C(o.dirtCol ?? '#15120f') }, oWear: { value: C(o.wearCol ?? '#9aa0a6') }, oR: { value: new THREE.Vector4(o.roughMul ?? 1, o.dScale ?? 0.5, o.dN ?? 0.5, o.dC ?? 0.5) }, reg: { value: regs.map((r) => new THREE.Vector4(C(r[0]).r, C(r[0]).g, C(r[0]).b, r[1])) }, regM: { value: regs.map((r) => r[2]) }, gC: { value: C(o.glowCol ?? '#fff') }, gK: { value: o.glow ?? 0 }, rimK: { value: o.rim ?? 1 }, bmp: { value: o.bump ?? 0 }, gnd: o.ground ?? { value: 0 }, skT: { value: C(o.skin ?? '#fff') }, hse: { value: new THREE.Vector4(...(o.house ?? [0, 0, 0, 0])) },
+  const u = { ...air, oTint: { value: C(o.tint ?? '#fff') }, oP: { value: new THREE.Vector4(o.sat ?? 1, (o.val ?? 1) * (o.painted ? 2 : 1), o.dirt ?? 0.7, o.wear ?? 0.3) }, oQ: { value: new THREE.Vector4(o.frost ?? 0.3, o.snow ?? 0.8, o.low ?? 0, o.gold ?? 0) }, sCover: { value: 1 }, oDirt: { value: C(o.dirtCol ?? '#15120f') }, oWear: { value: C(o.wearCol ?? '#9aa0a6') }, oR: { value: new THREE.Vector4(o.roughMul ?? 1, o.dScale ?? 0.5, o.dN ?? 0.5, o.dC ?? 0.5) }, reg: { value: regs.map((r) => new THREE.Vector4(C(r[0]).r, C(r[0]).g, C(r[0]).b, r[1])) }, regM: { value: regs.map((r) => r[2]) }, gC: { value: C(o.glowCol ?? '#fff') }, gK: { value: o.glow ?? 0 }, rimK: { value: o.rim ?? 1 }, bmp: { value: o.bump ?? 0 }, slip: { value: o.slip ?? 0 }, thin: { value: o.thin ?? 1 }, gnd: o.ground ?? { value: 0 }, skT: { value: C(o.skin ?? '#fff') }, hse: { value: new THREE.Vector4(...(o.house ?? [0, 0, 0, 0])) },
     sD: { value: tex('snow_02_d', true) }, sN: { value: tex('snow_02_n') }, ...(o.detail ? { dD: { value: tex(o.detail + '_d', true) }, dNm: { value: tex(o.detail + '_n') } } : {}), ...(o.body ? { cBody: { value: o.body } } : {}) }
   m.userData.u = u; m.userData.o = o
   const def = [o.detail && 'DETAIL', o.gold && 'GOLD', o.body && 'BODY', o.skin && 'SKIN', o.bump && 'BUMP', ((o.snow ?? 0.8) > 0 || o.low) && 'SNOW', o.low && 'LOW', o.house && 'HOUSE'].filter(Boolean).map((d) => `#define ${d}\n`).join('')
@@ -43,7 +43,7 @@ export function own(src: THREE.MeshStandardMaterial | null, o: Own) {
  vDP=vWP; vDN=vGN;
 #endif`)
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `${def}#include <common>
-varying vec4 vC; varying vec3 vWP,vDP,vGN,vDN; uniform vec3 oTint,oDirt,oWear,gC,skT; uniform vec4 oP,oQ,oR,reg[6]; uniform float regM[6],gK,rimK,bmp,gnd,sCover; float out_=1.; uniform vec4 hse;
+varying vec4 vC; varying vec3 vWP,vDP,vGN,vDN; uniform vec3 oTint,oDirt,oWear,gC,skT; uniform vec4 oP,oQ,oR,reg[6]; uniform float regM[6],gK,rimK,bmp,gnd,sCover,slip,thin; float out_=1.; uniform vec4 hse;
  uniform sampler2D sD,sN; ${FOG}
 ${o.house ? DOOR : ''}
 #ifdef DETAIL
@@ -99,7 +99,7 @@ float vein(vec3 p,vec3 w,float th){ vec3 q=p+(tri(tNoise,p*.12,w).rgb-.5)*.9+(tr
 #endif
  float fr=out_*(1.-sk_)*oQ.x*sCover*smoothstep(.46,.9,n2*.75+n3*.35+wn.y*.22+(1.-cav)*.12); col=mix(col,vec3(.62,.72,.84),fr*.62); ro=mix(ro,.7,fr); me*=1.-fr*.8; float cv=0.;
 #ifdef SNOW
- cv=oQ.y*sCover*smoothstep(.40,.62,gn.y*.6+wn.y*.4+.3*dot(gn,vec3(-.92,.2,.33))+(n1-.5)*.6+(n3-.5)*.3-(1.-cav)*.12)*smoothstep(.12,.45,cav);
+ cv=oQ.y*sCover*smoothstep(.40+slip,.62+slip,gn.y*.6+wn.y*.4+.3*dot(gn,vec3(-.92,.2,.33))+(n1-.5)*.6+(n3-.5)*.3-(1.-cav)*.12)*smoothstep(.12,.45,cav);
  #ifdef LOW
   cv=max(cv,smoothstep(oQ.z*1.15,oQ.z*.25,vWP.y-gnd-(n1-.5)*oQ.z*1.6-gn.y*oQ.z*.5)*smoothstep(-.35,.25,gn.y+.35));
  #endif
@@ -113,7 +113,7 @@ float vein(vec3 p,vec3 w,float th){ vec3 q=p+(tri(tNoise,p*.12,w).rgb-.5)*.9+(tr
  if(ri==5) outgoingLight+=diffuseColor.rgb*vec3(.5,.16,.09)*length(reflectedLight.directDiffuse)*.35; // light goes a little way into skin
 #endif
 #include <opaque_fragment>
- gl_FragColor.rgb=breathe(gl_FragColor.rgb,vWP);`)
+ gl_FragColor.rgb=mix(gl_FragColor.rgb,breathe(gl_FragColor.rgb,vWP),thin);`)
     if (o.house) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', roomLights(THREE.ShaderChunk.lights_fragment_begin).replace(/getDirectionalLightInfo\([^;]*;/, (q) => q + ' directLight.color*=mix(door(vWP),1.,out_);'))
     // lamps cast no shadow maps, so a body has to shade its own far side
     if (o.body) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(/getPointLightInfo\([^;]*;/, (q) => q + ' { vec3 uv_=(viewMatrix*vec4(0.,1.,0.,0.)).xyz, cv_=(viewMatrix*vec4(cBody,1.)).xyz, a_=geometryPosition-cv_, b_=pointLight.position-cv_; a_-=uv_*dot(a_,uv_); b_-=uv_*dot(b_,uv_); directLight.color*=mix(smoothstep(-.3,.3,dot(normalize(a_),normalize(b_))),1.,sk_*.7)*.62; }'))

@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { Sound } from './audio.js'
 import { UI, freeze, life, pace, wait } from './ui.js'
-import { air, Prints, World, fetchNext, fetchRest, loading, type Quality, at, clamp, damp, flame, kit, loadKit, hole, many, rand, scanned, shaft, smooth, weather } from './engine.js'
+import { air, Prints, World, fetchNext, fetchRest, loading, type Quality, at, clamp, damp, flame, kit, loadKit, hole, many, rand, scanned, seeded, shaft, smooth, tex, weather } from './engine.js'
 import { Figure } from './figure.js'
 import { Walls } from './walls.js'
 import { Carving, HookWall, type Cut } from './wall.js'
@@ -11,6 +11,9 @@ import { buildHome, FIELD, GORGE, inside, type Home } from './home.js'
 import type { Thing } from './room.js'
 import { rockGeo, rockMat } from './scatter.js'
 import { beacon, Hill, Maw, Wave } from './dragon.js'
+import { own as surface, plain } from './own.js'
+import { lay, type Spot } from './things.js'
+import { Resters } from './resters.js'
 import { Chest, Gold, gorge, onBridge } from './greed.js'
 import { field, Helm } from './wrath.js'
 import { LINES } from './lines.js'
@@ -255,11 +258,17 @@ function around(dt: number) {
 }
 // ------------------------------------------------------------------ the stones: one small step each, with its words cut into it
 interface Stone { g: THREE.Group; x: number; z: number; hp: number; up: number; to: number; dead: boolean; text: string; big: number; shake: number; hit: number; glow: THREE.Group; ink: number }
-let slab: THREE.Material | null = null
+let slab: THREE.Material | null = null, ice: THREE.Material | null = null, block: THREE.BufferGeometry | null = null
 const wide = (s: Stone) => !s.dead && s.up > 0.4
+/** On the hill the small steps are frozen into it: stone under old ice, with a light inside that wants to get out. */
+function frozen() {
+  if (ice) return ice; const m = surface(new THREE.MeshStandardMaterial({ map: tex('dark_rock_02_d', true), normalMap: tex('dark_rock_02_n') }), { tint: '#93a9bd', sat: 0.35, val: 1.15, dirt: 0.7, dirtCol: '#0d1218', wear: 0.6, wearCol: '#c3d2e0', frost: 0.75, snow: 1, rough: 0.34, normal: 1.7, rim: 2.2 }), was = m.onBeforeCompile, key = m.customProgramCacheKey.call(m)
+  m.onBeforeCompile = (sh, r) => { was.call(m, sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', ` { float a=texture2D(tNoise,vWP.xy*.055+vWP.z*.03).r, v=(1.-smoothstep(.002,.022,abs(a-.5))); outgoingLight+=vec3(1.,.47,.15)*(v*.9*smoothstep(.52,.74,n1*.6+n2*.4)+.20*smoothstep(.35,.8,n2))*(.75+.25*sin(time*1.1+vWP.x))*(1.-cv)*(1.-fr*.6); }\n#include <opaque_fragment>`) }; m.customProgramCacheKey = () => key + '|ice'; return (ice = m)
+}
+const iced = () => (block ??= plain(kit.slab.clone(), 205, 140))
 function mkStone(text: string, x: number, z: number, big = 1): Stone {
-  slab ??= scanned('dark_rock_02', { tint: '#a9b0b8', cover: 0.85, coverCol: '#e8eef6', macro: 0.6, normal: 1.3 }); const g = new THREE.Group(), m = new THREE.Mesh(kit.slab, slab); m.castShadow = m.receiveShadow = true; const t = carved(text, 2.3, 1.35); t.position.set(0, 2.32, 0.36); g.add(m, t); g.scale.setScalar(1.3 * big); g.position.set(x, -9, z); g.userData.moves = true
-  const glow = shaft(new V(x, 26, z), new V(0, -1, 0), 1.6, 27, '#ffb468', big > 1 ? 0 : 0.13); world.scene.add(g, glow); return { g, x, z, hp: big > 1 ? 4 : 3, up: 0, to: 0, dead: false, text, big, shake: 0, hit: 0, glow, ink: 1 }
+  const skin = open7 ? frozen() : (slab ??= scanned('dark_rock_02', { tint: '#a9b0b8', cover: 0.85, coverCol: '#e8eef6', macro: 0.6, normal: 1.3 })); const g = new THREE.Group(), m = new THREE.Mesh(open7 ? iced() : kit.slab, skin); m.castShadow = m.receiveShadow = true; const t = carved(text, 2.3, 1.35); t.position.set(0, 2.32, 0.36); g.add(m, t); g.scale.setScalar(1.3 * big); g.position.set(x, -9, z); g.userData.moves = true
+  const glow = shaft(new V(x, 26, z), new V(0, -1, 0), 1.6, 27, '#ffb468', big > 1 || open7 ? 0 : 0.13); world.scene.add(g, glow); return { g, x, z, hp: big > 1 ? 4 : 3, up: 0, to: 0, dead: false, text, big, shake: 0, hit: 0, glow, ink: 1 }
 }
 /** New words burn their way into a stone. */
 function recarve(s: Stone, text: string) { s.g.children[1].removeFromParent(); const t = carved(text, 2.3, 1.35), m = t.material as THREE.MeshStandardMaterial; t.position.set(0, 2.32, 0.36); m.opacity = 0; m.emissiveIntensity = 0; s.g.add(t); s.text = text; s.ink = 0 }
@@ -1073,27 +1082,22 @@ const forced = new Set<string>() // for the tests: this head falls now
 const MINE = 'The dragon, in your voice'
 /** How far the new look goes. What comes after it is only open for testing: ?all */
 const ALL7 = (TEST && !Q.has('stop')) || Q.has('all')
-/** You, your lamp, and the house behind you. This is where the early version stops for now. */
-async function halt() {
-  await until(() => Math.hypot(you.vx, you.vz) < 0.4 || Math.hypot(you.x, you.z) > 34, 7); you.locked = true; solemn = true; setGoal(''); await secs(0.5); const w = hero.yaw, c = Math.cos(w), q = Math.sin(w), x = you.x, z = you.z, y = groundY(x, z), P = (f: number, r: number, h: number): [number, number, number] => [x + q * f + c * r, Math.max(groundY(x + q * f + c * r, z + c * f - q * r) + 0.5, y + h), z + c * f - q * r]
-  shot(P(3.6, 1.5, 1.25), [x, y + 1.35, z], 0.01, P(4.6, 1.9, 1.5), [x, y + 1.5, z], 14); camera(0, true); hero.hold = poseHold = 0.75; void ui.say('There you are! It swallowed me. I am okay.', 3400, 'Neri'); await secs(4.2); void ui.say('It ate the sun too! Seven heads, seven pieces.', 3600, 'Neri'); await secs(4.4)
-  await theEnd('To be continued', ['The first head sleeps under the hill. That part comes next.', `You said “five minutes” ${first.fives === 1 ? 'once' : `${first.fives} times`}, and Neri is still waiting.`])
-}
 async function valley(H: Home) {
-  part = null; open7 = true; let hours = 0, k = 1; const beasts = ALL7 ? [await sloth7(H, () => { k = 0; hours++ }), await greed7(H, () => { k = 0; hours++ }), await wrath7(H, () => { k = 0; hours++ })] : [], base = tick; if (!ALL7) for (const f of H.far) { f.to = 0; f.up = Math.min(f.up, 0.02) } let busy = false
+  part = null; open7 = true; let hours = 0, k = 1; const next7 = () => { k = 0; hours++ }, beasts = [await sloth7(H, next7), ...(ALL7 ? [await greed7(H, next7), await wrath7(H, next7)] : [])], base = tick; let busy = false
+  // what is not built yet cannot be reached. You turn round by yourself, and Neri says why
+  if (!ALL7) { let told7 = -99; bound = (x, z) => { const a = H.hill.at.x, b = H.hill.at.z, q = clamp((x * a + z * b) / (a * a + b * b)), px = a * q, pz = b * q, d = Math.hypot(x - px, z - pz), R = 92; if (d <= R) return [x, z]; if (world.time - told7 > 9 && !busy) { told7 = world.time; neri('Not that way. The hill first!', 2600) } return [px + ((x - px) / d) * R, pz + ((z - pz) / d) * R] } }
   tick = (dt) => { base(dt); for (const b of beasts) b.tick(dt); if (!you.locked && !hero.striking && input.tapped('strike')) { hero.strike(); sound.play('swing'); sound.effort('swing') } if (k < 1) { k = Math.min(1, k + dt / 5); H.hour(hours - 1, smooth(0, 1, k)) } }
   // what happened, and what to do, in her words. She keeps talking while you walk
   const x0 = you.x, z0 = you.z; void (async () => {
     // the first steps outside belong to the picture and its name. Nothing else is on it, once
     await until(() => Math.hypot(you.x - x0, you.z - z0) > 5.5 || busy, 40); if (!busy && Math.hypot(you.x, you.z) < 60) { document.body.classList.add('clean'); $('name').classList.add('on'); await secs(4.2); $('name').classList.remove('on'); await secs(0.9); document.body.classList.remove('clean') }
-    if (!ALL7) return void halt()
     setGoal('Go up the hill, to the lights'); for (const [t, ms] of [['There you are! It swallowed me. I am okay.', 3400], ['It smells terrible in here.', 2400], ['It ate the sun too! Seven heads, seven pieces. We need them back.', 4600], ['Start with the hill. That head is asleep.', 3200]] as const) { if (busy || Math.hypot(you.x - x0, you.z - z0) > 92) return; await ui.say(t, ms, 'Neri'); await secs(0.7) } })()
   const nap7 = new Set<string>(), old7 = tick; tick = (dt) => { old7(dt); if (!busy) for (const f of H.far) if (!beasts.some((b) => b.name === f.name) && !nap7.has(f.name)) { if (Math.hypot(you.x - f.x, you.z - f.z) < 95) { nap7.add(f.name); neri('This one is not awake yet. Go to another light.', 3600) } } }
   for (;;) {
     const down7 = (q: Beast) => !q.done && (q.won() || forced.has(q.name)); await until(() => beasts.some(down7)); const b = beasts.find(down7)!; b.done = busy = true; await b.fall(); busy = false
     const left = beasts.filter((q) => !q.done).length; if (!left) break; await secs(1.2); neri(!beasts[0].done ? 'Now the hill with the church. That head is asleep.' : !beasts[1].done ? 'It came down here. Go over the bridge!' : 'Careful. The red one is angry.', 4200)
   }
-  await secs(2.5); setGoal(''); you.locked = true; solemn = true; await theEnd('Four heads are still up there', ['They are not built yet. This is an early version of the game.', `You said “five minutes” ${first.fives === 1 ? 'once' : `${first.fives} times`}. Three heads fell, and Neri is still waiting.`, 'Thank you for playing. Come back soon.'])
+  await secs(ALL7 ? 2.5 : 1.2); setGoal(''); you.locked = true; solemn = true; bound = null; if (!ALL7) return void (await theEnd('One head is down', ['It gave one piece of the sun back. Six heads are still up there. They come next.', `You said “five minutes” ${first.fives === 1 ? 'once' : `${first.fives} times`}, and Neri is still waiting.`])); await theEnd('Four heads are still up there', ['They are not built yet. This is an early version of the game.', `You said “five minutes” ${first.fives === 1 ? 'once' : `${first.fives} times`}. Three heads fell, and Neri is still waiting.`, 'Thank you for playing. Come back soon.'])
 }
 /** Sloth: the hill. Never stop, five small steps, and the bell beside its ear. */
 async function sloth7(H: Home, hour: () => void): Promise<Beast> {
@@ -1101,9 +1105,12 @@ async function sloth7(H: Home, hour: () => void): Promise<Beast> {
   houses.push({ x: hx + 1.6, z: hz - 0.5, w: 13.6, d: 15.6 }); H.hill.breath = 0.3
   const steps = given.steps.length === 5 ? given.steps : oracle.NOTHING.steps, at5 = [[20, 78], [24, 52], [-8, 40], [-20, 22], [-4, 13.4]] as const, st = steps.map((t, i) => { const q = mkStone(t, ...L(at5[i][0], at5[i][1])); q.hp = 2; solid(q.x, q.z, 1.2, () => wide(q)); const back = q.g.children[1].clone(); back.rotation.y = Math.PI; back.position.z = -0.36; q.g.add(back); return q }), lights = st.map((q) => { const b = beacon('#ff9d4a'); b.position.set(q.x, Hill.top(q.x - hx, q.z - hz) + 1, q.z); world.scene.add(b); return b }), last = beacon('#ffd9a0'); last.position.set(hx + 1.6, Hill.top(1.6, 9.3) + 1, hz + 9.3); last.visible = false; world.scene.add(last)
   // people who sat down. Each of them behind a rock, out of the wind, beside a fire
-  const nook = [[13, 81], [29, 68], [15, 47], [-12, 33], [-19, 15]].map(([x, z]) => { const d = Math.hypot(x, z), ux = x / d, uz = z / d; return { x, z, ux, uz, rx: x - ux * 2.3, rz: z - uz * 2.3 } }), spots = nook.map((n) => [n.x + n.uz * 0.75, n.z - n.ux * 0.75, Math.atan2(-n.uz, n.ux)] as const), kn = await sets.Kneelers.make(spots.map(([x, z, r]) => [x, Hill.top(x, z) - 0.05, z, r, 1]), '#6f7680', 0.8); kn.group.userData.moves = true; H.hill.g.add(kn.group)
-  const boulder = many(rockGeo(0), rockMat(0), nook.map((n, i) => at(n.rx, Hill.top(n.rx, n.rz) + 0.05, n.rz, Math.atan2(n.ux, n.uz) + (i % 2) * 0.2, [2.4, 3.3, 1.75]))); boulder.userData.moves = true; H.hill.g.add(boulder); for (const n of nook) solid(hx + n.rx, hz + n.rz, 1.5)
-  const fires = nook.map((n, i) => { const g = new THREE.Group(), f = flame(0.9, 6), x = n.x - n.uz * 0.7, z = n.z + n.ux * 0.7; f.position.y = 0.4; g.add(f); if (i % 2) { const l = new THREE.PointLight('#ff9a48', 60, 20, 1.6); l.position.y = 1.1; g.add(l) } g.position.set(x, Hill.top(x, z), z); H.hill.g.add(g); return g })
+  const nook = [[13, 81], [29, 68], [15, 47], [-12, 33], [-19, 15]].map(([x, z]) => { const d = Math.hypot(x, z), ux = x / d, uz = z / d; return { x, z, ux, uz, rx: x - ux * 2.3, rz: z - uz * 2.3 } }), spots = nook.map((n) => [n.x + n.uz * 0.75, n.z - n.ux * 0.75, Math.atan2(-n.uz, n.ux)] as const), kn = await Resters.make(world.scene, spots.map(([x, z, r]) => [hx + x, H.hill.y(hx + x, hz + z), hz + z, r]))
+  for (const [x, z, w] of H.hill.solids) solid(hx + x, hz + z, w); 
+  // a tall rock for each of them, and smaller ones that lean on it
+  const O7 = new THREE.Object3D(); O7.rotation.order = 'YXZ'; const R7 = seeded(5), set7: THREE.Matrix4[][] = [[], [], []]; nook.forEach((n, i) => { const a = Math.atan2(n.ux, n.uz), side = (u: number, v: number): [number, number] => [n.rx + n.uz * u + n.ux * v, n.rz - n.ux * u + n.uz * v], put7 = (k: number, u: number, v: number, sx: number, sy: number, sz: number, turn: number, sink: number, up = 0) => { const [x, z] = side(u, v); O7.position.set(x, Hill.top(x, z) - sink, z); O7.rotation.set(up * (1.32 + (R7() - 0.5) * 0.2) + (R7() - 0.5) * 0.25, a + turn, (R7() - 0.5) * 0.3); O7.scale.set(sx, sy, sz); O7.updateMatrix(); set7[k].push(O7.matrix.clone()) }; put7(i % 2 ? 2 : 0, 0, 0.1, i % 2 ? 4.2 : 2.2, i % 2 ? 3.6 : 1.9, 3.5 + R7() * 0.6, (i % 2 ? 0.2 : -0.25), 0.3, 1); put7(2 - (i % 2), i % 2 ? 1.9 : -1.9, -0.5, 1.5, 1.6 + R7() * 0.5, 1.5, i * 2.3 + 1, 0.4); put7(0, i % 2 ? -1.6 : 1.5, -1.1, 1.1, 1.2, 1.3, i + 2, 0.25) })
+  set7.forEach((L7, k) => { const m = many(rockGeo(k), rockMat(k), L7); m.castShadow = m.receiveShadow = true; m.userData.moves = true; H.hill.g.add(m) }); H.hill.g.add(lay(nook.flatMap((n) => [['camp', n.x - n.uz * 0.7, n.z + n.ux * 0.7, n.x, 1], ['seat', n.x + n.uz * 0.8, n.z - n.ux * 0.8, Math.atan2(-n.uz, n.ux), 1]] as Spot[]), Hill.top, false)); for (const n of nook) solid(hx + n.rx, hz + n.rz, 1.5)
+  const fires = nook.map((n, i) => { const g = new THREE.Group(), x = n.x - n.uz * 0.7, z = n.z + n.ux * 0.7; for (const [s7, a, b, c] of [[1.05, 0, 0.42, 0], [0.7, 0.13, 0.32, 0.08], [0.62, -0.12, 0.3, 0.05], [0.5, 0.02, 0.26, -0.14]]) { const f = flame(s7, 5); f.position.set(a, b, c); g.add(f) } if (i % 2) { const l = new THREE.PointLight('#ff9a48', 60, 20, 1.6); l.position.y = 1.1; g.add(l) } g.position.set(x, Hill.top(x, z), z); H.hill.g.add(g); return g })
   const WORDS = ['I only sat down for five minutes.', 'It is warm, if you do not move.', 'Wake me up later.', 'I was nearly at the top.', 'It is a nice hill. It is so quiet.'], heard = new Set<number>(), CHEER = ['One! Four to go.', 'Two! You sound closer.', 'Three! Two to go.', 'Four! One more!', 'Five! Now wake it up! Ring the bell!']
   let drowse = 0, broke = 0, rings = 0, pull = 0, asleep = false, warned = false, foot = false, gust = 9, breath = 0, called = 0, best = 0, bestT = 0, nag = -99, slide = -9, tumbles = 0, leaps = 0, shelters = 0, awake = false, told = 0, told2 = false, aim7 = '', cold = 0, bellCam = false
   let sung = -99; const frost = $('frost'), onHill = () => Hill.top(you.x - hx, you.z - hz) > 3.2
@@ -1114,7 +1121,7 @@ async function sloth7(H: Home, hour: () => void): Promise<Beast> {
   /** You stopped. The snow is warm, and one of the small steps grows back. */
   const nap = async () => { asleep = true; you.locked = true; hero.bow = 1; own('Just five minutes.', 2600); await secs(1.6); await ui.fade(true, 1100); const q = st.filter((n) => n.dead).pop(); if (q) { q.dead = false; q.hp = 2; q.hit = 0; q.up = 0; q.to = 1; broke-- } const [x, z] = L(14, 96); warp(x, z); hero.bow = 0; drowse = cold = 0; frost.style.opacity = '0'; await secs(0.9); void ui.fade(false, 1200); say('Wake up! You stopped.', 3200); wave.hide(); breath = 0; gust = 4; you.locked = false; asleep = false; music({ unlit: 0.36 }, { fade: 2 }) }
   const go = (dt: number) => {
-    kn.tick(dt); after2?.(dt); if (Math.hypot(you.x - hx, you.z - hz) > 135 && !wave.on) return; const v = Math.hypot(you.vx, you.vz), here = onHill() && !awake; let near: Stone | null = null
+    kn.tick(dt, world.time, H.hill.y.bind(H.hill)); after2?.(dt); if (Math.hypot(you.x - hx, you.z - hz) > 135 && !wave.on) return; const v = Math.hypot(you.vx, you.vz), here = onHill() && !awake; let near: Stone | null = null
     for (const q of st) if (stand(q, dt)) near = q
     if (near && !you.locked) { const n = near as Stone; at3(new V(n.x, groundY(n.x, n.z) + 0.35, n.z), '{hit}click to break it out'); if (input.tapped('strike') && !hero.striking) { if (v > 6.4) n.hp = 1; chip(n, () => { broke++; drowse = 0; const b = H.hill.bellAt(); H.shards.throw(new V(n.x, groundY(n.x, n.z) + 2, n.z), () => b, 1.6, 9, 0.9, () => { sound.play('bell'); sparks.burst(b, 30, 2, 0.4) }); say(`“${n.text}.” ${CHEER[Math.min(4, broke - 1)]}`, 4200); H.hill.breath = 0.3 + broke * 0.06 }) } }
     if (!foot && here) { foot = true; music({ unlit: 0.36 }, { fade: 4 }); bestT = world.time; void (async () => { for (const [t, ms] of [['Brr. I know this hill.', 2000], ['See the lights? Your five small steps are frozen in there. Break them out!', 4200], ['And do not stop. The snow makes you sleep.', 3200]] as const) { if (awake || broke > 1) return; await ui.say(t, ms, 'Neri'); await secs(0.3) } })() }
@@ -1135,7 +1142,7 @@ async function sloth7(H: Home, hour: () => void): Promise<Beast> {
       front = wave.R }
     if (slide <= 0) slide -= dt; if (slide > 0) { slide -= dt; const dx = you.x - hx, dz = you.z - hz, d = Math.hypot(dx, dz) || 1, k = 11.5 * Math.min(1, slide / 0.7); you.vx = (dx / d) * k; you.vz = (dz / d) * k; if (Math.random() < dt * 50) dust.burst(hero.pos.clone(), 3, 1.4, 0.5, 0.3); if (slide <= 0) hero.bow = 0 }
     if (here || wave.on) wind.set(1.6 + (breath > 0 ? -3 : 0) + (wave.on ? 3 : 0), 0, 1.2 + (breath > 0 ? -4 : 0) + (wave.on ? 5 : 0))
-    spots.forEach(([x, z], i) => { if (!heard.has(i) && Math.hypot(you.x - hx - x, you.z - hz - z) < 4.2) { heard.add(i); void ui.say(WORDS[i], 2800, 'Someone in the snow') } }); for (const f of fires) if (f.children[1]) (f.children[1] as THREE.PointLight).intensity = 55 + 10 * Math.sin(world.time * 9 + f.position.x)
+    spots.forEach(([x, z], i) => { if (!heard.has(i) && Math.hypot(you.x - hx - x, you.z - hz - z) < 4.2) { heard.add(i); void ui.say(WORDS[i], 2800, 'Someone in the snow') } }); for (const f of fires) if (f.children[4]) (f.children[4] as THREE.PointLight).intensity = 55 + 10 * Math.sin(world.time * 9 + f.position.x)
     // the bell
     if (!awake && broke < 5 && !you.locked && Math.hypot(you.x - hx - 1.6, you.z - hz - 9.3) < 3) { at3(new V(hx + 1.6, groundY(hx + 1.6, hz + 9.3) + 2.2, hz + 9.3), broke === 4 ? 'Frozen. One stone still stands' : `Frozen. ${['Five', 'Four', 'Three', 'Two'][broke]} stones still stand`); if (!told2) { told2 = true; say('The bell is frozen too! First the five small steps. Look for the lights.', 3800) } }
     if (!awake && broke >= 5 && !you.locked) { const [x, z] = L(1.6, 9.3), d = Math.hypot(you.x - x, you.z - z); if (d < 3) { const y = groundY(x, z), on = input.held.has('hold'); at3(new V(x, y + 2.2, z), pull > 0 ? 'Keep pulling' : '{hold}hold to pull the rope'); if (on) { if (!bellCam) { bellCam = true; shot([x - 6.4, y + 1.5, z + 6.6], [x - 0.3, y + 3.7, z - 0.4], 0, undefined, undefined, 3.2) } hero.yawTo = Math.PI; drowse = 0; pull += dt; const k = clamp(pull / 0.75); poseHold = 0.95 * (1 - k * k); hero.bow = 0.75 * k * k; H.hill.tug = k * k; if (pull > 0.75) { pull = -0.5; rings++; H.hill.swing = 1; sound.play('bell'); world.shake = 0.35 + rings * 0.3; if (rings === 1) say('Again!', 1500); if (rings === 2) sound.play('rise') } } else { pull = Math.max(0, pull - dt * 2); poseHold = 0 } if (!on || pull < 0) { hero.bow = damp(hero.bow, 0, 7, dt); H.hill.tug = damp(H.hill.tug, 0, 9, dt) } if (!on && bellCam) { bellCam = false; cam.shot = null } } else { poseHold = 0; if (bellCam) { bellCam = false; cam.shot = null; hero.bow = 0 } } }
@@ -1148,8 +1155,8 @@ async function sloth7(H: Home, hour: () => void): Promise<Beast> {
   H.hill.crash(rockGeo(1, 1), rockMat(1), (k) => { if (world.time - rung > 0.35) { rung = world.time; sound.play('bell'); if (k > 0.4) dust.burst(H.hill.bellAt(), 14, 3, 1) } }, (k) => { sound.play('stone'); world.shake = Math.max(world.shake, k); dust.burst(H.hill.spire.getWorldPosition(new V()), 30, 6, 3) }); for (const q of st) q.dead = true; shatter.g.visible = false; prints.clear(); wave.tall = 3.6; wave.fast = 2.5; wave.end = 158; H.hill.lit = 0; H.hill.open = 0; after(2.5, () => { H.hill.seer.wake = 0 }); bits.burst(H.hill.eye.getWorldPosition(new V()).add(new V(0, 4, 4)), 30, 0.9, 9, 5)
   after2 = (dt) => { const t = world.time - t0; if (t > 15) after2 = null; snow = damp(snow, 0.12, 0.8, dt); H.hill.snow(snow); if (jolt < 3 && t > jolt * 0.6) { H.hill.dropTo = [5, 11, 18.6][jolt++]; world.shake = 1.5; sound.play('thunder'); sound.play('break'); impact(0.05, 0.7); foot7(14); if (jolt === 2) wave.go() } if (t < 4.5) { world.shake = Math.max(world.shake, 0.6 * (1 - t / 5)); foot7(1) } }
   // the snow runs over the eye of the camera, and when it is white no more, the light is there
-  await until(() => wave.R > 139, 6); ui.flash('light'); sound.play('puff'); await secs(0.25); wave.hide(); wave.tall = wave.fast = 1; wave.end = Wave.END; const e7 = new V(hx + 14, 0, hz + 92); e7.y = groundY(e7.x, e7.z) + 0.5; sparks.burst(e7, 60, 4, 1, 1.2); await sunUp(H, [e7, e7.clone().add(new V(2, 5, 10)), e7.clone().add(new V(12, 14, 20))], [hx + 25, 6, hz + 141], hour); kn.spots.forEach((_, i) => kn.stand(i, true))
-  H.hill.breath = 0; if (awake7.has('Greed')) { await ride(H); return } solemn = false; const [x, z] = L(3, 12); warp(x, z, 0); cam.shot = null; orbit.yaw = cam.yaw = Math.PI; camera(0, true); you.locked = false; H.hill.breath = 0
+  await until(() => wave.R > 139, 6); ui.flash('light'); sound.play('puff'); await secs(0.25); wave.hide(); wave.tall = wave.fast = 1; wave.end = Wave.END; const e7 = new V(hx + 14, 0, hz + 92); e7.y = groundY(e7.x, e7.z) + 0.5; sparks.burst(e7, 60, 4, 1, 1.2); await sunUp(H, [e7, e7.clone().add(new V(2, 5, 10)), e7.clone().add(new V(12, 14, 20))], [hx + 25, 6, hz + 141], hour); kn.figs.forEach((_, i) => kn.stand(i))
+  H.hill.breath = 0; if (!ALL7) return; if (awake7.has('Greed')) { await ride(H); return } solemn = false; const [x, z] = L(3, 12); warp(x, z, 0); cam.shot = null; orbit.yaw = cam.yaw = Math.PI; camera(0, true); you.locked = false; H.hill.breath = 0
   }
   return { name: 'Sloth', tick: go, won: () => rings >= 3, fall, done: false }
 }

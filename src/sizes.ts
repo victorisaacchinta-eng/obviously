@@ -2,18 +2,18 @@
 /** Bytes of everything that is loaded before the title can be played. */
 export const FIRST = 10053233
 /** Only the first look at what comes next needs these. */
-export const NEXT: string[] = ["/m/eye.glb","/m/neri.glb","/m/rocks.glb","/m/room.glb","/m/you.glb","/t/brown_planks_09_d.webp","/t/brown_planks_09_n.webp","/t/brown_planks_09_r.webp","/t/castle_wall_slates_d.webp","/t/castle_wall_slates_n.webp","/t/castle_wall_slates_r.webp","/t/evening.webp","/t/medieval_wall_01_d.webp","/t/medieval_wall_01_n.webp","/t/medieval_wall_01_r.webp","/t/skyline-sheet.webp","/t/snow_field_aerial_d.webp","/t/snow_field_aerial_n.webp"]
+export const NEXT: string[] = ["/m/church.glb","/m/eye.glb","/m/giant.glb","/m/heads.glb","/m/neri.glb","/m/rocks.glb","/m/room.glb","/m/things.glb","/m/trees.glb","/m/you.glb","/t/brown_planks_09_d.webp","/t/brown_planks_09_n.webp","/t/brown_planks_09_r.webp","/t/castle_wall_slates_d.webp","/t/castle_wall_slates_n.webp","/t/castle_wall_slates_r.webp","/t/evening.webp","/t/medieval_wall_01_d.webp","/t/medieval_wall_01_n.webp","/t/medieval_wall_01_r.webp","/t/skyline-sheet.webp","/t/snow_field_aerial_d.webp","/t/snow_field_aerial_n.webp"]
 export const SIZES: Record<string, number> = {
  "/m/body.glb": 517840,
  "/m/brass_diya_lantern.glb": 322240,
  "/m/brass_goblets.glb": 563272,
- "/m/church.glb": 1596076,
+ "/m/church.glb": 1595888,
  "/m/coastal_cliff_02.glb": 1032384,
  "/m/dead_tree_trunk_02.glb": 786672,
- "/m/eye.glb": 999832,
- "/m/giant.glb": 1042556,
+ "/m/eye.glb": 999736,
+ "/m/giant.glb": 833976,
  "/m/gothic_statue.glb": 820700,
- "/m/heads.glb": 1621720,
+ "/m/heads.glb": 1785928,
  "/m/hero.glb": 1057092,
  "/m/kit.glb": 3351832,
  "/m/kite_shield.glb": 645144,
@@ -23,12 +23,13 @@ export const SIZES: Record<string, number> = {
  "/m/moon_rock_01.glb": 179520,
  "/m/moon_rock_03.glb": 146700,
  "/m/moves.bin": 292302,
- "/m/neri.glb": 1322676,
- "/m/rocks.glb": 591752,
- "/m/room.glb": 6576292,
+ "/m/neri.glb": 1322624,
+ "/m/rocks.glb": 591624,
+ "/m/room.glb": 6576044,
+ "/m/things.glb": 1205760,
  "/m/treasure_chest.glb": 741832,
- "/m/trees.glb": 1207892,
- "/m/you.glb": 1285968,
+ "/m/trees.glb": 1207792,
+ "/m/you.glb": 1285932,
  "/t/brown_planks_09_d.webp": 199574,
  "/t/brown_planks_09_n.webp": 153114,
  "/t/brown_planks_09_r.webp": 9032,

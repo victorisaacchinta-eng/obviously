@@ -74,7 +74,7 @@ class Cloak {
 }
 
 // ---------------------------------------------------------------- a person
-export interface Look { /** a real person with a face: you, or Neri */ who?: 'you' | 'neri'; cloak: string; /** a child in a short coat, with a bare head */ kid?: boolean; lamp?: 'lit' | 'dark' | null; mask?: boolean; pose?: 'walk' | 'kneel'; heat?: number; scale?: number; cover?: number; coverCol?: string; sword?: boolean; armour?: boolean; angry?: boolean; fighter?: boolean }
+export interface Look { /** a real person with a face: you, or Neri */ who?: 'you' | 'neri'; /** sat in the snow for a long time */ snowy?: boolean; cloak: string; /** a child in a short coat, with a bare head */ kid?: boolean; lamp?: 'lit' | 'dark' | null; mask?: boolean; pose?: 'walk' | 'kneel'; heat?: number; scale?: number; cover?: number; coverCol?: string; sword?: boolean; armour?: boolean; angry?: boolean; fighter?: boolean }
 const B = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'LeftArm', 'LeftForeArm', 'LeftHand', 'RightArm', 'RightForeArm', 'RightHand', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'RightUpLeg', 'RightLeg', 'RightFoot', 'LeftShoulder', 'RightShoulder'] as const
 type V3 = [number, number, number]
 type Bone = (typeof B)[number]
@@ -201,10 +201,10 @@ export class Figure {
   get move(): [string, number] { const q = this.shots.find((x) => x.on); return q ? [q.name, q.a.time] : ['', 0] }
   set tempo(v: number) { const q = this.shots.find((x) => x.on); if (q) q.a.timeScale = q.back ? -v : v }
   /** Wool, leather, skin and hair for a real person. */
-  private dress(m: THREE.SkinnedMesh, who: 'you' | 'neri') { const src = m.material as THREE.MeshStandardMaterial, hair = src.name === 'hair', k = own(src, hair ? { tint: who === 'neri' ? '#4a3022' : '#3a2a20', sat: 0.3, val: who === 'neri' ? 2.2 : 1.2, dirt: 0.3, wear: 0, frost: 0, snow: 0, rough: 0.55, cut: 0.38, body: this.center } : { ...DRESS[who], body: this.center }); this.mats.push(k); return k }
+  private dress(m: THREE.SkinnedMesh, who: 'you' | 'neri') { const src = m.material as THREE.MeshStandardMaterial, hair = src.name === 'hair', k = own(src, hair ? { tint: who === 'neri' ? '#4a3022' : '#3a2a20', sat: 0.3, val: who === 'neri' ? 2.2 : 1.2, dirt: 0.3, wear: 0, frost: 0, snow: 0, rough: 0.55, cut: 0.38, body: this.center } : { ...DRESS[who], ...(this.look.snowy ? { snow: 0.95, frost: 0.5, val: 1.1, sat: 0.3 } : {}), body: this.center }); this.mats.push(k); return k }
   async build() {
     const L = this.look, src = await model('body'); await loadMoves(); const body = clone(L.who ? (await model(L.who)).scene : src.scene) as THREE.Group; this.root.add(body); this.sc = L.who ? WHO[L.who].sc : (L.scale ?? 1); this.root.scale.setScalar(L.who ? 1 : this.sc)
-    const S = { cover: L.cover ?? 0, coverCol: L.coverCol, macro: 0.35 }
+    const S = { cover: L.cover ?? (L.snowy ? 0.62 : 0), coverCol: L.coverCol ?? (L.snowy ? '#dbe6f2' : undefined), macro: 0.35 }
     const cloth = scanned('rough_linen', { tint: L.cloak, normal: 1.5, side: THREE.DoubleSide, body: this.center, ...S }), under = scanned('rough_linen', { tint: '#1b1714', repeat: 3, ...S }); cloth.aoMap = null; under.aoMap = null
     if (L.heat) { cloth.emissive.set('#ff3b12'); cloth.emissiveIntensity = L.heat * 0.34; cloth.emissiveMap = tex('embers'); this.hot.push({ m: cloth, k: L.heat * 0.34 }) }
     this.mats.push(cloth, under)
