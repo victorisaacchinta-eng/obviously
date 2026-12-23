@@ -24,10 +24,10 @@ What the game means is in the first column. A mark after each answer: yes, half 
 |---|---|---|---|
 | **Who are you?** The keeper who skipped his night | "I think I am a keeper but I do not know what a keeper does." Half | "The eighth keeper, the one who skipped his night." Yes | "A person in a black cloak who carries the last lamp. No name." Half |
 | **What happened here?** One keeper said "later", and the sun stopped | "I do not know really." Then the right guess about a lamp. Half | "I said five minutes, gave the lamp to a kid, went to eat, and blamed the woman with the bell." Yes | "One of them skipped his night, said it changes nothing." Yes |
-| **Who do you want to save, and why?** The child you promised five minutes | "The child who waits." Cared when the bridge broke. Yes | "The kid who waited for me in the cold." Cared at the end, "a bit". Yes | "The child at the gate, I think." Because of the own children. Yes |
+| **Who do you want to save, and why?** The child you promised five minutes | "The child who waits." Cared when the bridge broke. Yes | "The kid who waited for me in the cold." Cared at the end, "a bit". Yes | "The child at the gate, I think." Cares a little, because of saying "five minutes" at home. Yes |
 | **Who is the enemy?** The Other, your own excuses | "The Other. He makes excuses." Yes | "Me. My excuses." Yes | "The man with the stone face." Yes |
 | **What was the twist?** The man the child waits for is you | "The Other is me. The game tells it at the start." Yes | "The bad guy is me. But it is on the title screen." Yes | "I did not reach one." No |
-| **The story in two sentences** | Right | Right | Right as far as he got, without the part that it is him. Half |
+| **The story in two sentences** | Right | Right | Right, but without the part that it is you. Half |
 | **Of six** | **5** | **6** | **4** |
 
 By our own line (below 4 the story does not arrive) it arrives. **But only for those who stay, and none of them would have stayed.** Arjun was also asked in the middle, at 3:32. There he had 3 of 6 and wrote about the child: "Do I care? Not really yet, the kid has no face."
@@ -55,11 +55,11 @@ The first eight were written down by all three, the last two by two of them.
 10. "He counted the oil, and then the people, and then he only counted."
 
 ## What worked
-- **"You hit him. Now there are two."** The judge would tell a colleague about it. Riya laughed at "My teacher" over an enemy's head. Arjun and Riya both named the last one, called "Me", with your own face.
+- **"You hit him. Now there are two."** The judge would tell a colleague about it. Riya laughed at "My teacher" over an enemy's head. Arjun and Riya both picked out the last one, who is called "Me" and has your own face.
 - **The bridge that breaks under gold** with the names of your own hours on it. Understood at once, without a word.
 - **The man who gives the child his lamp and walks away.** All three understood this scene without help.
 - **Their own words coming back**, on the stone and at the end.
-- **Breaking a stone.** All three liked how it looks. Nobody liked doing it five times.
+- **Breaking a stone.** All three liked the first one. By the third, Riya and the judge were bored, and Arjun wrote "no challenge".
 
 ## What did not
 - The sword is punished or useless in most fights. Arjun counted about 40 seconds of real fighting in 13 minutes and found no way to lose.
@@ -76,7 +76,7 @@ The first eight were written down by all three, the last two by two of them.
 - On a small window the last screen is cut off at the bottom.
 
 ## Notes on the test itself
-- The game was closed twice for each of two players because the test computer ran out of memory. That was not the game, and it is not counted.
+- The test computer ran out of memory a few times and closed the game. That was not the game's fault, and it is not counted.
 - Every agent had one line of background text that called the game a seven deadly sins game. So they were not perfectly blank.
 - One of them reported an empty yellow picture for four seconds before the morning. It may be the slow test computer.
 
