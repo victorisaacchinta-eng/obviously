@@ -29,12 +29,17 @@ for k,(name,(f,S,cy,th,ns,rad)) in enumerate(H.items()):
     me=o.data; nv=len(me.vertices); co=np.empty(nv*3,np.float32); me.vertices.foreach_get('co',co); co=co.reshape(-1,3)[:,[0,2,1]]*[1,1,-1]; nl=len(me.loops); li=np.empty(nl,np.int32); me.loops.foreach_get('vertex_index',li); uv=np.empty(nl*2,np.float32); me.uv_layers.active.data.foreach_get('uv',uv); uv=np.clip(uv.reshape(-1,2),.004,.996); P=co*S+[0,cy,0]
     key=np.concatenate([li[:,None],np.round(uv*4096).astype(np.int32)],1); _,ix,inv=np.unique(key,axis=0,return_index=True,return_inverse=True); inv=inv.reshape(-1,3); V=P[li[ix]]; U=np.stack([(cx+uv[ix,0]*CE)/(CE*4),(cy_+(1-uv[ix,1])*CE)/(CE*2)],1); reg=np.zeros(len(V)); vn=np.empty(nv*3,np.float32); me.vertices.foreach_get('normal',vn); N=vn.reshape(-1,3)[:,[0,2,1]]*[1,1,-1]; N=N[li[ix]]
     if ns: # the neck: out of the back of the head, down behind the hills
-        a=np.array([0,cy+ns[0],ns[1]]); sd=rng.choice([-1,1]); K=np.array([a+[0,.02,.05],a,a+[sd*.03,-.10,-.13],[sd*.10,.36,-.33],[sd*.05,.08,-.40],[-sd*.02,-.25,-.42]]); t=np.linspace(0,1,27)*(len(K)-1.001)
+        a=np.array([0,cy+ns[0],ns[1]]); sd=rng.choice([-1,1]); K=np.array([a+[0,.02,.05],a,a+[sd*.03,-.10,-.13],[sd*.10,.36,-.33],[sd*.05,.08,-.40],[-sd*.02,-.25,-.42]]); t=np.linspace(0,1,45)*(len(K)-1.001); jag=rng.random((60,20))
         def cr(t): i=int(t); f_=t-i; p0,p1,p2,p3=K[max(0,i-1)],K[i],K[min(len(K)-1,i+1)],K[min(len(K)-1,i+2)]; return .5*((2*p1)+(-p0+p2)*f_+(2*p0-5*p1+4*p2-p3)*f_**2+(-p0+3*p1-3*p2+p3)*f_**3)
-        c=np.array([cr(x) for x in t]); T=np.gradient(c,axis=0); T/=np.linalg.norm(T,axis=1)[:,None]; side=np.cross(T,[0,0,1.]); side/=np.linalg.norm(side,axis=1)[:,None]+1e-9; up=np.cross(side,T); n=12; tv=[];tu=[];tn=[]
+        c=np.array([cr(x) for x in t]); T=np.gradient(c,axis=0); T/=np.linalg.norm(T,axis=1)[:,None]; side=np.cross(T,[0,0,1.]); side/=np.linalg.norm(side,axis=1)[:,None]+1e-9; up=np.cross(side,T); n=14; tv=[];tu=[];tn=[]
         for i in range(len(c)):
-            r=rad*(.72+.75*(i/len(c)))
-            for j in range(n+1): an=j/n*2*np.pi; spike=1+(.42 if j==n//4 and i%2 and i>1 else 0); d=side[i]*np.cos(an)+up[i]*np.sin(an); tv.append(c[i]+d*r*spike); tn.append(d); u=abs(((j/3)%2)-1); w=abs(((i/2.)%2)-1); tu.append([(CE*3+3+u*(CE-6))/(CE*4),(CE+3+w*(CE-6))/(CE*2)])
+            q_=i/len(c); f=(i/4.)%1; r=rad*(.74+1.05*q_)*(.90+.24*f**.7+.05*np.sin(i*.9))   # skin that lies in folds, one over the other
+            for j in range(n+1):
+                an=j/n*2*np.pi; jj=j%n; spike=1+(.05*np.sin(an*3+i*.7)+.10*(jag[i,jj]-.5)); fwd=0.
+                if j==n//4 and i%3==1 and i>3: spike+=.62-.25*q_                                         # the ridge on the back
+                if jj in(n//4-2,n//4+2) and i%4==3 and i>3: spike+=.26
+                if i in(1,2,3): spike=[0,1.12,1.5,1.2][i]+(.55*(jj%2)*(.6+.8*jag[0,jj]) if i==2 else 0); fwd=(rad*(.25+.75*(jj%2)*(.5+jag[1,jj])) if i==2 else 0)   # a ruff of horns hides where the head ends
+                d=side[i]*np.cos(an)+up[i]*np.sin(an); tv.append(c[i]+d*r*spike-T[i]*fwd); tn.append(d); u=abs(((j/3)%2)-1); w=abs(((i/2.)%2)-1); tu.append([(CE*3+3+u*(CE-6))/(CE*4),(CE+3+w*(CE-6))/(CE*2)])
         J_=np.arange(len(c)*(n+1)).reshape(len(c),n+1); G=np.concatenate([np.stack([J_[:-1,:-1],J_[1:,1:],J_[:-1,1:]],-1).reshape(-1,3),np.stack([J_[:-1,:-1],J_[1:,:-1],J_[1:,1:]],-1).reshape(-1,3)]); q=np.array(tv); q0=q[G[40]]; 
         if np.dot(np.cross(q0[1]-q0[0],q0[2]-q0[0]),np.array(tn)[G[40,0]])<0: G=G[:,::-1]
         inv=np.concatenate([inv,G+len(V)]); V=np.concatenate([V,q]); N=np.concatenate([N,np.array(tn)]); U=np.concatenate([U,tu]); reg=np.concatenate([reg,np.full(len(q),.2)])

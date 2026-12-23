@@ -5,15 +5,17 @@ import { EYELIGHT, eyelit } from './eye.js'
 
 /** How much a low sun shines through the snow. The evening sets it, the night lowers it. */
 export const GLOW = { value: 0.9 }
+/** Warm places under the snow: x, y, z and how bright. */
+export const WARM = { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }
 /** Deep snow, for everything it lies on. Three sizes at once: wide shades where the wind packed it, ridges as long as a man, and grains that catch the light.
  *  rock: how much stone shows where it is too steep for snow. thin: how far away the air is allowed to hide it. */
 export function snowfield(o: { rock?: number; thin?: number } = {}) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.88 }), k = { sRock: { value: o.rock ?? 0 }, sThin: { value: o.thin ?? 1 }, sGlow: GLOW }; m.userData.u = k
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, air, EYELIGHT, k, { sD: { value: tex('snow_02_d', true) }, sN: { value: tex('snow_02_n') }, fD: { value: tex('snow_field_aerial_d', true) }, fN: { value: tex('snow_field_aerial_n') }, rD: { value: tex('worn_rock_natural_01_d', true) }, rN: { value: tex('worn_rock_natural_01_n') } })
+    Object.assign(sh.uniforms, air, EYELIGHT, k, { warm_: WARM, sD: { value: tex('snow_02_d', true) }, sN: { value: tex('snow_02_n') }, fD: { value: tex('snow_field_aerial_d', true) }, fN: { value: tex('snow_field_aerial_n') }, rD: { value: tex('worn_rock_natural_01_d', true) }, rN: { value: tex('worn_rock_natural_01_n') } })
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vGN;').replace('#include <fog_vertex>', 'vWP=(modelMatrix*vec4(transformed,1.)).xyz; vGN=normalize(mat3(modelMatrix)*objectNormal);')
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vWP; varying vec3 vGN; uniform sampler2D sD,sN,fD,fN,rD,rN; uniform float sRock,sThin,sGlow; ${FOG} ${DOOR} ${eyelit}
+varying vec3 vWP; varying vec3 vGN; uniform sampler2D sD,sN,fD,fN,rD,rN; uniform float sRock,sThin,sGlow; uniform vec4 warm_[6]; ${FOG} ${DOOR} ${eyelit}
 float h13(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
 const mat2 T1=mat2(.8,.6,-.6,.8), T2=mat2(.28,-.96,.96,.28);`)
       .replace('#include <normal_fragment_maps>', `vec3 gn=normalize(vGN); float L=length(vWP-cameraPosition), nr=smoothstep(30.,5.,L), md=smoothstep(170.,30.,L); vec2 w=vWP.xz; float big=texture2D(tNoise,w*.0045).r, mid=texture2D(tNoise,w*.021+3.7).g;
@@ -29,6 +31,7 @@ const mat2 T1=mat2(.8,.6,-.6,.8), T2=mat2(.28,-.96,.96,.28);`)
       .replace('#include <lights_fragment_begin>', roomLights(THREE.ShaderChunk.lights_fragment_begin))
       .replace('#include <opaque_fragment>', `if(eyeK>0.) outgoingLight+=diffuseColor.rgb*fromEye(vWP,wn);
  outgoingLight+=fSun*diffuseColor.rgb*pow(max(dot(normalize(vWP-cameraPosition),fDir),0.),5.)*(.35+.65*smoothstep(-.1,.35,wn.y))*sGlow; // low light goes through the snow and comes out towards you
+ for(int i=0;i<6;i++) if(warm_[i].w>0.){ vec3 d_=warm_[i].xyz+vec3(0.,1.7,0.)-vWP; float l_=dot(d_,d_); outgoingLight+=vec3(1.,.50,.19)*warm_[i].w*diffuseColor.rgb*(max(dot(wn,d_/sqrt(l_)),0.)*9./(3.+l_)+.45*exp(-l_*.12))*(.82+.18*sin(time*(3.+float(i))+float(i)*7.)); }
  float g_=h13(floor(vWP*130.)); outgoingLight+=vec3(.8,.9,1.)*step(.9972,g_)*pow(max(0.,sin(g_*9000.+dot(normalize(vViewPosition),vec3(40.)))),10.)*1.5*smoothstep(26.,3.,L)*min(1.,length(reflectedLight.directDiffuse)*6.);
 #include <opaque_fragment>
  gl_FragColor.rgb=mix(gl_FragColor.rgb,breathe(gl_FragColor.rgb,vWP),sThin);`)

@@ -16,7 +16,7 @@ export class Scatter {
   tick(x: number, z: number, force = false) {
     if (!force && this.was === this.detail && Math.hypot(x - this.x, z - this.z) < this.step) return; this.was = this.detail; this.x = x; this.z = z; const n = this.m.map(() => 0)
     for (let i = 0; i < this.list.length; i++) { const d = Math.hypot(this.at[i * 2] - x, this.at[i * 2 + 1] - z); let k = 0; while (k < this.levels.length - 1 && d > this.levels[k].far * this.detail) k++; if (d > this.levels[k].far) continue; const m = this.m[k], j = n[k]++; m.setMatrixAt(j, this.list[i]); if (this.tone) m.setColorAt(j, this.tone[i]) }
-    if (this.shade) { let s = 0; for (let i = 0; i < this.list.length; i++) if (Math.hypot(this.at[i * 2] - x, this.at[i * 2 + 1] - z) < this.reach) this.shade.setMatrixAt(s++, this.list[i]); this.shade.count = s; this.shade.visible = s > 0; this.shade.instanceMatrix.needsUpdate = true }
+    if (this.shade) { let s = 0; for (let i = 0; i < this.list.length; i++) if (Math.hypot(this.at[i * 2] - x, this.at[i * 2 + 1] - z) < this.reach * this.detail) this.shade.setMatrixAt(s++, this.list[i]); this.shade.count = s; this.shade.visible = s > 0; this.shade.instanceMatrix.needsUpdate = true }
     this.m.forEach((m, k) => { m.count = n[k]; m.visible = n[k] > 0; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true })
   }
   /** No more shadows: what falls over has none that fits. */
