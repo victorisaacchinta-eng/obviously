@@ -676,7 +676,7 @@ async function wrath() {
       ;[q.x, q.z] = walls.slide(q.x, q.z, clamp(q.x + (vx + q.kx) * dt, -19, 19), q.z + (vz + q.kz) * dt, 0.34); if (!gone && !fallen && !you.locked) shove(q.x, q.z, 1.2); q.f.vel.set(vx, 0, vz); q.f.pos.set(q.x, sets.fieldY(q.x, q.z), q.z); q.f.floor = q.f.ground = q.f.pos.y
     }
     if (gi === 2 && active && !mine && alive().length === 1 && !fallen) { mine = true; const q = alive()[0]; if (q.sign) q.sign.visible = false; q.sign = me; q.f.wear(hero); q.heat = 0.8; for (const e of foes) if (e !== q && e.sign) { e.sign.visible = false; e.sign = undefined }
-      you.locked = true; poseHold = 1; calm = true; q.mode = 'wait'; q.t = 1; q.kx = q.kz = 0; q.f.release(0.2); hero.yawTo = Math.atan2(q.x - you.x, q.z - you.z); q.f.yaw = q.f.yawTo = hero.yawTo + Math.PI; ui.call(''); hush(1.6); face(q.f, 1, 1.0); sound.play('plate'); void ui.say('The last one has your face.', 2800, '', 'n66'); after(2.7, () => { poseHold = 0; calm = false; you.locked = false; cam.shot = null; focus = null; since = 0 }) }
+      you.locked = true; poseHold = 1; calm = true; q.mode = 'wait'; q.t = 1; q.kx = q.kz = 0; q.f.release(0.2); q.f.ready = 0; hero.yawTo = Math.atan2(q.x - you.x, q.z - you.z); q.f.yaw = q.f.yawTo = hero.yawTo + Math.PI; ui.call(''); hush(1.6); face(q.f, -1, 1.2); sound.play('plate'); void ui.say('The last one has your face.', 2800, '', 'n66'); after(2.7, () => { poseHold = 0; calm = false; you.locked = false; cam.shot = null; focus = null; since = 0; q.f.ready = 1 }) }
     for (const q of foes) if (q.sign) { const m = q.sign, k = (q.mode === 'fade' ? clamp(1 + q.t) : 1) * q.op, a = m.material as THREE.MeshStandardMaterial; m.visible = k > 0.02 && !talking && !(m === me && you.locked); a.opacity = k; a.emissiveIntensity = 2.2 * k; m.position.set(q.x, q.f.pos.y + 2.24, q.z); m.rotation.y = Math.atan2(world.cam.position.x - q.x, world.cam.position.z - q.z) }
     for (let i = foes.length - 1; i >= 0; i--) if (foes[i].mode === 'fade' && foes[i].op < 0.03) { if (foes[i].sign) foes[i].sign!.visible = false; foes[i].f.opacity(0); foes[i].f.frozen = true; foes.splice(i, 1) }
     if (active && !foes.length) { active = false; road(); gi++; since = 9; ui.call(''); if (fallen) rise(); else { resolve = Math.min(1, resolve + 0.4); if (gi < 3) void ui.say(['The field is quieter.', 'You can hear your own breath.'][gi - 1], 2800) } }
@@ -986,7 +986,15 @@ function step(real: number) {
   hero.update(dt, world.time, wind); for (const f of others) f.update(dt, world.time, wind); around(dt); shatter.tick(dt); bits.tick(dt); halo.tick(dt, world.time); glint.tick(dt); dust.tick(dt); sparks.tick(dt); camera(dt); guide(); world.follow(hero.pos); world.render(dt); input.endFrame()
   for (let i = waits.length - 1; i >= 0; i--) { const w = waits[i]; w.t -= dt; if (w.f()) { waits.splice(i, 1); w.r(true) } else if (w.t <= 0) { waits.splice(i, 1); w.r(false) } }
 }
+/** A phone has no keyboard, so it gets a picture and the link, and downloads nothing else. */
+function onPhone() {
+  if (TEST || Q.has('touch') || (matchMedia('(any-pointer: fine)').matches && Math.min(screen.width, screen.height) > 500)) return false
+  document.body.classList.add('phone'); $('phone').hidden = false; $('here').hidden = Math.min(screen.width, screen.height) < 600; void ui.fade(false, 600); const b = $('send2'), url = 'https://obviously.live'
+  b.onclick = async () => { try { if (navigator.share) await navigator.share({ title: 'The Sevenfold', url }); else { await navigator.clipboard.writeText(url); b.textContent = 'Copied: obviously.live' } } catch { /* they closed the sheet */ } }
+  return true
+}
 async function main() {
+  if (onPhone()) return
   if (TEST && Q.has('fast')) pace.k = 0.1
   ui.voice = (text, id) => { const k = id ?? LINES[text]; return k ? sound.speak(k, k[0] === 'o' ? 0.12 : k[0] === 'c' ? 0.7 : k[0] === 'n' ? 0.22 : k[0] === 's' ? 0.5 : 1.1) : 0 }
   const begin = $('begin') as HTMLButtonElement; $('mute').onclick = () => { $('mute').textContent = sound.toggle() ? 'Sound off' : 'Sound on' }; $('menu').onclick = () => pause(true); $('resume').onclick = () => pause(false); $('restart').onclick = restart; $('quit').onclick = () => { leaving = true; location.href = location.pathname }; $('credits').onclick = () => ui.credits(null); $('ideas').onclick = () => { $('ideatext').hidden = !$('ideatext').hidden }

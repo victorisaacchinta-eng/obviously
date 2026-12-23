@@ -156,3 +156,11 @@ body.calm #studio .turn { transition-duration: .01s; }
 #creditlist .one { display: grid; grid-template-columns: 200px 1fr; gap: 4px 26px; padding: 13px 0; border-top: 1px solid rgba(242, 232, 216, .16); } #creditlist h3 { margin: 0; font: italic 400 18px/1.45 var(--serif); color: var(--dim); } #creditlist .one b { display: block; font: 600 20px/1.35 var(--serif); color: #fff; } #creditlist .one p { margin: 2px 0 0; font: 400 17px/1.5 var(--serif); color: rgba(242, 232, 216, .86); } #creditlist .terms { color: var(--dim); } #creditlist .links a { color: var(--flame); margin-right: 16px; overflow-wrap: anywhere; }
 @media (max-width: 640px) { #creditlist .one { grid-template-columns: 1fr; } }
 #creditpage .row button { font: 500 20px/1 var(--serif); color: var(--ink); background: rgba(12, 16, 22, .9); border: 0; border-block: 1px solid rgba(242, 232, 216, .5); padding: 14px 26px; min-height: 48px; cursor: pointer; } #creditpage .row button:hover { color: #fff; border-color: #fff; }
+
+/* a phone: the picture, the words, the link */
+body.phone { background: #0b0806; }
+body.phone #stage, body.phone #menu, body.phone #mute, body.phone #title .row, body.phone #title .keys, body.phone #title .small, body.phone #title h1, body.phone #title .rule { display: none; }
+body.phone #title { background: linear-gradient(transparent 60%, #0b0806) 0 7vh / 100% 62.5vw no-repeat, url(/og.jpg) 37% 7vh / 124% auto no-repeat; align-items: start; padding-top: calc(62vw + 11vh); }
+#phone p { font-size: clamp(20px, 2.6vw, 26px); line-height: 1.45; max-width: 24em; } #phone b { display: block; font-size: 1.4em; margin-bottom: 8px; }
+#phone button { margin-top: 26px; min-height: 54px; padding: 0 22px; font: 600 20px/1 var(--serif); color: #1a0f06; background: #ffb25b; border: 0; border-radius: 3px; } #phone a { display: inline-block; margin: 26px 0 0 18px; color: inherit; }
+@media (orientation: landscape) { body.phone #title { background: linear-gradient(90deg, #0b0806 34%, transparent 70%), url(/og.jpg) right center / auto 100% no-repeat; align-items: center; padding-top: 24px; } #phone p { max-width: 17em; } }
