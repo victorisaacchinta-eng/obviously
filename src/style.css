@@ -178,3 +178,4 @@ body:not(.dragon) #title .new { display: none; }
 .dragon #legend span:nth-child(5) { display: none; }
 .dragon #title #first { font: 500 clamp(28px, 3.4vw, 46px)/1.25 var(--serif); max-width: 16em; color: #f2dfc0; text-wrap: balance; }
 #legend i { font-style: normal; } body:not(.dragon) #legend .new, .dragon #legend .old { display: none; }
+.dragon #title .keys.new { max-width: min(38em, 44vw); line-height: 2.3; }
