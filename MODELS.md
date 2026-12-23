@@ -61,7 +61,7 @@ I read the licence on each page and looked for a "NoAI" tag before I used a mode
 | Fir tree | evolveduk | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | all firs, `public/m/trees.glb` | Three trees made from one, in three sizes of detail, new colours, snow | https://sketchfab.com/3d-models/3f39aa5485e94477a36b435f7a1a8b54 |
 | Mimic | Corey Keeling (thecore37) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Greed, far away, `public/m/heads.glb`, and near, `public/m/mimic.glb` | Far: about 3,000 triangles, new picture, our colours, a neck of my own. Near: 18,000 triangles, a lid that moves | https://sketchfab.com/3d-models/daec1bc608d640598b94700067382ecd |
 | Demon Skull (Textured) | Cyril43 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Wrath, far away, `public/m/heads.glb`, and near, `public/m/skull.glb` | Far: the same as above. Near: 14,000 triangles, a jaw that moves, 13 pieces it breaks into, our colours and fire, a neck of my own | https://sketchfab.com/3d-models/0d80a357e2a4422883c6dc4b6095b7d3 |
-| Anglerfish | Abby_Holzworth1 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Envy, far away, `public/m/heads.glb`, and the mouth that comes to the door, `public/m/maw.glb` | Far away: about 3,000 triangles, new picture, our colours, a neck of my own. At the door: about 13,000 triangles, no tail, a lower jaw that moves, our colours | https://sketchfab.com/3d-models/5e2f4b2d2e1a4613a008b6caaf40d50c |
+| Anglerfish | Abby_Holzworth1 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Envy, far away, `public/m/heads.glb`, the mouth that comes to the door, and the head that fishes on the lake, both `public/m/maw.glb` | Far away: about 3,000 triangles, new picture, our colours, a neck of my own. At the door: about 13,000 triangles, no tail, a lower jaw that moves, our colours | https://sketchfab.com/3d-models/5e2f4b2d2e1a4613a008b6caaf40d50c |
 | elder dragon (ready for 3D print) free download | facerate | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Pride, far away, `public/m/heads.glb` | The same, and a surface like marble | https://sketchfab.com/3d-models/7e8d9fca2e8b4f35aa494d86a48d2e7c |
 | Pig Demon | Lexington Dath (Lexinator117) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Gluttony, far away, `public/m/heads.glb` | About 3,000 triangles, new picture, our colours | https://sketchfab.com/3d-models/bba636efaee04b3ea988b2ae4487cfc1 |
 | Arachne, Weaver of the Gods | TooManyDemons | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Lust, far away, `public/m/heads.glb` | About 7,000 triangles, new picture, our colours | https://sketchfab.com/3d-models/1eafa0bf9508469eb9553a763aebbdd9 |
@@ -100,7 +100,8 @@ Under Adobe's own terms: they may be used inside a game, and they may not be pas
 | `public/m/heads.glb`: the six far heads, from the models above, and their necks | `tools/look/farheads.py` |
 | `public/m/mimic.glb`: Greed, near, from the Mimic | `tools/look/greed.py` |
 | `public/m/skull.glb`: Wrath, near, from the Demon Skull, and a light copy of my own sword | `tools/look/wrath.py`, `tools/look/blade.mjs` |
-| `public/m/maw.glb`: the mouth at the door, from the Anglerfish | `tools/look/maw.py` |
+| `public/m/maw.glb`: the mouth at the door and the head on the lake, from the Anglerfish | `tools/look/maw.py` |
+| `public/t/ice_d.webp`: cracks, bubbles and clouds in the ice of the lake, drawn by a script, no photo | `tools/look/ice.py` |
 | `public/m/giant.glb`: the sleeping head | `tools/look/giant.py` |
 | `public/m/church.glb`: the chapel and the beam for its bell | `tools/look/church.py` |
 | `public/m/trees.glb`: the firs | `tools/look/trees.py` |

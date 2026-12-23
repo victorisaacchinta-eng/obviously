@@ -225,7 +225,7 @@ The game gets better with time, so I call it fermentation. Every update is a bat
 | 18 | 23 Dec, late | Three AI players lost the way on the hill, and two fell off the rock with the chest. One stopped at 5 of 38 coins: "the chest made me tired" | Neri's flame flies ahead of you, along the road, and waits. After every stone the view turns to the next light. The sleeping giant is solid. The chest wants 26 coins and waits longer for you, and nobody falls off its rock any more. Falling asleep on the hill costs time, not a stone |
 | 19 | 24 Dec, after midnight | Not from players. An AI reviewer named the cheapest things in the third fight: the broken pieces "look like torn foil or paper", the lava was "flat orange paint blotches", the names over the heads "look like debug text" | The third head is in the first look: Wrath, two burning skulls on a field of swords. Cracks that glow from below, necks like broken plates of coal, and over each head a whole excuse, like "It was my phone." |
 
-The first look is [obviously.live/?next](https://obviously.live/?next). It stops when the third of the seven heads falls. The next batches build on it, one place at a time, and when a part is finished it goes live the same way.
+The first look is [obviously.live/?next](https://obviously.live/?next). It stops when the fourth of the seven heads falls. The next batches build on it, one place at a time, and when a part is finished it goes live the same way.
 
 ## Known limits
 
