@@ -986,7 +986,7 @@ const first = { fives: 0, thing: 'book' as Thing, tried: 0 }
 const lies = (t: string): Thing => /stud|homework|read|book|math|exam|school|assign/i.test(t) ? 'book' : /run|walk|gym|sport|exercis|train|yoga|outside|dog|clean|swim|dance|bike|cycl|move/i.test(t) ? 'shoes' : /writ|call|text|mail|letter|message|reply|apolog|sorry|talk|tell|speak|mom|mum|dad|friend|thank/i.test(t) ? 'letter' : 'book'
 const PUTOFF: { say: string; thing: Thing }[] = [{ say: 'Studying', thing: 'book' }, { say: 'Writing to someone', thing: 'letter' }, { say: 'Going for a run', thing: 'shoes' }]
 /** The one button of the first minute. True when it was pressed before the time ran out. */
-async function five(max: number) { if (rushing) return first.fives < 1; const b = $('five'); let hit = false; b.onclick = () => { hit = true }; input.flush(); ui.show('five', true); const ok = await until(() => hit || input.tapped('hold') || input.tapped('jump') || input.tapped('strike'), max); ui.show('five', false); if (ok) sound.play('click'); return ok }
+async function five(max: number) { if (rushing) return true; const b = $('five'); let hit = false; b.onclick = () => { hit = true }; input.flush(); ui.show('five', true); const ok = await until(() => hit || input.tapped('hold') || input.tapped('jump') || input.tapped('strike'), max); ui.show('five', false); if (ok) sound.play('click'); return ok }
 async function opening() {
   await enter('home', (x, z) => (inside(x, z) ? 0 : -0.3), { minX: -245, maxX: 245, minZ: -440, maxZ: 6.6 }); const H = await buildHome(world); groundY = H.y; for (const [x, z, k] of H.posts) solid(x, z, k)
   const neri = await other({ cloak: '#7a3b26', kid: true, scale: 0.68, lamp: 'lit', pose: 'kneel' }, H.lamp.position.x - 1.22, -1.02, Math.PI * 0.94); neri.kneel = 1e-4; neri.hold = 0.95; hero.root.visible = hero.world.visible = halo.g.visible = false; warp(-0.4, -3.2, Math.PI)
@@ -995,7 +995,7 @@ async function opening() {
   tick = (dt) => {
     H.tick(dt, world.time); if (dusk) { k = damp(k, to, 0.55, dt); H.dusk(k); H.sun.put(-1.4 + 16.4 * k, 8.6 + 6.4 * k * k); world.sunDir.copy(H.sun.m.position).normalize(); air.fDir.value.copy(world.sunDir); neri.hold = damp(neri.hold, lift, 4, dt) }
     // you try to get up. You lean forward, and you sit down again
-    if (seat === 1) { if (input.held.has('up') && went < 1) { went = Math.min(1, went + dt * 1.5); H.sit.lit[0] = 0.56; if (went >= 1) { first.tried++; H.sit.lit[0] = 0; ui.hint('In a moment.'); after(1.6, () => ui.hint('')) } } else if (!input.held.has('up')) { went = 0; H.sit.lit[0] = 0 } }
+    if (seat === 1) { if (input.held.has('up') && went < 1) { went = Math.min(1, went + dt * 1.5); H.sit.lit[0] = 0.56; if (went >= 1) { first.tried++; H.sit.lit[0] = 0; void ui.say('In a moment.', 1500, 'You') } } else if (!input.held.has('up')) { went = 0; H.sit.lit[0] = 0 } }
     extra?.(dt)
   }
   fovK = 1.1; fovUp = fovTo = -6; shot([0.42, 1.02, 5.85], [0.24, 1.2, 0], 0); camera(0, true); await ready({ minX: -5, maxX: 6, minZ: -4, maxZ: 8.2 }); for (const f of [...H.far, H.biter, H.jaw]) f.g.visible = true; H.hill.eye.visible = true; for (let i = 0; i < 3; i++) { world.render(0); await secs(0.05) } // every picture and every shader is used once behind the black, so nothing stumbles later
@@ -1003,17 +1003,18 @@ async function opening() {
   await secs(1.7); void ui.say('Come on! It is nearly dark.', 3000, 'Neri'); await secs(3.4); lift = 0.1; await secs(1.0)
   // what are you still doing?
   void ui.say('What are you still doing?', 2600, 'Neri'); await secs(2.4)
-  const o = { kicker: '', question: 'What do you keep putting off?', help: '', options: PUTOFF.map((q) => q.say), own: 'Something else', skip: null, button: 'That is it', placeholder: 'For example: my maths homework' }
+  const o = { kicker: '', question: 'What do you always leave for later?', help: '', options: PUTOFF.map((q) => q.say), own: 'Something else', skip: null, button: 'That is it', placeholder: 'For example: my maths homework' }
   shot([0.42, 1.02, 5.85], [0.24, 1.2, 0], 1.4, [0.42, 1.1, 5.95], [0.24, 0.72, 0], 4) // look down a little: the words lie on the dark floor
   let a = rushing ? { i: 0, text: PUTOFF[0].say } : await ask(o); if (a.i === -1 && !isThing(a.text)) a = await ask({ ...o, help: 'Name one real thing, in a few words.', open: true }); you.locked = true
   const said = a.i >= 0 ? PUTOFF[a.i].say : a.text.replace(/^(i (keep|kept|always) (putting|put) off|i put off)\s+/i, '').replace(/[.!]+$/, '').trim(); first.thing = a.i >= 0 ? PUTOFF[a.i].thing : lies(said); H.things[first.thing].visible = true; sound.play('nudge')
   given = { ...oracle.NOTHING, name: a.i >= 0 ? said.toLowerCase() : isThing(said) ? yours(said) : oracle.NOTHING.name }; stonesReady = care(() => oracle.stones(a.i >= 0 ? said : isThing(said) ? said : null, given), given).then((q) => { given = q })
   // five minutes
-  shot([0.42, 1.1, 5.95], [0.24, 0.72, 0], 1.6, [0.42, 1.02, 5.85], [0.24, 1.2, 0], 4); seat = 1; await secs(0.9); const RISE = [0, 0.26, 0.45, 0.63, 0.8, 0.95], SAYS = ['', 'Okay. Five minutes.', 'You said that already.', 'It is getting cold.', '', '']
-  for (let n = 0; n < 5; ) {
-    const ok = await five(n ? 6.5 : 14); if (!ok && n) break // nobody answers. That is an answer too
-    n++; first.fives = n; to = n / 5; H.hill.to = RISE[n]; world.shake = Math.max(world.shake, 0.1 + n * 0.05); sound.play('rise'); if (n === 1) { neri.yawTo = Math.PI; rising2(neri, 1) }
-    await secs(0.8); if (SAYS[n]) void ui.say(SAYS[n], 2200, 'Neri'); await secs(n > 3 ? 1.5 : 2.1)
+  shot([0.42, 1.1, 5.95], [0.24, 0.72, 0], 1.6, [0.42, 1.02, 5.85], [0.24, 1.2, 0], 4); seat = 1; await secs(0.9); const RISE = [0, 0.3, 0.55, 0.78, 0.95], SAYS = ['', 'Okay. Five minutes.', 'You said that already.', 'It is getting cold.', '']
+  for (let n = 0; n < 4; ) {
+    let ok = await five(n ? 6.5 : 6); if (!ok && n) break // nobody answers. That is an answer too
+    if (!ok) { void ui.say('Hello?', 2000, 'Neri'); ok = await five(7); if (!ok) { void ui.say('Five minutes.', 1800, 'You'); await secs(1.5) } } // you know yourself. It comes out on its own
+    n++; first.fives = n; to = n / 4; H.hill.to = RISE[n]; world.shake = Math.max(world.shake, 0.1 + n * 0.05); sound.play('rise'); if (n === 1) { neri.yawTo = Math.PI; rising2(neri, 1) }
+    await secs(0.8); if (SAYS[n]) void ui.say(SAYS[n], 2200, 'Neri'); await secs(n > 2 ? 1.5 : 2.1)
   }
   seat = 0; H.sit.lit[0] = 0; ui.hint(''); ui.hush(); to = 1; H.hill.to = 1; hush(2.2); await secs(2.2)
   // the hill opens an eye
