@@ -1147,7 +1147,7 @@ async function greed7(H: Home, hour: () => void): Promise<Beast> {
     const near7 = d < P + 5; if (near7 !== close7) { close7 = near7; watch = near7 ? () => ({ x: chest.at.x, z: chest.at.z, slack: 0.42 }) : null } cam.dist = damp(cam.dist, near7 ? 8.2 : EYE.dist, 1.8, dt); cam.high = damp(cam.high, near7 ? 3.4 : EYE.high, 1.8, dt); cam.aim = damp(cam.aim, near7 ? 2.5 : EYE.aim, 1.8, dt)
     // gold sticks to you
     const rock7 = d < P; for (const q of gold.c) if (q.s === 'ground' && !q.safe && Math.hypot(q.p.x - you.x, q.p.z - you.z) < 1.7 && you.stun <= 0 && !you.locked) { onWay++; gold.lift(q, () => hero.pos.clone().setY(hero.pos.y + 1.1), 0.17, 0.4, () => { onWay--; held++; sound.play('coin', held) }) }
-    if (held) { ui.meter('Gold', held / 40, held === 1 ? 'You carry 1 coin' : `You carry ${held} coins`); once('take', () => void ui.say('Take it. It is yours.', 2800, 'You')); if (held > 13) once('slow', () => neri('Why are you walking like grandpa? It is the gold!', 3400)) } else ui.meter('', null)
+    if (held) { ui.meter('You carry', held / 40, held === 1 ? '1 coin' : `${held} coins`); once('take', () => void ui.say('Take it. It is yours.', 2800, 'You')); if (held > 13) once('slow', () => neri('Why are you walking like grandpa? It is the gold!', 3400)) } else ui.meter('', null)
     you.heavy = damp(you.heavy, clamp(held / 36), 5, dt); if (slide <= 0 && !fell && d < R + 3) hero.bow = you.heavy * 0.42
     if (d < R + 9) once('edge', () => neri('One bridge. Do not look down.', 2600))
     // the head
