@@ -56,7 +56,7 @@ export class Hill {
   /** The way up, from the foot to the bell. Nothing grows on it. */
   static readonly PATH: [number, number][] = (() => { const K: [number, number][] = [[16, 92], [20, 78], [30, 64], [22, 50], [6, 44], [-14, 38], [-22, 26], [-14, 16], [-2, 13], [2, 9]], out: [number, number][] = []; for (let i = 0; i < K.length - 1; i++) for (let k = 0; k < 6; k++) out.push([K[i][0] + ((K[i + 1][0] - K[i][0]) * k) / 6, K[i][1] + ((K[i + 1][1] - K[i][1]) * k) / 6]); return out })()
   /** Height above its own foot. The snout lies to the left. */
-static top(x: number, z: number) { const u = x / 74, w = z / 58, back = 46 * Math.exp(-(u * u + w * w)), s = (x + 78) / 52, v = (z - 26) / 36, snout = 7 * Math.exp(-(s * s * s * s * 0.6 + v * v)), h = back + snout * (1 - Math.exp(-(u * u + w * w)) * 0.7) + 1.6 * Math.sin(x * 0.11 + 1) * Math.sin(z * 0.13) * Math.min(1, (back + snout) / 12) - 1.5, flat = smooth(15, 9.6, Math.hypot(x - 2, (z - 0.6) * 0.95)); return h + (Hill.CROWN - h) * flat }
+static top(x: number, z: number) { const u = x / 74, w = z / 58, back = 46 * Math.exp(-(u * u + w * w)), s = (x + 78) / 52, v = (z - 26) / 36, snout = 7 * Math.exp(-(s * s * s * s * 0.6 + v * v)), h = back + snout * (1 - Math.exp(-(u * u + w * w)) * 0.7) + 1.6 * Math.sin(x * 0.11 + 1) * Math.sin(z * 0.13) * Math.min(1, (back + snout) / 12) - 1.5, flat = smooth(15, 9.6, Math.hypot(x - 2, (z - 0.6) * 0.95)); return h + (Hill.CROWN - h) * flat - 3 * smooth(118, 146, Math.abs(x)) - 3 * smooth(82, 107, Math.abs(z)) }
   static readonly CROWN = 43.7
   constructor() {
     const r = seeded(21), geo = new THREE.PlaneGeometry(300, 220, 110, 84); geo.rotateX(-Math.PI / 2); const p = geo.attributes.position, uv = geo.attributes.uv; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setY(i, Hill.top(x, z) - 6 * smooth(0.8, 1, Math.max(Math.abs(x) / 150, Math.abs(z) / 110))); uv.setXY(i, x / 9, z / 9) } geo.computeVertexNormals()
@@ -166,7 +166,7 @@ void main(){ float x=(vU.x-.5)*2., t=clamp(vU.y,0.,1.), y=t*sh.x; vec2 q=vec2(x*
 let jaws: THREE.Mesh | null = null
 export async function loadMaw() { if (!jaws) (await model('maw')).scene.traverse((m) => { if ((m as THREE.Mesh).isMesh) jaws = m as THREE.Mesh }) }
 /** The jaw of that mouth. a: how far the lower jaw has come up, in radians. */
-function jawed(o: Own, a: { value: number }, key: string) {
+export function jawed(o: Own, a: { value: number }, key: string) {
   const src = jaws!, H = src.userData.hinge as [number, number, number], m = own(src.material as THREE.MeshStandardMaterial, o), q = new THREE.Mesh(src.geometry, m)
   bend(q, m, { jawA: a }, 'uniform float jawA;', ` { float q_=_cav.a*jawA, c_=cos(q_), s_=sin(q_); vec2 h_=vec2(${H[1].toFixed(4)},${H[2].toFixed(4)}), d_=transformed.yz-h_; transformed.yz=h_+vec2(d_.x*c_+d_.y*s_,d_.y*c_-d_.x*s_); objectNormal.yz=vec2(objectNormal.y*c_+objectNormal.z*s_,objectNormal.z*c_-objectNormal.y*s_); }`, key); return { q, m, H }
 }

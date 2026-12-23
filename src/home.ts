@@ -41,10 +41,12 @@ const drift = (x: number, z: number) => { const q = z * 0.42 + x * 0.13 + Math.s
 export const FIELD = { x: 108, z: -306, R: 19, ux: -0.333, uz: 0.943 }
 /** Greed lives here: a gorge, a rock in the middle, one bridge. u points to the bridge, and home. */
 export const GORGE = { x: 158, z: -176, P: 15, R: 35, y: 0.3, ux: -0.668, uz: 0.744 }
+/** Envy lives here: black ice. u points home, across the long crack. */
+export const LAKE = { x: -88, z: -322, R: 27, y: -1.2, ux: 0.70, uz: 0.714 }
 /** The valley floor without the hill. Flat around the house, higher at the rim. */
 /** The hole in the ground is only there when the place around it is built. */
-export const PIT = { on: false, /** and the ground burns where the third head lives */ burn: false }
-export const land = (x: number, z: number, flat = false) => { const d = Math.hypot(x, z + 2), c = Math.hypot(x, z + 190), rim = smooth(215, 330, c); if (!flat && PIT.on && Math.hypot(x - GORGE.x, z - GORGE.z) < GORGE.R + 0.5) return -70; return -0.42 + noise(x, z) * smooth(12, 60, d) + drift(x, z) * smooth(3.5, 13, d) + rim * 34 + rim * Math.sin(x * 0.05) * Math.sin(z * 0.06) * 7 }
+export const PIT = { on: false, /** and the ground burns where the third head lives */ burn: false, /** and the lake is frozen where the fourth one fishes */ lake: false }
+export const land = (x: number, z: number, flat = false) => { const d = Math.hypot(x, z + 2), c = Math.hypot(x, z + 190), rim = smooth(215, 330, c); if (!flat && PIT.on && Math.hypot(x - GORGE.x, z - GORGE.z) < GORGE.R + 0.5) return -70; const h = -0.42 + noise(x, z) * smooth(12, 60, d) + drift(x, z) * smooth(3.5, 13, d) + rim * 34 + rim * Math.sin(x * 0.05) * Math.sin(z * 0.06) * 7; if (!PIT.lake) return h; const l = Math.hypot(x - LAKE.x, z - LAKE.z); return l > LAKE.R + 12 ? h : LAKE.y + (Math.max(h, LAKE.y + 0.35) - LAKE.y) * smooth(LAKE.R - 0.5, LAKE.R + 9, l) }
 export const inside = (x: number, z: number) => x > ROOM.x0 && x < ROOM.x1 && z > -WALL - 0.12 && z < ROOM.z1
 /** Which head stands where, and how high. Every one of them can be seen from the step. */
 export const PLACES: [Head, number, number, number][] = [['Gluttony', -236, -92, 96], ['Lust', -214, -236, 178], ['Envy', -132, -318, 214], ['Pride', 46, -396, 268], ['Wrath', 152, -286, 168], ['Greed', 214, -186, 142]]
@@ -53,7 +55,7 @@ export async function buildHome(w: World) {
   const s = w.scene, r = seeded(17); await w.setMood(GOLD); GLOW.value = 0.95; await Promise.all([w.skyTex('self'), w.env('self'), loadRocks(), loadEye(), loadTrees(), loadHeads(), loadGiant(), loadThings(), loadMaw()]) // the night is ready before anyone needs it
   const hill = new Hill(), sun = new Sun(27), shards = new Shards(), y = (x: number, z: number) => (inside(x, z) ? 0 : Math.hypot(x - GORGE.x, z - GORGE.z) < GORGE.R + 1.2 ? GORGE.y : Math.abs(x - STEP.x) < 1.75 && z > -1.75 && z < 0 ? -0.16 : Math.max(land(x, z), hill.y(x, z))); s.add(hill.g, sun.m, shards.g)
   // the ground
-  const g = new THREE.PlaneGeometry(2, 2, 230, 230); { const p = g.attributes.position, far = (a: number, near: number, all: number) => Math.sign(a) * (Math.abs(a) * near + Math.abs(a) ** 3 * (all - near)); for (let i = 0; i < p.count; i++) { const x = far(p.getX(i), 46, 385), z = -62 - far(p.getY(i), 84, 510); const gd = Math.hypot(x - GORGE.x, z - GORGE.z) - GORGE.R; p.setXYZ(i, x, PIT.on && gd < 7 ? -200 : PIT.on && gd < 25 ? land(x, z, true) - 0.6 : land(x, z) - (PIT.burn ? 0.55 * (1 - smooth(FIELD.R - 4, FIELD.R + 7, Math.hypot(x - FIELD.x, z - FIELD.z))) : 0), z) } // small squares where you walk, big ones where nobody goes
+  const g = new THREE.PlaneGeometry(2, 2, 230, 230); { const p = g.attributes.position, far = (a: number, near: number, all: number) => Math.sign(a) * (Math.abs(a) * near + Math.abs(a) ** 3 * (all - near)); for (let i = 0; i < p.count; i++) { const x = far(p.getX(i), 46, 385), z = -62 - far(p.getY(i), 84, 510); const gd = Math.hypot(x - GORGE.x, z - GORGE.z) - GORGE.R; p.setXYZ(i, x, PIT.on && gd < 7 ? -200 : PIT.on && gd < 25 ? land(x, z, true) - 0.6 : land(x, z) - (PIT.burn ? 0.55 * (1 - smooth(FIELD.R - 4, FIELD.R + 7, Math.hypot(x - FIELD.x, z - FIELD.z))) : 0) - (PIT.lake ? 1.6 * (1 - smooth(LAKE.R - 3, LAKE.R + 1.5, Math.hypot(x - LAKE.x, z - LAKE.z))) : 0), z) } // small squares where you walk, big ones where nobody goes
     g.computeVertexNormals(); g.userData.ground = true }
   const earth = new THREE.Mesh(g, snowfield()); earth.receiveShadow = true; s.add(earth)
   // on the lower settings the ground has a quarter of its triangles
