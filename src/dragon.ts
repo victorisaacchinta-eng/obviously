@@ -5,7 +5,7 @@ import { Eye } from './eye.js'
 import { Forest } from './trees.js'
 import { own, plain, type Own } from './own.js'
 import { lay, type Spot } from './things.js'
-import { church, NOSE, over, sleeper, Steam } from './giant.js'
+import { church, NOSE, over, sleeper, solid, Steam } from './giant.js'
 import { air, at, clamp, damp, FOG, many, model, seeded, smooth, tex, view, weather } from './engine.js'
 
 // The Sevenfold is one creature. From far away six of its heads stand on the horizon and sway.
@@ -49,7 +49,7 @@ export class Far {
 
 /** The hill behind the house. It stands up a little every time somebody says "five minutes". */
 export class Hill {
-  g = new THREE.Group(); up = 0; to = 0; open = 0; lid = 0; look = new THREE.Vector2(); lit = 0; private burn = 0; /** things you cannot walk through: x, z, how wide */ readonly solids: [number, number, number][] = []; private near7!: THREE.Group; readonly seer = new Eye(); readonly giant = sleeper(); readonly house = church(); readonly steam = new Steam(NOSE, new V(-0.75, 0.28, 0.6)); readonly at = new V(-22, 0, -178); private mats: THREE.MeshStandardMaterial[] = []; /** where the trees stand, and how thick they are */ trunks: [number, number, number][] = []; /** it breathes: how far, in metres */ breath = 0; private t = 0
+  g = new THREE.Group(); up = 0; to = 0; open = 0; lid = 0; look = new THREE.Vector2(); lit = 0; private burn = 0; /** things you cannot walk through: x, z, how wide */ readonly solids: [number, number, number][] = []; private near7!: THREE.Group; readonly seer = new Eye(); readonly giant = sleeper(); /** how high the giant stands at a place */ readonly bulk = solid(this.giant.g.geometry); readonly house = church(); readonly steam = new Steam(NOSE, new V(-0.75, 0.28, 0.6)); readonly at = new V(-22, 0, -178); private mats: THREE.MeshStandardMaterial[] = []; /** where the trees stand, and how thick they are */ trunks: [number, number, number][] = []; /** it breathes: how far, in metres */ breath = 0; private t = 0
   static readonly LOW = -31; static readonly HIGH = 0
   /** The slope, or the valley floor where the slope has gone under it. */
   low(x: number, z: number) { return this.drop > 0.5 ? Math.max(Hill.top(x, z), this.drop - 0.36) : Hill.top(x, z) }

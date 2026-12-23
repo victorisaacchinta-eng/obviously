@@ -34,3 +34,8 @@ export class Steam {
     const o = new THREE.Matrix4(); for (let i = 0; i < n; i++) this.g.setMatrixAt(i, o)
   }
 }
+/** The giant is solid. How high it stands on every square metre, or -99 where there is only snow. */
+export function solid(g: THREE.BufferGeometry, x0 = -170, z0 = -60, n = 240) {
+  const h = new Float32Array(n * n).fill(-99), p = g.attributes.position, ix = g.index!, a = new V(), b = new V(), c = new V(); for (let i = 0; i < ix.count; i += 3) { a.fromBufferAttribute(p, ix.getX(i)); b.fromBufferAttribute(p, ix.getX(i + 1)); c.fromBufferAttribute(p, ix.getX(i + 2)); const y = Math.max(a.y, b.y, c.y), i0 = Math.floor(Math.min(a.x, b.x, c.x) - x0), i1 = Math.floor(Math.max(a.x, b.x, c.x) - x0), j0 = Math.floor(Math.min(a.z, b.z, c.z) - z0), j1 = Math.floor(Math.max(a.z, b.z, c.z) - z0); for (let j = Math.max(0, j0); j <= Math.min(n - 1, j1); j++) for (let k = Math.max(0, i0); k <= Math.min(n - 1, i1); k++) h[j * n + k] = Math.max(h[j * n + k], y) }
+  return (x: number, z: number) => { const i = Math.floor(x - x0), j = Math.floor(z - z0); return i < 0 || j < 0 || i >= n || j >= n ? -99 : h[j * n + i] }
+}
