@@ -17,6 +17,7 @@ All of these are CC0 (public domain).
 | Large Castle Door | Tina | in the folder, not used at the moment | https://polyhaven.com/a/large_castle_door |
 | Lion Head | Tina | the gate on the battlefield | https://polyhaven.com/a/lion_head |
 | Marble Bust 01 | Rico Cilliers | the stone face | https://polyhaven.com/a/marble_bust_01 |
+| Marble Rock 02 (a surface) | Amal Kumar | the marble above the clouds | https://polyhaven.com/a/marble_rock_02 |
 | Moon Rock 01 | Dario Barresi, Greg Zaal, Jenelle van Heerden, Rico Cilliers | rocks | https://polyhaven.com/a/moon_rock_01 |
 | Moon Rock 03 | Greg Zaal, Jenelle van Heerden, Rico Cilliers | rocks | https://polyhaven.com/a/moon_rock_03 |
 | Treasure Chest | Rico Cilliers | the treasure | https://polyhaven.com/a/treasure_chest |
@@ -62,7 +63,7 @@ I read the licence on each page and looked for a "NoAI" tag before I used a mode
 | Mimic | Corey Keeling (thecore37) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Greed, far away, `public/m/heads.glb`, and near, `public/m/mimic.glb` | Far: about 3,000 triangles, new picture, our colours, a neck of my own. Near: 18,000 triangles, a lid that moves | https://sketchfab.com/3d-models/daec1bc608d640598b94700067382ecd |
 | Demon Skull (Textured) | Cyril43 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Wrath, far away, `public/m/heads.glb`, and near, `public/m/skull.glb` | Far: the same as above. Near: 14,000 triangles, a jaw that moves, 13 pieces it breaks into, our colours and fire, a neck of my own | https://sketchfab.com/3d-models/0d80a357e2a4422883c6dc4b6095b7d3 |
 | Anglerfish | Abby_Holzworth1 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Envy, far away, `public/m/heads.glb`, the mouth that comes to the door, and the head that fishes on the lake, both `public/m/maw.glb` | Far away: about 3,000 triangles, new picture, our colours, a neck of my own. At the door: about 13,000 triangles, no tail, a lower jaw that moves, our colours | https://sketchfab.com/3d-models/5e2f4b2d2e1a4613a008b6caaf40d50c |
-| elder dragon (ready for 3D print) free download | facerate | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Pride, far away, `public/m/heads.glb` | The same, and a surface like marble | https://sketchfab.com/3d-models/7e8d9fca2e8b4f35aa494d86a48d2e7c |
+| elder dragon (ready for 3D print) free download | facerate | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Pride, far away, `public/m/heads.glb`, and near, `public/m/marble.glb` | Far: the same, and a surface like marble. Near: 19,000 triangles, cracks filled with gold, 14 pieces it breaks into, a neck and a crown of my own | https://sketchfab.com/3d-models/7e8d9fca2e8b4f35aa494d86a48d2e7c |
 | Pig Demon | Lexington Dath (Lexinator117) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Gluttony, far away, `public/m/heads.glb` | About 3,000 triangles, new picture, our colours | https://sketchfab.com/3d-models/bba636efaee04b3ea988b2ae4487cfc1 |
 | Arachne, Weaver of the Gods | TooManyDemons | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Lust, far away, `public/m/heads.glb` | About 7,000 triangles, new picture, our colours | https://sketchfab.com/3d-models/1eafa0bf9508469eb9553a763aebbdd9 |
 
@@ -100,6 +101,8 @@ Under Adobe's own terms: they may be used inside a game, and they may not be pas
 | `public/m/heads.glb`: the six far heads, from the models above, and their necks | `tools/look/farheads.py` |
 | `public/m/mimic.glb`: Greed, near, from the Mimic | `tools/look/greed.py` |
 | `public/m/skull.glb`: Wrath, near, from the Demon Skull, and a light copy of my own sword | `tools/look/wrath.py`, `tools/look/blade.mjs` |
+| `public/m/marble.glb`: the head of Pride, from the elder dragon, and the columns, steps, court, plinths and statues. The statues are the hero of this game, in three of his own moves | `tools/look/marble.py` |
+| `public/t/marb_d.webp`, `marb_n.webp`: marble, from marble_rock_02 by Poly Haven (CC0), made white. `crack.webp`, `cloud.webp`: cracks for the gold and heaps for the clouds, drawn by a script, no photo | `tools/look/heaven.py` |
 | `public/m/maw.glb`: the mouth at the door and the head on the lake, from the Anglerfish | `tools/look/maw.py` |
 | `public/t/ice_d.webp`: cracks, bubbles and clouds in the ice of the lake, drawn by a script, no photo | `tools/look/ice.py` |
 | `public/m/giant.glb`: the sleeping head | `tools/look/giant.py` |

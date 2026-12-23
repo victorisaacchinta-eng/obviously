@@ -104,7 +104,7 @@ export async function fetchNext(f: (k: number) => void) {
   // the places further away come while you are still at home
   void (async () => { for (const u of SOON) try { await (await fetch(fresh(u), { priority: 'low' } as RequestInit)).arrayBuffer() } catch { return } })()
 }
-const SOON = ['/m/mimic.glb', '/m/brass_goblets.glb', '/m/skull.glb', '/m/kite_shield.glb', '/t/burned_ground_01_d.webp', '/t/burned_ground_01_n.webp', '/t/burned_ground_01_r.webp', '/t/ice_d.webp']
+const SOON = ['/m/mimic.glb', '/m/brass_goblets.glb', '/m/skull.glb', '/m/kite_shield.glb', '/t/burned_ground_01_d.webp', '/t/burned_ground_01_n.webp', '/t/burned_ground_01_r.webp', '/t/ice_d.webp', '/m/marble.glb', '/t/marb_d.webp', '/t/marb_n.webp', '/t/crack.webp', '/t/cloud.webp']
 const models = new Map<string, Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }>>(), texes = new Map<string, THREE.Texture>()
 export const kit: Record<string, THREE.BufferGeometry> = {}
 export function model(name: string) { let p = models.get(name); if (!p) models.set(name, (p = gl.loadAsync(fresh(`/m/${name}.glb`)) as never)); return p! }

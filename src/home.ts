@@ -22,7 +22,11 @@ export const HOUR: Mood[] = [NIGHT,
   step({ skyTint: '#9db8e6', skyGain: 0.68, sat: 0.62, fog: '#304766', fogSun: '#6d92c4', density: 0.0038, sun: '#c2d6fb', sunPower: 3.5, env: 0.5, exposure: 1.42, final: 0.98 }),
   step({ skyTint: '#a4c4f4', skyGain: 0.68, sat: 0.7, fog: '#3f5c84', fogSun: '#7597c4', density: 0.0033, sun: '#cbdcf8', sunPower: 3.2, env: 0.55, exposure: 1.36, final: 0.99 }),
   step({ skyTint: '#c2cbd8', skyGain: 0.86, sat: 0.55, fog: '#5c6c80', fogSun: '#8796a8', density: 0.0028, sun: '#dbe4ee', sunPower: 2.8, env: 0.55, exposure: 1.28, final: 1 }),
-  step({ skyTint: '#c9b4e4', skyGain: 0.98, sat: 0.75, fog: '#6d6288', fogSun: '#a78cb4', density: 0.0024, sun: '#e9cfe9', sunPower: 2.6, env: 0.55, exposure: 1.24, final: 1 })]
+  step({ skyTint: '#c9b4e4', skyGain: 0.98, sat: 0.75, fog: '#6d6288', fogSun: '#a78cb4', density: 0.0024, sun: '#e9cfe9', sunPower: 2.6, env: 0.55, exposure: 1.24, final: 1 }),
+  step({ skyTint: '#edbcc0', skyGain: 1.05, sat: 0.85, fog: '#8c6f80', fogSun: '#cf9690', density: 0.0022, sun: '#ffd6c8', sunPower: 2.8, env: 0.6, exposure: 1.2, final: 1 })]
+/** Above the clouds: clear, cold and violet, with the moon right behind its head. And the same place when the first light comes. */
+export const HIGH: Mood = step({ skyTint: '#a99ae0', skyGain: 0.52, sat: 0.7, horizon: 4.4, fog: '#3c3769', fogSun: '#9a86c8', tight: 6, density: 0.0011, fall: 0.10, base: -8, sun: '#d6d0ff', sunPower: 3.5, env: 0.36, exposure: 1.18, contrast: 1.24, final: 1 })
+export const DAWN7: Mood = { ...HIGH, skyTint: '#f0a9b4', skyGain: 0.82, sat: 1, horizon: 4.2, fog: '#7d567c', fogSun: '#ffb488', tight: 5, sun: '#ffcfa6', sunPower: 3.6, env: 0.45, exposure: 1.06, contrast: 1.26, final: 1.06 }
 const A = new THREE.Color(), B = new THREE.Color(), C = new THREE.Color()
 /** Somewhere between two moods that share a sky. */
 export function between(w: World, a: Mood, b: Mood, k: number) {
@@ -80,7 +84,7 @@ export async function buildHome(w: World) {
   // your sword leans beside the door. You did not need it today
   const blade = new THREE.Mesh(kit.sword, scanned('metal_plate_02', { tint: '#b9b6b2', metal: 1, rough: 0.8, repeat: 1, macro: 0.9 })); kit.sword.computeBoundingBox(); { const b = kit.sword.boundingBox!, h = b.max.y - b.min.y; blade.position.set(DOOR.x - DOOR.w / 2 - 0.62, 0.02 - b.min.y * (1.32 / h), 0.34); blade.scale.setScalar(1.32 / h); blade.rotation.set(-0.2, 0.35, 0.05) } blade.castShadow = true; s.add(blade)
   let shown = true; let now = 1; const set = {
-    blade, hill, sun, shards, far, eater, room, sitter, lamp, fire, pl, pool, things, posts, haze, dust, ash, y, night: false, /** the lamp on the step: 1 burns, 0 is nearly out */ dim: 1,
+    blade, hill, sun, shards, far, eater, room, sitter, lamp, fire, pl, pool, things, posts, haze, dust, ash, y, night: false, /** nobody is here now */ off: false, /** the lamp on the step: 1 burns, 0 is nearly out */ dim: 1,
     /** 0 is a warm evening, 1 is the last red light. */
     dusk(k: number) { between(w, GOLD, RED, k); sun.u.col.value.set('#ffd890').lerp(B.set('#ff6a34'), k); sun.u.k.value = 1 - 0.35 * k },
     /** k runs from one hour to the next. */
@@ -88,7 +92,7 @@ export async function buildHome(w: World) {
     async dark() { set.night = true; room.night(); GLOW.value = 0.5; hill.snow(0.95); sun.m.visible = dust.visible = false; haze.visible = ash.visible = pool.visible = true; await w.setMood(NIGHT); w.sky.u.stars.value = 1.1; },
     /** At night the moon stands behind the hill, so the house throws its shadow away from you. When it is behind the camera, nobody needs it. */
     hideHouse(c: THREE.PerspectiveCamera) { let on = true; if (set.night && c.position.z < -1.6) { const e = c.matrixWorld.elements, p = c.position; on = -e[8] * ((e[8] < 0 ? 8 : -7) - p.x) - e[9] * ((e[9] < 0 ? 9 : -1) - p.y) - e[10] * ((e[10] < 0 ? 10 : -1.4) - p.z) > 0 } if (on === shown) return; shown = on; room.g.traverse((m) => { if ((m as THREE.Mesh).isMesh) { m.userData.lay ??= m.layers.mask; m.layers.mask = on ? (m.userData.lay as number) : 0 } }) },
-    tick(dt: number, time: number) { set.hideHouse(w.cam); if (w.level !== was) { was = w.level; g.setIndex(was > 1 ? coarse : solid7) } hill.tick(dt); shards.tick(dt); room.tick(time); const d = [1, 1, 0.8, 0.62, 0.45, 0.35][w.level] ?? 0.35, f7 = [1, 0.85, 0.62, 0.45, 0.34, 0.26][w.level] ?? 0.26, e = w.cam.position; for (const q of rocks) { q.detail = d; q.tick(e.x, e.z) } hill.wood.tick(e.x - hill.at.x, e.z - hill.at.z, f7); wood.tick(e.x, e.z, f7); for (const f of far) f.tick(dt); eater.tick(dt); now += (set.dim - now) * (1 - Math.exp(-(set.dim < now ? 22 : 3) * dt)); const q = (0.92 + 0.08 * Math.sin(time * 11) * Math.sin(time * 7.3)) * now; (fire.material as THREE.ShaderMaterial).uniforms.p.value = 7 * now; pl.intensity = lamp.visible ? 5 * q : 0; (pool.material as THREE.ShaderMaterial).uniforms.p.value = lamp.visible ? 0.55 * q : 0 },
+    tick(dt: number, time: number) { if (set.off) return; set.hideHouse(w.cam); if (w.level !== was) { was = w.level; g.setIndex(was > 1 ? coarse : solid7) } hill.tick(dt); shards.tick(dt); room.tick(time); const d = [1, 1, 0.8, 0.62, 0.45, 0.35][w.level] ?? 0.35, f7 = [1, 0.85, 0.62, 0.45, 0.34, 0.26][w.level] ?? 0.26, e = w.cam.position; for (const q of rocks) { q.detail = d; q.tick(e.x, e.z) } hill.wood.tick(e.x - hill.at.x, e.z - hill.at.z, f7); wood.tick(e.x, e.z, f7); for (const f of far) f.tick(dt); eater.tick(dt); now += (set.dim - now) * (1 - Math.exp(-(set.dim < now ? 22 : 3) * dt)); const q = (0.92 + 0.08 * Math.sin(time * 11) * Math.sin(time * 7.3)) * now; (fire.material as THREE.ShaderMaterial).uniforms.p.value = 7 * now; pl.intensity = lamp.visible ? 5 * q : 0; (pool.material as THREE.ShaderMaterial).uniforms.p.value = lamp.visible ? 0.55 * q : 0 },
   }
   return set
 }

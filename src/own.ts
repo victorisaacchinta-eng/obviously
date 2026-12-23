@@ -5,7 +5,7 @@ import { air, FOG, tex } from './engine.js'
 // our frost and our snow. So a scan from a museum, a sculpt by an artist and our own work all belong to one world.
 export interface Own {
   tint?: string; /** colour left, and how bright */ sat?: number; val?: number; /** in the corners */ dirt?: number; dirtCol?: string; /** on the edges */ wear?: number; wearCol?: string
-  frost?: number; snow?: number; /** snow piled up from the ground, in metres */ low?: number; ground?: { value: number }; /** cracks filled with gold */ gold?: number; /** snow needs a flatter place to lie: 0 normal, 0.3 only on top */ slip?: number; /** how much of the mist may cover it */ thin?: number
+  frost?: number; snow?: number; /** snow piled up from the ground, in metres */ low?: number; ground?: { value: number }; /** cracks filled with gold, how close together (per metre), and how much they burn */ gold?: number; goldScale?: number; crack?: { value: number }; /** a long thing that bends: this long, so the pattern sticks to it */ long?: number; /** snow needs a flatter place to lie: 0 normal, 0.3 only on top */ slip?: number; /** how much of the mist may cover it */ thin?: number
   rough?: number; roughMul?: number; metal?: number; /** a second, finer surface on top */ detail?: string; dScale?: number; dN?: number; dC?: number
   /** colour, roughness and metal for the parts of a model: 0 main, 1 leather, 2, 3, 4, 5 skin */ regs?: [string, number, number][]; glowCol?: string; glow?: number; cut?: number
   /** a person: soft skin, and dirt that stays where it is while he moves */ body?: THREE.Vector3; skin?: string; bump?: number; rim?: number; normal?: number; side?: THREE.Side; /** colours painted on the points, half as bright as they are meant */ painted?: boolean; /** snow and frost only outside this house: x0, x1, wall height, ridge */ house?: [number, number, number, number]
@@ -26,24 +26,27 @@ export function own(src: THREE.MeshStandardMaterial | null, o: Own) {
   if (o.painted) m.vertexColors = true
   if (m.normalMap) m.normalScale.setScalar(o.normal ?? 1.25)
   const regs = (o.regs ?? [['#ffffff', 1, 0]]).slice(); while (regs.length < 6) regs.push(regs[regs.length - 1])
-  const u = { ...air, oTint: { value: C(o.tint ?? '#fff') }, oP: { value: new THREE.Vector4(o.sat ?? 1, (o.val ?? 1) * (o.painted ? 2 : 1), o.dirt ?? 0.7, o.wear ?? 0.3) }, oQ: { value: new THREE.Vector4(o.frost ?? 0.3, o.snow ?? 0.8, o.low ?? 0, o.gold ?? 0) }, sCover: { value: 1 }, oDirt: { value: C(o.dirtCol ?? '#15120f') }, oWear: { value: C(o.wearCol ?? '#9aa0a6') }, oR: { value: new THREE.Vector4(o.roughMul ?? 1, o.dScale ?? 0.5, o.dN ?? 0.5, o.dC ?? 0.5) }, reg: { value: regs.map((r) => new THREE.Vector4(C(r[0]).r, C(r[0]).g, C(r[0]).b, r[1])) }, regM: { value: regs.map((r) => r[2]) }, gC: { value: C(o.glowCol ?? '#fff') }, gK: { value: o.glow ?? 0 }, rimK: { value: o.rim ?? 1 }, bmp: { value: o.bump ?? 0 }, slip: { value: o.slip ?? 0 }, thin: { value: o.thin ?? 1 }, gnd: o.ground ?? { value: 0 }, skT: { value: C(o.skin ?? '#fff') }, hse: { value: new THREE.Vector4(...(o.house ?? [0, 0, 0, 0])) },
+  const u = { ...air, oTint: { value: C(o.tint ?? '#fff') }, oP: { value: new THREE.Vector4(o.sat ?? 1, (o.val ?? 1) * (o.painted ? 2 : 1), o.dirt ?? 0.7, o.wear ?? 0.3) }, oQ: { value: new THREE.Vector4(o.frost ?? 0.3, o.snow ?? 0.8, o.low ?? 0, o.gold ?? 0) }, sCover: { value: 1 }, oDirt: { value: C(o.dirtCol ?? '#15120f') }, oWear: { value: C(o.wearCol ?? '#9aa0a6') }, oR: { value: new THREE.Vector4(o.roughMul ?? 1, o.dScale ?? 0.5, o.dN ?? 0.5, o.dC ?? 0.5) }, reg: { value: regs.map((r) => new THREE.Vector4(C(r[0]).r, C(r[0]).g, C(r[0]).b, r[1])) }, regM: { value: regs.map((r) => r[2]) }, gC: { value: C(o.glowCol ?? '#fff') }, gK: { value: o.glow ?? 0 }, rimK: { value: o.rim ?? 1 }, ...(o.gold ? { crT: { value: tex('crack') }, crS: { value: o.goldScale ?? 0.16 }, crK: o.crack ?? { value: 0 } } : {}), longK: { value: o.long ?? 1 }, pet: { value: 0 }, bmp: { value: o.bump ?? 0 }, slip: { value: o.slip ?? 0 }, thin: { value: o.thin ?? 1 }, gnd: o.ground ?? { value: 0 }, skT: { value: C(o.skin ?? '#fff') }, hse: { value: new THREE.Vector4(...(o.house ?? [0, 0, 0, 0])) },
     sD: { value: tex('snow_02_d', true) }, sN: { value: tex('snow_02_n') }, ...(o.detail ? { dD: { value: tex(o.detail + '_d', true) }, dNm: { value: tex(o.detail + '_n') } } : {}), ...(o.body ? { cBody: { value: o.body } } : {}) }
   m.userData.u = u; m.userData.o = o
-  const def = [o.detail && 'DETAIL', o.gold && 'GOLD', o.body && 'BODY', o.skin && 'SKIN', o.bump && 'BUMP', ((o.snow ?? 0.8) > 0 || o.low) && 'SNOW', o.low && 'LOW', o.house && 'HOUSE'].filter(Boolean).map((d) => `#define ${d}\n`).join('')
+  const def = [o.detail && 'DETAIL', o.gold && 'GOLD', (o.body || o.long) && 'BODY', o.long && 'LONG', o.skin && 'SKIN', o.bump && 'BUMP', ((o.snow ?? 0.8) > 0 || o.low) && 'SNOW', o.low && 'LOW', o.house && 'HOUSE'].filter(Boolean).map((d) => `#define ${d}\n`).join('')
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u)
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', `${def}#include <common>\nattribute vec4 _cav; varying vec4 vC; varying vec3 vWP,vDP,vGN,vDN;`).replace('#include <fog_vertex>', `vec4 wp_=vec4(transformed,1.); vec3 gn_=objectNormal;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `${def}#include <common>\nattribute vec4 _cav; uniform float longK; varying vec4 vC; varying vec3 vWP,vDP,vGN,vDN;`).replace('#include <fog_vertex>', `vec4 wp_=vec4(transformed,1.); vec3 gn_=objectNormal;
 #ifdef USE_INSTANCING
  wp_=instanceMatrix*wp_; gn_=mat3(instanceMatrix)*gn_;
 #endif
  vWP=(modelMatrix*wp_).xyz; vGN=normalize(mat3(modelMatrix)*gn_); vC=_cav;
 #ifdef BODY
  vDP=position; vDN=normal;
+ #ifdef LONG
+  vDP.y*=longK;
+ #endif
 #else
  vDP=vWP; vDN=vGN;
 #endif`)
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `${def}#include <common>
-varying vec4 vC; varying vec3 vWP,vDP,vGN,vDN; uniform vec3 oTint,oDirt,oWear,gC,skT; uniform vec4 oP,oQ,oR,reg[6]; uniform float regM[6],gK,rimK,bmp,gnd,sCover,slip,thin; float out_=1.; uniform vec4 hse;
+varying vec4 vC; varying vec3 vWP,vDP,vGN,vDN; uniform vec3 oTint,oDirt,oWear,gC,skT; uniform vec4 oP,oQ,oR,reg[6]; uniform float pet,regM[6],gK,rimK,bmp,gnd,sCover,slip,thin; float out_=1.; uniform vec4 hse;
  uniform sampler2D sD,sN; ${FOG}
 ${o.house ? DOOR : ''}
 #ifdef DETAIL
@@ -55,10 +58,7 @@ ${o.house ? DOOR : ''}
 vec4 tri(sampler2D t,vec3 p,vec3 w){ return texture2D(t,p.zy)*w.x+texture2D(t,p.xz)*w.y+texture2D(t,p.xy)*w.z; }
 vec3 triN(sampler2D t,vec3 p,vec3 w){ vec2 a=texture2D(t,p.zy).xy*2.-1.,b=texture2D(t,p.xz).xy*2.-1.,c=texture2D(t,p.xy).xy*2.-1.; return vec3(0.,a.y,a.x)*w.x+vec3(b.x,0.,b.y)*w.y+vec3(c.x,c.y,0.)*w.z; }
 #ifdef GOLD
-vec3 h33(vec3 p){ p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.xxy+p.yxx)*p.zyx); }
-float cell(vec3 x){ vec3 n=floor(x),f=fract(x),mg=vec3(0.),mr=vec3(0.); float md=8.; for(int k=-1;k<=1;k++)for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){ vec3 g=vec3(float(i),float(j),float(k)),r_=g+h33(n+g)-f; float d=dot(r_,r_); if(d<md){ md=d; mr=r_; mg=g; } }
- md=8.; for(int k=-1;k<=1;k++)for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){ vec3 g=mg+vec3(float(i),float(j),float(k)),r_=g+h33(n+g)-f; if(dot(mr-r_,mr-r_)>1e-4) md=min(md,dot(.5*(mr+r_),normalize(r_-mr))); } return md; }
-float vein(vec3 p,vec3 w,float th){ vec3 q=p+(tri(tNoise,p*.12,w).rgb-.5)*.9+(tri(tNoise,p*.5,w).rgb-.5)*.16; return 1.-smoothstep(th*.4,th,cell(q)); }
+uniform sampler2D crT; uniform float crS,crK; float gold_=0.;
 #endif`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
  vec3 gn=normalize(vGN)*(gl_FrontFacing?1.:-1.); vec3 tw=pow(abs(normalize(vDN)),vec3(4.)); tw/=tw.x+tw.y+tw.z; vec3 dp=vDP;
@@ -90,8 +90,10 @@ float vein(vec3 p,vec3 w,float th){ vec3 q=p+(tri(tNoise,p*.12,w).rgb-.5)*.9+(tr
  float di=(1.-sk_*.85)*oP.z*smoothstep(.86,.28,cav+(n2-.5)*.5); col=mix(col,oDirt*(.6+n3*.8),di); ro=mix(ro,.92,di*.8); me*=1.-di*.7;
  float we=(1.-sk_)*oP.w*smoothstep(.6,.86,sharp+(n3-.5)*.35); col=mix(col,oWear,we*.75); ro=mix(ro,ro*.65,we);
 #ifdef GOLD
- { float mk=smoothstep(.40,.56,tri(tNoise,dp*.05+.7,tw).g), gv=max(vein(dp*.42,tw,.03),vein(dp*1.05+9.,tw,.022)*mk)*oQ.w; col=mix(col,vec3(1.,.66,.24),gv); me=mix(me,1.,gv); ro=mix(ro,.24,gv); }
+ { vec3 w8=tw*tw; w8/=w8.x+w8.y+w8.z; vec3 ck=tri(crT,dp*crS,w8).rgb; float gv=smoothstep(.22,.6,max(ck.r,ck.g*.85))*oQ.w; col*=1.-.35*smoothstep(.02,.22,ck.r)*(1.-gv); col=mix(col,vec3(1.,.66,.24),gv); me=mix(me,1.,gv); ro=mix(ro,.24,gv); gold_=gv; }
 #endif
+ // and a living thing can turn to stone: white, with veins
+ if(pet>0.){ float pv=smoothstep(.46,.50,n2)*smoothstep(.54,.50,n2); float pk=smoothstep(0.,.25,pet*1.25-(.5+.5*sin(dp.y*2.3+n1*9.))*.25-n2*.25); vec3 pc=vec3(.50,.485,.54)*(.55+.45*cav)*(.86+.28*n3)*(1.-.45*pv); col=mix(col,pc,pk); ro=mix(ro,.5,pk); me*=1.-pk; sk_*=1.-pk; }
  // frost creeps over it, thin and white, and snow lies where it can lie
  out_=1.;
 #ifdef HOUSE
@@ -109,6 +111,9 @@ float vein(vec3 p,vec3 w,float th){ vec3 q=p+(tri(tNoise,p*.12,w).rgb-.5)*.9+(tr
       .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n reflectedLight.indirectDiffuse*=hid; reflectedLight.indirectSpecular*=hid*hid; reflectedLight.directDiffuse*=mix(1.,hid,.35); reflectedLight.directSpecular*=mix(1.,hid,.7);')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance=vec3(dot(totalEmissiveRadiance,vec3(.33)))*gC*gK;')
       .replace('#include <opaque_fragment>', `outgoingLight+=(fCol*1.5+.02)*pow(1.-abs(dot(normal,normalize(vViewPosition))),4.)*rimK*hid*(.35+.65*smoothstep(-.2,.6,wn.y))*(diffuseColor.rgb*.8+.2);
+#ifdef GOLD
+ outgoingLight+=vec3(1.,.56,.17)*gold_*(.10+crK*(.75+.25*sin(time*3.1+vWP.y*.7)));
+#endif
 #ifdef SKIN
  if(ri==5) outgoingLight+=diffuseColor.rgb*vec3(.5,.16,.09)*length(reflectedLight.directDiffuse)*.35; // light goes a little way into skin
 #endif

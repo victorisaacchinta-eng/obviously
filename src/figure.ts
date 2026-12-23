@@ -266,6 +266,8 @@ export class Figure {
     const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.182, 0.184, 0.05, 28, 1, true), new THREE.MeshStandardMaterial({ color: '#1a100b', roughness: 0.6, side: THREE.DoubleSide })); belt.scale.z = 0.84; belt.position.y = 0.035; this.tunic.add(belt); this.mats.push(belt.material as THREE.MeshStandardMaterial)
   }
   add(s: THREE.Scene) { s.add(this.root, this.world) }
+  /** The cloak falls into its folds again, after he has been on his knees. */
+  drape() { if (this.cloak) this.cloak.ready = false }
   place(x: number, y: number, z: number, yaw: number) { this.pos.set(x, y, z); this.yaw = this.yawTo = yaw; this.floor = this.ground = y; if (this.cloak) this.cloak.ready = false; this.lp.set(0, -9, 0); return this }
   strike(name = '', speed = 1.6, from = 0.3) { this.swingT = 0; if (this.blade) { const n = name || (this.move[0] === 'slash' ? 'slash2' : 'slash'); this.play(n, { from: n === 'slash2' ? from + 0.14 : from, speed, fade: 0.05 }) } }
   /** True while the edge is moving through the air. */
