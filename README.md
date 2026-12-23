@@ -216,9 +216,10 @@ The game gets better with time, so I call it fermentation. Every update is a bat
 | 11 | 23 Dec, 9:40 AM | I said the sounds were the weak part | Real recorded sounds in place of the ones made in code |
 | 12 | 23 Dec, 3 PM | "not gud, change it", a friend about my name in the opening. And three small mistakes the AI players found | The opening starts with the story, my name stands at the end, and you walk 6 seconds sooner. Nobody appears without a cloak any more, a warning goes when it is no longer true, and no pillar stands in front of a writing |
 | 13 | 23 Dec, 4 to 8 PM | The three doors at the Crossing looked closed, and after Continue the counter forgot what you had done | You see into the doors and the light takes you in. Continue shows how many excuses are already beaten |
-| 14 | 23 Dec, evening | I was not happy with how the game looks | What comes next: a first look, on its own page. It is the start of a bigger version, with real people, real moves and a house where somebody lives. The full game stays the main game |
+| 14 | 23 Dec, 8 PM | I was not happy with how the game looks | What comes next: a first look, on its own page. It is the start of a bigger version, with real people, real moves and a house where somebody lives. The full game stays the main game |
+| 15 | 23 Dec, night | Not from players. An AI reviewer saw six pictures and named the cheapest things: the columns of light "read as map markers", "the necks are smooth tubes" and "one tree is repeated" | The first head is in the first look: the hill with a church on it, and what sleeps under it. Warm steam in place of the columns, necks with folds, light inside the mouths, a wood with groups and gaps |
 
-The first look is [obviously.live/?next](https://obviously.live/?next). It is short and stops after the first scene. The next batches build on it, one place at a time, and when a part is finished it goes live the same way.
+The first look is [obviously.live/?next](https://obviously.live/?next). It stops when the first of the seven heads falls. The next batches build on it, one place at a time, and when a part is finished it goes live the same way.
 
 ## Known limits
 

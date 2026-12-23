@@ -15,7 +15,7 @@ const V = THREE.Vector3
 /** A warm evening. The only warm light for a long time. */
 export const GOLD = MOODS.home
 export const RED: Mood = { ...GOLD, skyTint: '#d8472c', skyGain: 0.62, sat: 1.0, horizon: 3.4, fog: '#4a1613', fogSun: '#e2562a', density: 0.0017, sun: '#ff5426', sunPower: 2.6, env: 0.1, exposure: 0.98, lift: '#080203', gain: '#ffeadf', bloom: 0.22, contrast: 1.18, final: 1.04 }
-export const NIGHT: Mood = { ...GOLD, sky: 'self', turn: 0.385, skyTint: '#90a8d2', skyGain: 0.5, sat: 0.55, horizon: 5, fog: '#22324a', fogSun: '#5b7fb4', tight: 5, density: 0.0044, fall: 0.03, base: 0, sun: '#b9d0ff', sunPower: 3.6, sunDir: [-0.62, 0.36, -0.72], env: 0.42, exposure: 1.5, lift: '#02050c', gain: '#f6f8ff', bloom: 0.16, rays: 0.25, contrast: 1.12, final: 0.93 }
+export const NIGHT: Mood = { ...GOLD, sky: 'self', turn: 0.385, skyTint: '#90a8d2', skyGain: 0.5, sat: 0.55, horizon: 5, fog: '#1d2c43', fogSun: '#7ca6e0', tight: 7, density: 0.0040, fall: 0.03, base: 0, sun: '#b9d0ff', sunPower: 4.1, sunDir: [-0.62, 0.36, -0.72], env: 0.42, exposure: 1.5, lift: '#02040a', gain: '#f8f9ff', bloom: 0.17, rays: 0.25, contrast: 1.22, final: 0.97 }
 /** One hour later: the first blue. */
 const step = (o: Partial<Mood>): Mood => ({ ...NIGHT, ...o })
 export const HOUR: Mood[] = [NIGHT,
