@@ -17,7 +17,7 @@
 <link rel="stylesheet" href="/src/style.css">
 </head>
 <body>
-<script>if (!/[?&](old|realm)\b/.test(location.search)) document.body.classList.add('dragon')</script>
+<script>if (/[?&]next\b/.test(location.search) || (/-git-dragon-/.test(location.hostname) && !/[?&](full|realm)\b/.test(location.search))) document.body.classList.add('dragon')</script>
 <canvas id="stage" aria-label="The Sevenfold, a third-person adventure"></canvas>
 <div id="vignette"></div><div id="frost"></div><div id="flash"></div>
 
@@ -75,7 +75,6 @@
   <ol><li>Chrome or Edge: open Settings, then System, turn on “Use graphics acceleration when available”, and restart the browser.</li><li>Update the browser. Chrome, Edge, Firefox and Safari from the last few years all have it.</li><li>If that does not help, try another computer.</li></ol>
 </div></section>
 
-<div id="studio" aria-hidden="true"><div class="turn"><b>ROTCIV</b><b>VICTOR</b></div><i>presents</i></div>
 <p id="rollhint" aria-hidden="true"><kbd>Space</kbd> skip the credits</p>
 
 <section id="title" class="layer on">
@@ -87,6 +86,8 @@
     <p id="where" hidden></p>
     <div id="phone" hidden><p><b>Play this one on a laptop.</b> It is a big 3D world that needs a keyboard and a mouse. Open obviously.live there, with headphones on.</p><button id="send2" type="button">Send myself the link</button> <a id="here" href="?touch" hidden>This is a computer. Start the game</a></div>
     <div class="row"><button id="continue" type="button" hidden>Continue</button><button id="begin" type="button" disabled>Lighting the lamp</button><button id="credits" type="button" class="quiet">Credits</button></div>
+    <p id="ahead" class="old"><a href="/?next">What comes next: a first look</a><span>The start of a bigger version. New, made after the deadline. It is short and stops after the first scene.</span></p>
+    <p id="behind" class="new">This is only the start of what comes next. <a href="/?full">Play the full game</a></p>
     <p class="keys old"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk</span> <span><kbd>Shift</kbd> run</span> <span><kbd>Mouse</kbd> look</span> <span><kbd>Left click</kbd> hit</span> <span><kbd>Right click</kbd> block</span> <span><kbd>E</kbd> talk, help</span></p>
     <p class="keys new"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk</span> <span><kbd>Shift</kbd> run</span> <span><kbd>Space</kbd> jump</span> <span><kbd>Mouse</kbd> look</span> <span><kbd>Click</kbd> hit</span> <span><kbd>E</kbd> use</span></p>
     <p class="small" id="soft" hidden>Your browser is drawing without the graphics card, so this will be slow. In Chrome or Edge open Settings, System, turn on “Use graphics acceleration when available”, and restart the browser.</p>

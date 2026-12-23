@@ -1,4 +1,4 @@
-import { FIRST, SIZES } from './sizes.js'
+import { FIRST, NEXT, SIZES } from './sizes.js'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js'
@@ -94,8 +94,8 @@ const manager = new THREE.LoadingManager(), gl = new GLTFLoader(manager).setMesh
 export const fresh = (u: string) => (SIZES[u] ? `${u}?v=${SIZES[u].toString(36)}` : u)
 export function loading(f: (k: number) => void) { let got = 0; const seen = new Set<string>(); manager.onProgress = (url) => { const u = url.split('?')[0], n = SIZES[u]; if (!n || seen.has(u)) return; seen.add(u); arrived.add(u); got += n; f(Math.min(1, got / FIRST)) } }
 const arrived = new Set<string>()
-/** Everything behind the doors, one file after another, while the first place is being played. */
-export async function fetchRest() { for (const u of Object.keys(SIZES)) if (!arrived.has(u)) try { await (await fetch(fresh(u), { priority: 'low' } as RequestInit)).arrayBuffer() } catch { return } }
+/** Everything behind the doors, one file after another, while the first place is being played. The full game never fetches what only the first look needs. */
+export async function fetchRest(next: boolean) { for (const u of Object.keys(SIZES)) if (!arrived.has(u) && NEXT.includes(u) === next) try { await (await fetch(fresh(u), { priority: 'low' } as RequestInit)).arrayBuffer() } catch { return } }
 const models = new Map<string, Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }>>(), texes = new Map<string, THREE.Texture>()
 export const kit: Record<string, THREE.BufferGeometry> = {}
 export function model(name: string) { let p = models.get(name); if (!p) models.set(name, (p = gl.loadAsync(fresh(`/m/${name}.glb`)) as never)); return p! }

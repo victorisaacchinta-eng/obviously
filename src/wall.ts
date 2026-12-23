@@ -73,7 +73,7 @@ export class HookWall {
   private L = Array.from({ length: N }, () => new THREE.Vector4()); private u: Shared
   private constructor() { this.u = { L: { value: this.L }, sunD: { value: new V(-0.86, 0.3, 0.42).normalize() }, sunC: { value: new THREE.Color(0, 0, 0) }, amb: { value: new THREE.Color(0.006, 0.009, 0.013) }, man: { value: new V() }, far: { value: 0 }, edge: { value: 0 }, time: air.time, tNoise: air.tNoise } }
   static async make(ppm = 230) {
-    const w = new HookWall(), u = w.u, G = w.group, cuts: Cut[] = [{ text: 'The Sevenfold', x: W / 2, y: 3.42, size: 1.5 }, { text: 'A game by', x: W / 2 - 2.62, y: 0.58, size: 0.38, role: true }, { text: 'Victor Isaac', x: W / 2 + 0.62, y: 0.56, size: 0.74 }]
+    const w = new HookWall(), u = w.u, G = w.group, cuts: Cut[] = [{ text: 'The Sevenfold', x: W / 2, y: 3.42, size: 1.5 }]
     const face = new THREE.Mesh(new THREE.PlaneGeometry(W, H).translate(0, H / 2, 0), stone(u, { map: 'stone_tile_wall', rep: 0.42, tint: '#b9b2a8', nor: 0.85, gloss: 18, shine: 0.05, cut: chisel(W, H, ppm, cuts) })); G.add(face)
     const step = new THREE.Mesh(new THREE.BoxGeometry(W, 0.6, 1.9).translate(0, -0.3, 0.95), stone(u, { map: 'worn_rock_natural_01', rep: 0.5, tint: '#6f7278', nor: 0.6, gloss: 30, shine: 0.07, flat: true })); G.add(step)
     const sea = new THREE.Mesh(new THREE.PlaneGeometry(60, 30).rotateX(-Math.PI / 2).translate(0, -0.42, 15), black(u)); G.add(sea)

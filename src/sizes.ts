@@ -1,6 +1,8 @@
 // Made by tools/sizes.mjs. Do not edit.
 /** Bytes of everything that is loaded before the title can be played. */
 export const FIRST = 10053233
+/** Only the first look at what comes next needs these. */
+export const NEXT: string[] = ["/m/eye.glb","/m/neri.glb","/m/rocks.glb","/m/room.glb","/m/you.glb","/t/brown_planks_09_d.webp","/t/brown_planks_09_n.webp","/t/brown_planks_09_r.webp","/t/castle_wall_slates_d.webp","/t/castle_wall_slates_n.webp","/t/castle_wall_slates_r.webp","/t/evening.webp","/t/medieval_wall_01_d.webp","/t/medieval_wall_01_n.webp","/t/medieval_wall_01_r.webp","/t/skyline-sheet.webp","/t/snow_field_aerial_d.webp","/t/snow_field_aerial_n.webp"]
 export const SIZES: Record<string, number> = {
  "/m/body.glb": 517840,
  "/m/brass_diya_lantern.glb": 322240,

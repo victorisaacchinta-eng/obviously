@@ -143,12 +143,12 @@ The AI jobs run as a Vercel function and need `ANTHROPIC_API_KEY` and/or `GROQ_A
 
 <table>
 <tr>
-<td width="50%"><img src="docs/media/credits_names.jpg" alt="The opening credits, cut into the wall under seven lamps"></td>
 <td width="50%"><img src="docs/media/credits_road.jpg" alt="The end credits, on standing stones beside the road home"></td>
+<td width="50%"><img src="docs/media/credits_names.jpg" alt="The last two stones before the gate: The Other, and You"></td>
 </tr>
 </table>
 
-The names are in the game too. They are cut into the wall at the start and stand beside the road at the end.
+The names are in the game too. They stand beside the road at the end, and on the Credits page.
 
 <!-- credits: made by tools/credits.mjs -->
 
@@ -210,8 +210,11 @@ The game gets better with time, so I call it fermentation. Every update is a bat
 | 9 | 23 Dec, 6 AM | The story again | Three short memories of that night, gold with a name, angry men with names, and a morning where the child gets an answer |
 | 10 | 23 Dec, 6:30 AM | Not from players | A phone gets a picture and the link, and downloads nothing else |
 | 11 | 23 Dec, 9:40 AM | I said the sounds were the weak part | Real recorded sounds in place of the ones made in code |
+| 12 | 23 Dec, 3 PM | "not gud, change it", a friend about my name in the opening. And three small mistakes the AI players found | The opening starts with the story, my name stands at the end, and you walk 6 seconds sooner. Nobody appears without a cloak any more, a warning goes when it is no longer true, and no pillar stands in front of a writing |
+| 13 | 23 Dec, 4 to 8 PM | The three doors at the Crossing looked closed, and after Continue the counter forgot what you had done | You see into the doors and the light takes you in. Continue shows how many excuses are already beaten |
+| 14 | 23 Dec, evening | I was not happy with how the game looks | What comes next: a first look, on its own page. It is the start of a bigger version, with real people, real moves and a house where somebody lives. The full game stays the main game |
 
-Next: AI players who have never seen the game play this version, next to real people. What they do not understand decides the next batch.
+The first look is [obviously.live/?next](https://obviously.live/?next). It is short and stops after the first scene. The next batches build on it, one place at a time, and when a part is finished it goes live the same way.
 
 ## Known limits
 
