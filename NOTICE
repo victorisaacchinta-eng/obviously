@@ -1,0 +1,26 @@
+The Sevenfold
+Copyright 2026 Victor Isaac
+
+The code I wrote is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The licence does not cover these files. Each keeps its own terms:
+
+- public/m/moves.bin, public/m/body.glb
+  Motion clips and skeleton from Adobe Mixamo, under Adobe's terms.
+- public/m/hero.glb
+  Shape made with Tencent Hunyuan3D-2, under the Tencent Hunyuan 3D 2.0
+  Community License Agreement. That agreement does not apply in the European
+  Union, the United Kingdom and South Korea.
+- public/t, public/sky and the models in public/m not named here
+  Poly Haven, CC0. (noise, water and embers in public/t are patterns made by
+  code, and are covered by the licence.)
+- public/v
+  Voices made with Google Gemini, under Google's terms.
+- public/a
+  Music made with Google Flow Music, under Google's terms.
+
+public/m/kit.glb is built by tools/kit.py and is covered by the licence.
+
+Three.js is installed by npm under the MIT License.
+The fonts Grenze and Grenze Gotisch are loaded from Google Fonts under the
+SIL Open Font License 1.1.

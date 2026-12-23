@@ -64,7 +64,7 @@ Envy, Pride, Gluttony, Lust and one who "only obeyed" are keepers you can find a
 | | Minimum | Recommended |
 |---|---|---|
 | **Computer** | being tested | A laptop like the one I measured on: a MacBook with an Apple M4 |
-| **Speed** | being tested | On that MacBook one picture took 9.8 to 11.3 ms on High and 2.2 to 3.3 ms on Low, at 2205 x 1203. 60 pictures a second leave 16.7 ms for each. |
+| **Speed** | being tested | On that MacBook one picture took 9.8 to 11.3 ms on High and 2.2 to 3.3 ms on Low, at 2205 x 1203. 60 pictures a second leave 16.7 ms for each, and it held 60 on High in a fight and in a story scene. |
 | **Browser** | A browser with WebGL 2 | Chrome on that MacBook, with graphics acceleration on |
 | **Also** | A keyboard and a mouse or trackpad | Headphones, and about 20 minutes |
 
@@ -171,6 +171,20 @@ Story, design and direction: Victor Isaac.
 <!-- /credits -->
 
 **Trailer:** every shot was recorded inside the running game. The camera moves, four key lights and the colour grade were made for the trailer; the world, characters and fights are the game's own.
+
+## Licence
+
+Copyright 2026 Victor Isaac. The code I wrote is under the [Apache License 2.0](LICENSE). That covers `src`, `api`, `shared`, `tools`, `tests`, `index.html` and the arches and spires my Blender script builds (`public/m/kit.glb`), and nothing else. These parts keep their own terms:
+
+| Part | Files | Terms |
+|---|---|---|
+| Movement and skeleton | `public/m/moves.bin`, `public/m/body.glb` | From Adobe Mixamo, under Adobe's terms. Please do not take them out of the game. |
+| The keeper's armour | `public/m/hero.glb` | Shape made with Hunyuan3D-2, under the [Tencent Hunyuan 3D 2.0 Community Licence](https://github.com/Tencent-Hunyuan/Hunyuan3D-2/blob/main/LICENSE). That licence does not apply in the EU, the UK and South Korea. |
+| Textures, skies, statues and props | `public/t`, `public/sky`, most of `public/m` | [Poly Haven](https://polyhaven.com/license), CC0 |
+| Voices | `public/v` | Made with Google Gemini, under Google's terms |
+| Music | `public/a` | Made with Google Flow Music, under Google's terms |
+| Lettering | loaded from Google Fonts | Grenze and Grenze Gotisch, SIL Open Font License 1.1 |
+| Three.js | installed by npm | MIT |
 
 ## Changed after the deadline
 
