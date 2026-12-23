@@ -188,21 +188,28 @@ Copyright 2026 Victor Isaac. The code I wrote is under the [Apache License 2.0](
 | Lettering | loaded from Google Fonts | Grenze and Grenze Gotisch, SIL Open Font License 1.1 |
 | Three.js | installed by npm | MIT |
 
-## Changed after the deadline
+## The fermentation process
 
-The version that was submitted at 6 PM on 22 December is kept on the branch [`submitted-larpathon-2026-12-22`](https://github.com/victorisaacchinta-eng/obviously/tree/submitted-larpathon-2026-12-22). What came after is from watching the first people play it: a fight that could never end, a last guard they could not reach, questions they did not understand, and walking that took too long.
+The version I submitted at 6 PM on 22 December is kept on the branch [`submitted-larpathon-2026-12-22`](https://github.com/victorisaacchinta-eng/obviously/tree/submitted-larpathon-2026-12-22). That is Batch 0, the hackathon entry. Everything after it was made after the deadline.
 
-Since then:
+The game gets better with time, so I call it fermentation. Every update is a batch, like a small DLC. People play the game, and what they do not understand becomes the work list. An AI (Claude) builds the batch, plays the game to the end to test it, and deploys it. I decide what goes in, and nothing big goes out without my yes.
 
-- A new first five minutes: your own words on the first stone, somebody behind it, and a man at the gate who puts out the lights.
-- Walls are read from the geometry, so nobody walks through stone, and the camera stays behind you.
-- The last guard has three different rounds, and he gets kinder each time you go down.
-- The game saves by itself, and Esc opens a menu.
-- Low, Medium and High graphics, picked for your laptop. The cloak costs half the time it did.
-- Opening credits, end credits and a Credits page.
-- The rest of the story: three short memories of that night, gold with a name, angry men with names, and a morning where the child gets an answer.
-- On a phone it shows a picture and the link, and downloads nothing else.
-- Real recorded sounds in place of the ones made in code. Every step, hit and lamp has a few versions, and every place has its own echo.
+| Batch | When | What started it | What changed |
+|---|---|---|---|
+| 0 | 22 Dec, 6 PM | The hackathon | The submitted game |
+| 1 | 22 Dec, 7:30 PM | The first friend who played it got stuck in a fight that never ended, and could not reach the last guard | You see why one angry man becomes two, and the last guard can be reached and beaten |
+| 2 | 22 Dec, 8:40 PM | He finished it and still did not know what it was about | Plain words, four questions instead of eleven, one key for talking and helping |
+| 3 | 22 Dec, 9:40 PM | A second friend walked through walls | Walls are read from the geometry, and the camera stays behind you |
+| 4 | 22 Dec, 10 to 11 PM | The last guard took too long, one player beat him by trying keys at random, and one version could not be beaten at all | Three different rounds, and he gets kinder each time you go down |
+| 5 | 22 Dec, 11 PM | Closing the tab lost everything | The game saves by itself, and Esc opens a menu |
+| 6 | 22 Dec, 11:40 PM | "I didn't get the story" | A new first five minutes: your own words on the first stone, somebody behind it, and a man at the gate who puts out the lights |
+| 7 | 23 Dec, 2:20 AM | Not from players. I wanted it to run on a normal laptop | Low, Medium and High graphics, picked for your laptop. The cloak costs half the time it did |
+| 8 | 23 Dec, 3:20 AM | Not from players | Opening credits, end credits and a Credits page |
+| 9 | 23 Dec, 6 AM | The story again | Three short memories of that night, gold with a name, angry men with names, and a morning where the child gets an answer |
+| 10 | 23 Dec, 6:30 AM | Not from players | A phone gets a picture and the link, and downloads nothing else |
+| 11 | 23 Dec, 9:40 AM | I said the sounds were the weak part | Real recorded sounds in place of the ones made in code |
+
+Next: AI players who have never seen the game play this version, next to real people. What they do not understand decides the next batch.
 
 ## Known limits
 
