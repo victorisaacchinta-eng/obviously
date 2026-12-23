@@ -13,7 +13,7 @@ export const SIZES: Record<string, number> = {
  "/m/eye.glb": 999736,
  "/m/giant.glb": 833976,
  "/m/gothic_statue.glb": 820700,
- "/m/heads.glb": 1785928,
+ "/m/heads.glb": 1847328,
  "/m/hero.glb": 1057092,
  "/m/kit.glb": 3351832,
  "/m/kite_shield.glb": 645144,
