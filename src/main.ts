@@ -544,7 +544,7 @@ async function greed() {
   const child = await other({ cloak: '#8a5a3c', scale: 0.64 }, 0.9, 5.4, Math.PI); let held = 0, best = 0, dropped = 0, stranded = false, returned = false, told = false, tMend = 0, lookBack = 0, chain = 0, tCoin = 0, called = 0
   you.maxZ = 5; you.minX = -10; you.maxX = 10
   // the first three piles have names. The one you take is what all the gold here is made of
-  let kind = ''; const signs = PILES.map((t, p) => { const m = carved(t, 1.7, 0.6, 'rgba(0,0,0,0)', 'rgba(0,0,0,0)', 260); m.position.set((p - 1) * 1.8, 1.95, -8); world.scene.add(m); return m })
+  let kind = ''; const signs = PILES.map((t, p) => { const m = carved(t, 1.7, 0.6, 'rgba(0,0,0,0)', 'rgba(0,0,0,0)', 260); (m.material as THREE.Material).depthWrite = false; m.position.set((p - 1) * 1.8, 1.95, -8); world.scene.add(m); return m })
   const side = many(kit.bridge, set.stone, [at(-5.6, 0, -41, Math.PI / 2), at(-9.4, 0, -41, Math.PI / 2), at(5.6, 0, -81, Math.PI / 2), at(9.4, 0, -81, Math.PI / 2)]); side.frustumCulled = false; world.scene.add(side)
   bound = (x, z, ox) => { if (Math.abs(x) < 3.3 && ((x > 0 && (z < -82.6 || z > -79.4)) || (x < 0 && (z < -42.6 || z > -39.4)))) return [clamp(x, -2.6, 2.6), z]; const L = z < -39.2 && z > -42.8, R = z < -79.2 && z > -82.8; if (ox < -2.7 || (L && x < -2.6)) return [clamp(x, -9.8, 2.6), x < -2.6 ? clamp(z, -42.6, -39.4) : z]; if (ox > 2.7 || (R && x > 2.6)) return [clamp(x, -2.6, 9.8), x > 2.6 ? clamp(z, -82.6, -79.4) : z]; return [clamp(x, -2.6, 2.6), z] }
   await keeper('gulan', -9.2, -41, Math.PI / 2); await keeper('luxen', 9.2, -81, -Math.PI / 2); writing(WRITINGS.greed[0], -9.55, 2.4, -32.0, Math.PI / 2 - 0.5, 2.6); writing(WRITINGS.greed[1], 9.55, 2.4, -62.0, -Math.PI / 2 + 0.5, 2.6)
@@ -591,7 +591,7 @@ async function wrath() {
   let here = { blows: 0, sealed: false, stopped: false }, since = 9, fallen = false
   for (let i = 0; i < CROWD + 3; i++) { const f = await other({ cloak: '#241210', heat: 6, scale: 1.04, angry: true, sword: true }, 0, 60, 0); f.opacity(0); f.frozen = true; pool.push(f) }
   // each of them is somebody you blame. The last one is you
-  const signs = [...BLAME, 'Me'].map((t) => { const m = carved(t, 1.9, 0.56, 'rgba(0,0,0,0)', 'rgba(0,0,0,0)', 250); m.visible = false; m.renderOrder = 3; world.scene.add(m); return m }), me = signs.pop()!; let turn = 0, mine = false
+  const signs = [...BLAME, 'Me'].map((t) => { const m = carved(t, 1.9, 0.56, 'rgba(0,0,0,0)', 'rgba(0,0,0,0)', 250); (m.material as THREE.Material).depthWrite = false; m.visible = false; m.renderOrder = 3; world.scene.add(m); return m }), me = signs.pop()!; let turn = 0, mine = false
   const alive = () => foes.filter((q) => q.mode !== 'fade'), far = (q: { x: number; z: number }) => Math.hypot(q.x - you.x, q.z - you.z)
   const spawn = (x: number, z: number, o: Partial<Foe> = {}) => {
     const f = pool.find((p) => p.frozen); if (!f) return null
