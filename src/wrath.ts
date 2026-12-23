@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { at, damp, kit, many, scanned, seeded, weather } from './engine.js'
+import { at, damp, kit, many, scanned, see, seeded, weather } from './engine.js'
 import { FIELD, land } from './home.js'
 
 // Wrath. Burnt helmets full of other people's swords, on necks of coal. There are two of them, and more if you cut.
@@ -30,7 +30,7 @@ export class Helm {
     this.stuck = new THREE.InstancedMesh(kit.sword, steel, 13); for (let i = 0; i < 13; i++) { const a = -0.5 + (i / 12) * 2.9 + (r() - 0.5) * 0.25, side = (r() - 0.5) * 1.5, d = new V(Math.sin(side) * 0.8, Math.cos(a - 0.6), -Math.sin(a - 0.6) * 0.9).normalize(), L = 1.7 + r() * 1.5; this.o.quaternion.setFromUnitVectors(up, d); this.o.rotateY(r() * 6); this.o.scale.setScalar(L / s.h); this.o.position.copy(d).multiplyScalar(0.85).add(new V(0, 0.45, -0.05)).addScaledVector(d, -s.low * (L / s.h)); this.o.updateMatrix(); this.stuck.setMatrixAt(i, this.o.matrix) } this.head.add(this.stuck)
     this.light = new THREE.PointLight('#ff4a1a', 20, 24, 1.6); this.light.position.set(0, -0.7, 2.6); this.head.add(this.light)
     this.maw = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { k: { value: 1 } }, vertexShader: 'varying vec2 vU; void main(){ vU=uv; vec4 v=modelViewMatrix*vec4(0.,0.,0.,1.); v.xy+=position.xy*1.9*length(modelMatrix[0].xyz); v.z+=.2; gl_Position=projectionMatrix*v; }', fragmentShader: 'varying vec2 vU; uniform float k; void main(){ float r=length(vU-.5)*2.; gl_FragColor=vec4(vec3(1.,.27,.06)*k*(pow(max(1.-r,0.),2.4)*.9+pow(max(1.-r*3.,0.),2.)*1.8),1.); }' })); this.maw.position.set(0, -0.32, 0.9); this.head.add(this.maw); this.head.scale.setScalar(size)
-    this.discs = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 0.84, 1, 9), this.coal, Helm.N); this.spines = new THREE.InstancedMesh(kit.sword, steel, 22); for (let i = 0; i < Helm.N; i++) this.j.push([(r() - 0.5) * 0.3, (r() - 0.5) * 0.3, r() * 6, 0.85 + r() * 0.3]); this.loose = new THREE.InstancedMesh(kit.sword, steel, 13); const none = new THREE.Matrix4().makeScale(0, 0, 0); for (let i = 0; i < 13; i++) this.loose.setMatrixAt(i, none); this.g.add(this.head, this.discs, this.spines, this.loose); this.g.traverse((q) => { q.userData.moves = true; q.frustumCulled = false; if ((q as THREE.Mesh).isMesh) q.castShadow = true }); this.at.copy(base)
+    this.discs = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 0.84, 1, 9), this.coal, Helm.N); this.spines = new THREE.InstancedMesh(kit.sword, steel, 22); for (let i = 0; i < Helm.N; i++) this.j.push([(r() - 0.5) * 0.3, (r() - 0.5) * 0.3, r() * 6, 0.85 + r() * 0.3]); this.loose = new THREE.InstancedMesh(kit.sword, steel, 13); const none = new THREE.Matrix4().makeScale(0, 0, 0); for (let i = 0; i < 13; i++) this.loose.setMatrixAt(i, none); this.g.add(this.head, this.discs, this.spines, this.loose); this.g.traverse((q) => { q.userData.moves = true; q.frustumCulled = false; if ((q as THREE.Mesh).isMesh) q.castShadow = true }); see(this.g); this.at.copy(base)
   }
   /** The end of its snout, in the world. */
   tip(o = new V()) { return this.head.localToWorld(o.set(0, -0.1, 3.2)) }

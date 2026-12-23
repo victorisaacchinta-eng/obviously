@@ -146,7 +146,7 @@ def envy(c):
     c.set_line_width(6); c.set_line_cap(cairo.LINE_CAP_ROUND); Q=cr([(20,-850),(-50,-930),(-190,-950),(-320,-896),(-386,-796),(-396,-716)]); c.move_to(*Q[0]); [c.line_to(*q) for q in Q]; c.stroke(); x,y=-396,-714; c.set_line_width(4); c.arc(x,y+12,12,0,2*pi); c.stroke(); poly(c,(x-22,y+38),(x,y+20),(x+22,y+38)); c.rectangle(x-24,y+37,48,6); c.fill(); c.rectangle(x-22,y+92,44,8); c.fill()
     for k in(-20,-7,7,20): c.rectangle(x+k-1.8,y+40,3.6,54); c.fill()
     # your sword, held by nothing
-    stuck(c,-196,-60,-pi/2+.1,300,1.5)
+    stuck(c,-192,14,-pi/2+.1,330,1.6)
     return [(-396,-646,20,'lamp'),(34,-300,30,'throat')]
 def pride(c):
     r=random.Random(2); hw=62; H=-690

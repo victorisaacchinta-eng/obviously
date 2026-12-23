@@ -115,6 +115,15 @@ export function scanned(name: string, o: { repeat?: number; tint?: string; norma
   const r = o.repeat ?? 1, arm = tex(name + '_r', false, r)
   return weather(new THREE.MeshStandardMaterial({ map: tex(name + '_d', true, r), normalMap: tex(name + '_n', false, r), normalScale: new THREE.Vector2(1, 1).multiplyScalar(o.normal ?? 1), roughnessMap: arm, aoMap: arm, metalnessMap: arm, roughness: o.rough ?? 1, metalness: o.metal ?? 0, color: o.tint ?? '#ffffff', side: o.side ?? THREE.FrontSide }), o)
 }
+/** Where the hero stands, seen from the eye. w is 0 when nothing should be opened. */
+export const hole = { value: new THREE.Vector4(0, 0, -5, 0) }
+/** Very big things step aside: whatever is between the eye and the hero, or in front of the lens, turns into a fine grid and is gone. */
+export function see(g: THREE.Object3D) {
+  const done = new Set<THREE.Material>(); g.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial; if (!m || !m.isMeshStandardMaterial || done.has(m)) return; done.add(m)
+    const was = m.onBeforeCompile, key = m.customProgramCacheKey.call(m); m.customProgramCacheKey = () => `${key}|see`
+    m.onBeforeCompile = (sh, r) => { was.call(m, sh, r); sh.uniforms.uHole = hole; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uHole;').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+ if(uHole.w>.0){ vec3 qh=-vViewPosition; float Lh=length(uHole.xyz), th=dot(qh,uHole.xyz)/Lh, oh=length(qh-uHole.xyz/Lh*th); float ah=th<Lh-.7?smoothstep(1.35,.75,oh/mix(.8,1.7,clamp(th/Lh,0.,1.))):0.; ah=max(ah,smoothstep(3.6,1.6,length(qh))); if(fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))<ah*uHole.w) discard; }`) } })
+}
 /** Fetch a scanned prop as one group, relit by our air. */
 export async function prop(name: string, s: Surf & { tint?: string; metal?: number; rough?: number } = {}) {
   const g = (await model(name)).scene.clone(true)

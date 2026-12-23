@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { air, at, clamp, damp, FOG, kit, many, rand, scanned, seeded, smooth, weather } from './engine.js'
+import { air, at, clamp, damp, FOG, kit, many, rand, scanned, see, seeded, smooth, weather } from './engine.js'
 import { GORGE, land, rock } from './home.js'
 
 // Greed. Its head is a chest with teeth, its neck is coins, and it lives in a gorge with one bridge.
@@ -33,7 +33,7 @@ export class Chest {
     this.glow = new THREE.PointLight('#ffae3e', 90, 40, 1.5); this.glow.position.set(0, 1.2, L * 0.5); this.head.add(this.glow)
     // the neck: coins, one on the other, and none of them lies straight
     this.discs = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 18), gold, Chest.N); this.spines = new THREE.InstancedMesh(new THREE.ConeGeometry(0.42, 2.6, 4), iron, 18); for (const q of [this.discs, this.spines]) { q.frustumCulled = false; q.userData.moves = true } for (let i = 0; i < Chest.N; i++) this.jit.push([(r() - 0.5) * 0.5, (r() - 0.5) * 0.5, (r() - 0.5) * 0.12, 0.88 + r() * 0.24])
-    this.g.add(this.head, this.discs, this.spines); this.g.traverse((q) => { q.userData.moves = true; if ((q as THREE.Mesh).isMesh && q !== this.fire) q.castShadow = true }); this.at.copy(base).setY(4)
+    this.g.add(this.head, this.discs, this.spines); this.g.traverse((q) => { q.userData.moves = true; if ((q as THREE.Mesh).isMesh && q !== this.fire) q.castShadow = true }); this.at.copy(base).setY(4); see(this.g)
   }
   /** The middle of the open mouth, in the world. */
   mouth(o = new V()) { return this.head.localToWorld(o.set(0, -0.6, Chest.L * 0.55)) }
