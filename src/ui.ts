@@ -79,7 +79,7 @@ export class UI {
   meter(label: string, v: number | null, text = '') {
     const m = $('meter'); m.classList.toggle('on', v !== null); if (v === null) return
     const key = label.split(':')[0]; if (label !== this.meterLabel) { this.meterLabel = label; $('mlabel').textContent = label }
-    $('mfill').style.transform = `scaleX(${Math.max(0, Math.min(1, v))})`; $('mtext').textContent = text || NOTE[key] ? `${text ? `${text}. ` : ''}${NOTE[key] ?? ''}` : ''; m.classList.toggle('low', v < 0.28 && key !== 'Gold')
+    $('mfill').style.transform = `scaleX(${Math.max(0, Math.min(1, v))})`; $('mtext').textContent = text || NOTE[key] ? `${text ? `${text}. ` : ''}${NOTE[key] ?? ''}` : ''; m.classList.toggle('low', v < 0.28 && key !== 'Gold' && key !== 'You carry')
   }
   async fade(on: boolean, ms = 900, white = false) { const f = $('fade'); f.style.background = white ? '#ffe9cb' : '#05070a'; f.style.transitionDuration = `${ms}ms`; f.classList.toggle('on', on); await wait(ms) }
   async title(name: string, line: string) {

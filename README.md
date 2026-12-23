@@ -160,7 +160,9 @@ Story, design and direction: Victor Isaac.
 | Text AI in the game | Claude Sonnet 5.6, Claude Haiku 5.5, gpt-oss-120b on Groq | It writes your five stones, speaks for The Other and reads your own answers. Plain code decides what they count for. | [anthropic.com](https://www.anthropic.com)<br>[groq.com](https://groq.com) |
 | Voices | Google Gemini | Generated with Gemini text to speech. | [aistudio.google.com](https://aistudio.google.com) |
 | Music | Google Flow Music | Generated, prompted for acoustic instruments. | [flowmusic.app](https://www.flowmusic.app) |
-| Movement | Mixamo | Walking, sword moves, hits and falls are motion capture clips from Adobe Mixamo. The skeleton is Mixamo's Xbot, from the three.js examples. Adobe's own terms. | [mixamo.com](https://www.mixamo.com) |
+| Movement | Mixamo | Walking, running, sitting, waving, sword moves, hits and falls are motion capture clips from Adobe Mixamo. The skeleton is Mixamo's Xbot, from the three.js examples. Adobe's own terms. | [mixamo.com](https://www.mixamo.com) |
+| You and Neri | MakeHuman, Donitz, Rehman Polanski, punkduck | Two people made with MakeHuman, in clothes from its community. Neri's boots are by punkduck. CC0, the boots CC BY 4.0. | [static.makehumancommunity.org](https://static.makehumancommunity.org) |
+| The eye in the hill | Jeffrey Tuhtan | The scales come from his scan of a crocodile. The brow, the lids and the eye are built for this game. CC BY 4.0. | [sketchfab.com](https://sketchfab.com/3d-models/889ef0150eef4eee90616feb34deb53d) |
 | The armour | Hunyuan3D-2 | Shape from Tencent Hunyuan3D-2, after a picture by Google Gemini. Rigged during the build. Tencent Hunyuan 3D 2.0 Community Licence. | [github.com/Tencent-Hunyuan/Hunyuan3D-2](https://github.com/Tencent-Hunyuan/Hunyuan3D-2) |
 | Stone, statues and props | Poly Haven | Scanned textures, skies and models. CC0. | [polyhaven.com](https://polyhaven.com) |
 | Architecture | Blender | Arches, piers and spires are built by Blender scripts written for this game. | [blender.org](https://www.blender.org) |
@@ -209,8 +211,10 @@ The game gets better with time, so I call it fermentation. Every update is a bat
 | 10 | 23 Dec, 6:30 AM | Not from players | A phone gets a picture and the link, and downloads nothing else |
 | 11 | 23 Dec, 9:40 AM | I said the sounds were the weak part | Real recorded sounds in place of the ones made in code |
 | 12 | 23 Dec, 3 PM | "not gud, change it", a friend about my name in the opening. And three small mistakes the AI players found | The opening starts with the story, my name stands at the end, and you walk 6 seconds sooner. Nobody appears without a cloak any more, a warning goes when it is no longer true, and no pillar stands in front of a writing |
+| 13 | 23 Dec, 4 to 8 PM | The three doors at the Crossing looked closed, and after Continue the counter forgot what you had done | You see into the doors and the light takes you in. Continue shows how many excuses are already beaten |
+| 14 | 23 Dec, evening | I was not happy with how the game looks | What comes next: a first look, on its own page. It is the start of a bigger version, with real people, real moves and a house where somebody lives. The full game stays the main game |
 
-Next: AI players who have never seen the game play this version, next to real people. What they do not understand decides the next batch.
+The first look is [obviously.live/?next](https://obviously.live/?next). It is short and stops after the first scene. The next batches build on it, one place at a time, and when a part is finished it goes live the same way.
 
 ## Known limits
 

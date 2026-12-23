@@ -1,4 +1,4 @@
-import { FIRST, SIZES } from './sizes.js'
+import { FIRST, NEXT, SIZES } from './sizes.js'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js'
@@ -90,13 +90,15 @@ export function copyMat<T extends THREE.Material>(m: T): T { const u = m.userDat
 // ---------------------------------------------------------------- loading
 const manager = new THREE.LoadingManager(), gl = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder), tl = new THREE.TextureLoader(manager), hl = new HDRLoader(manager)
 /** How much of the first place has arrived, counted in bytes. */
-export function loading(f: (k: number) => void) { let got = 0; const seen = new Set<string>(); manager.onProgress = (u) => { const n = SIZES[u]; if (!n || seen.has(u)) return; seen.add(u); arrived.add(u); got += n; f(Math.min(1, got / FIRST)) } }
+/** Browsers keep files for an hour. A file that changed gets a new address, so nobody plays with half an old version. */
+export const fresh = (u: string) => (SIZES[u] ? `${u}?v=${SIZES[u].toString(36)}` : u)
+export function loading(f: (k: number) => void) { let got = 0; const seen = new Set<string>(); manager.onProgress = (url) => { const u = url.split('?')[0], n = SIZES[u]; if (!n || seen.has(u)) return; seen.add(u); arrived.add(u); got += n; f(Math.min(1, got / FIRST)) } }
 const arrived = new Set<string>()
-/** Everything behind the doors, one file after another, while the first place is being played. */
-export async function fetchRest() { for (const u of Object.keys(SIZES)) if (!arrived.has(u)) try { await (await fetch(u, { priority: 'low' } as RequestInit)).arrayBuffer() } catch { return } }
+/** Everything behind the doors, one file after another, while the first place is being played. The full game never fetches what only the first look needs. */
+export async function fetchRest(next: boolean) { for (const u of Object.keys(SIZES)) if (!arrived.has(u) && NEXT.includes(u) === next) try { await (await fetch(fresh(u), { priority: 'low' } as RequestInit)).arrayBuffer() } catch { return } }
 const models = new Map<string, Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }>>(), texes = new Map<string, THREE.Texture>()
 export const kit: Record<string, THREE.BufferGeometry> = {}
-export function model(name: string) { let p = models.get(name); if (!p) models.set(name, (p = gl.loadAsync(`/m/${name}.glb`) as never)); return p! }
+export function model(name: string) { let p = models.get(name); if (!p) models.set(name, (p = gl.loadAsync(fresh(`/m/${name}.glb`)) as never)); return p! }
 export async function loadKit() { const g = await model('kit'); g.scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) kit[o.name] = bake(o as THREE.Mesh) }) }
 /** Undo meshopt quantisation so geometry can be instanced and merged safely. */
 export function bake(o: THREE.Mesh) {
@@ -107,13 +109,22 @@ export function bake(o: THREE.Mesh) {
 let aniso = 8
 export function tex(file: string, srgb = false, repeat = 1) {
   const key = file + srgb + repeat; let t = texes.get(key)
-  if (!t) { t = tl.load(`/t/${file}.webp`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat, repeat); t.anisotropy = aniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; texes.set(key, t) }
+  if (!t) { t = tl.load(fresh(`/t/${file}.webp`)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat, repeat); t.anisotropy = aniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; texes.set(key, t) }
   return t
 }
 /** A scanned material: colour, normal, and packed occlusion / roughness / metal. */
 export function scanned(name: string, o: { repeat?: number; tint?: string; normal?: number; rough?: number; metal?: number; side?: THREE.Side } & Surf = {}) {
   const r = o.repeat ?? 1, arm = tex(name + '_r', false, r)
   return weather(new THREE.MeshStandardMaterial({ map: tex(name + '_d', true, r), normalMap: tex(name + '_n', false, r), normalScale: new THREE.Vector2(1, 1).multiplyScalar(o.normal ?? 1), roughnessMap: arm, aoMap: arm, metalnessMap: arm, roughness: o.rough ?? 1, metalness: o.metal ?? 0, color: o.tint ?? '#ffffff', side: o.side ?? THREE.FrontSide }), o)
+}
+/** Where the hero stands, seen from the eye. w is 0 when nothing should be opened. */
+export const hole = { value: new THREE.Vector4(0, 0, -5, 0) }
+/** Very big things step aside: whatever is between the eye and the hero, or in front of the lens, turns into a fine grid and is gone. */
+export function see(g: THREE.Object3D) {
+  const done = new Set<THREE.Material>(); g.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial; if (!m || !m.isMeshStandardMaterial || done.has(m)) return; done.add(m)
+    const was = m.onBeforeCompile, key = m.customProgramCacheKey.call(m); m.customProgramCacheKey = () => `${key}|see`
+    m.onBeforeCompile = (sh, r) => { was.call(m, sh, r); sh.uniforms.uHole = hole; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uHole;').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+ if(uHole.w>.0){ vec3 qh=-vViewPosition; float Lh=length(uHole.xyz), th=dot(qh,uHole.xyz)/Lh, oh=length(qh-uHole.xyz/Lh*th); float ah=th<Lh-.7?smoothstep(1.35,.75,oh/mix(.8,1.7,clamp(th/Lh,0.,1.))):0.; ah=max(ah,smoothstep(3.6,1.6,length(qh))); if(fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))<ah*uHole.w) discard; }`) } })
 }
 /** Fetch a scanned prop as one group, relit by our air. */
 export async function prop(name: string, s: Surf & { tint?: string; metal?: number; rough?: number } = {}) {
@@ -329,7 +340,7 @@ export const STEPS = [
   { mp: 0.55, ao: false, msaa: 0, dof: false, rays: false, shadow: 512, every: 3, fine: 0.35, near: 7 },
   { mp: 0.36, ao: false, msaa: 0, dof: false, rays: false, shadow: 512, every: 4, fine: 0.25, near: 6 }]
 /** Where the camera is, and how near something has to be to be drawn in full. */
-export const view = { eye: new THREE.Vector3(), near: 14 }
+export const view = { eye: new THREE.Vector3(), near: 14, /** how often a second a cloak is worked out, and how carefully */ cloth: [90, 7] as [number, number] }
 export type Quality = 'auto' | 'high' | 'medium' | 'low'
 const PLACE = { high: 0, medium: 2, low: 5 }
 
@@ -385,7 +396,7 @@ export class World {
   card = ''; soft = false; told: string[] = []; level = 0; size = [0, 0]; quality: Quality = 'auto'; fps = 60; slowest = 0; private f = 0
   private acc = 0; private n = 0; private worst = 0; private settle = 2; private low = 0; private good = 0; private roof = 0; private trial = 0; private hold = 0; private tried: { from: number; fps: number } | null = null
   private to(n: number) {
-    n = Math.max(0, Math.min(STEPS.length - 1, n)); const q = STEPS[n], F = this.film, sh = this.sun.shadow; this.level = n; F.useAO = q.ao; F.msaa = q.msaa; F.useDof = q.dof; F.useRays = q.rays; view.near = q.near
+    n = Math.max(0, Math.min(STEPS.length - 1, n)); const q = STEPS[n], F = this.film, sh = this.sun.shadow; this.level = n; F.useAO = q.ao; F.msaa = q.msaa; F.useDof = q.dof; F.useRays = q.rays; view.near = q.near; view.cloth = n <= 1 ? [90, 7] : n <= 3 ? [60, 6] : [45, 5]
     if (sh.mapSize.x !== q.shadow) { sh.mapSize.setScalar(q.shadow); sh.map?.dispose(); (sh as { map: unknown }).map = null } this.f = 0; this.resize(); this.thin(); this.settle = 2; this.low = this.good = 0
   }
   /** Fewer specks in the air and fewer coins in the pit on the lighter steps. Called again whenever a new place has been built. */

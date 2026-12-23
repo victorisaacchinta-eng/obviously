@@ -1,0 +1,91 @@
+# Models
+
+Every 3D model in the game, where it comes from, and under which licence. I checked the licence of each one on its own page on 23 December 2026.
+
+## From Poly Haven
+
+All of these are CC0 (public domain).
+
+| Model | By | Used for | Page |
+|---|---|---|---|
+| Brass Diya Lantern | Bhargav Kubal | the lamps | https://polyhaven.com/a/brass_diya_lantern |
+| Brass Goblets | Tina | the treasure | https://polyhaven.com/a/brass_goblets |
+| Coastal Cliff 02 | Rob Tuytel | in the folder, not used at the moment | https://polyhaven.com/a/coastal_cliff_02 |
+| Dead Tree Trunk 02 | Jenelle van Heerden, Rico Cilliers | dead trees | https://polyhaven.com/a/dead_tree_trunk_02 |
+| Gothic Statue | Benny Weimer | statues | https://polyhaven.com/a/gothic_statue |
+| Kite Shield | Ulan Cabanilla | the battlefield | https://polyhaven.com/a/kite_shield |
+| Large Castle Door | Tina | in the folder, not used at the moment | https://polyhaven.com/a/large_castle_door |
+| Lion Head | Tina | the gate on the battlefield | https://polyhaven.com/a/lion_head |
+| Marble Bust 01 | Rico Cilliers | the stone face | https://polyhaven.com/a/marble_bust_01 |
+| Moon Rock 01 | Dario Barresi, Greg Zaal, Jenelle van Heerden, Rico Cilliers | rocks | https://polyhaven.com/a/moon_rock_01 |
+| Moon Rock 03 | Greg Zaal, Jenelle van Heerden, Rico Cilliers | rocks | https://polyhaven.com/a/moon_rock_03 |
+| Treasure Chest | Rico Cilliers | the treasure | https://polyhaven.com/a/treasure_chest |
+| Brass Pot 01 | Rico Cilliers | the pot by the fire | https://polyhaven.com/a/brass_pot_01 |
+| Carved Wooden Elephant | Greg Zaal | Neri's toy on the table | https://polyhaven.com/a/carved_wooden_elephant |
+| Hamburger Buns | Alexander Shulha | the bread. I stretched it into a loaf | https://polyhaven.com/a/hamburger_buns |
+| Namaqualand Boulder 03 | Dario Barresi, Jenelle van Heerden | rocks in the snow | https://polyhaven.com/a/namaqualand_boulder_03 |
+| Namaqualand Boulder 05 | Dario Barresi, Jenelle van Heerden | rocks in the snow | https://polyhaven.com/a/namaqualand_boulder_05 |
+| Painted Wooden Shelves | Kirill Sannikov | the shelf | https://polyhaven.com/a/painted_wooden_shelves |
+| Rock 09 | Jenelle van Heerden | rocks in the snow | https://polyhaven.com/a/rock_09 |
+| Spinning Wheel 01 | Sofia Pahaoja | the spinning wheel | https://polyhaven.com/a/spinning_wheel_01 |
+| Sweet Potato | Jan Martens | in the basket | https://polyhaven.com/a/sweet_potato |
+| Wicker Basket 01 | Kuutti Siitonen | the basket by the door | https://polyhaven.com/a/wicker_basket_01 |
+| Wicker Basket 02 | Kuutti Siitonen | the basket by the wall | https://polyhaven.com/a/wicker_basket_02 |
+| Wine Barrel 01 | James Ray Cock | the barrel | https://polyhaven.com/a/wine_barrel_01 |
+| Wooden Axe 02 | Ulan Cabanilla | the axe | https://polyhaven.com/a/wooden_axe_02 |
+| Wooden Bowl 02 | Kuutti Siitonen | the two bowls | https://polyhaven.com/a/wooden_bowl_02 |
+| Wooden Broom | Balen | the broom | https://polyhaven.com/a/wooden_broom |
+| Wooden Bucket 02 | James Ray Cock | the bucket | https://polyhaven.com/a/wooden_bucket_02 |
+| Wooden Candlestick | Josh Dean | the candle | https://polyhaven.com/a/wooden_candlestick |
+| Wooden Crate 01 | James Ray Cock | the crate | https://polyhaven.com/a/wooden_crate_01 |
+| Wooden Cutting Board | Kuutti Siitonen | under the bread | https://polyhaven.com/a/wooden_cutting_board |
+| Wooden Spoon | Ronnie Barter | the spoons | https://polyhaven.com/a/wooden_spoon |
+| Wooden Stool 01 | Kuutti Siitonen | Neri's stool | https://polyhaven.com/a/wooden_stool_01 |
+| Wooden Stool 02 | Kuutti Siitonen | your stool | https://polyhaven.com/a/wooden_stool_02 |
+| Yellow Onion | Kuutti Siitonen | in the basket and on a string | https://polyhaven.com/a/yellow_onion |
+
+I made them smaller for the browser. The shapes are theirs.
+
+## From Sketchfab
+
+I read the licence on each page and looked for a "NoAI" tag before I used a model. None of these has one.
+
+| Model | By | Licence | Used for | What I changed | Page |
+|---|---|---|---|---|---|
+| Crocodile Head | Jeffrey Tuhtan | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | the scales round the eye in the hill, `public/m/eye.glb` | I took only the scales on the snout, as heights and colour, and put them on a brow, two lids and an eye of my own | https://sketchfab.com/3d-models/889ef0150eef4eee90616feb34deb53d |
+
+## You and Neri
+
+Two people made with [MakeHuman](https://static.makehumancommunity.org/) and its Blender add-on MPFB 2, dressed with clothes from its community. `public/m/you.glb` and `public/m/neri.glb`. Skin, hair and eyes come from MakeHuman's own assets, which are CC0. I put everything into one mesh and one picture for each of them, and left out all that is hidden under the clothes.
+
+| Piece | By | Licence |
+|---|---|---|
+| Monk robe and hood | Donitz | CC0 |
+| Viking tunic, trousers and boots | Rehman Polanski | CC0 |
+| Medieval boots, on Neri | punkduck | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+
+## From Adobe Mixamo
+
+| File | What it is |
+|---|---|
+| `public/m/body.glb` | The skeleton, Mixamo's Xbot, from the three.js examples |
+| `public/m/moves.bin` | Movements: walking, running, jumping, sitting, waving, sword moves, hits, falls |
+
+Under Adobe's own terms: they may be used inside a game, and they may not be passed on as files. Please do not take them out of the game. The files as they come from Mixamo are not in this repository, only the small packed file the game plays from.
+
+## Made with an AI model
+
+| File | What it is |
+|---|---|
+| `public/m/hero.glb` | The armour under the cloak. Shape made with Tencent Hunyuan3D-2, after a picture by Google Gemini. Tencent Hunyuan 3D 2.0 Community Licence, which does not apply in the EU, the UK and South Korea |
+
+## Built by scripts in this repository
+
+| File | Script |
+|---|---|
+| `public/m/kit.glb`: arches, columns, the sword, the stones, the coins, the hood | `tools/kit.py` |
+| The seven heads on the skyline | `tools/dragon/heads.py` and `tools/dragon/skyline.py` |
+| `public/m/room.glb`: the house, its doors, the fence, with the scans from Poly Haven above | `tools/look/room.py` |
+| `public/m/eye.glb`: brow, lids and eye | `tools/look/eye.py` |
+| `public/m/rocks.glb`: three rocks in three sizes of detail | `tools/look/rocks.py` |
+| The hill, the church, the pines, the snow wave | `src/dragon.ts` and `src/home.ts` |

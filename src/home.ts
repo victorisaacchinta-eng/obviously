@@ -1,0 +1,81 @@
+import * as THREE from 'three'
+import { air, at, flame, kit, many, mist, prop, scanned, seeded, smooth, Drift, type Mood, type World } from './engine.js'
+import { MOODS, glowPool } from './sets.js'
+import { buildRoom } from './room.js'
+import { loadEye } from './eye.js'
+import { loadRocks, rockGeo, rockMat, Scatter, tones } from './scatter.js'
+import { GLOW, snowfield } from './snow.js'
+import { Far, Hill, Shards, Sun, type Head } from './dragon.js'
+
+// The house, the evening, and the valley behind it. The whole first minute happens in one place, so nothing has to load.
+const V = THREE.Vector3
+/** A warm evening. The only warm light for a long time. */
+export const GOLD = MOODS.home
+export const RED: Mood = { ...GOLD, skyTint: '#d8472c', skyGain: 0.62, sat: 1.0, horizon: 3.4, fog: '#4a1613', fogSun: '#e2562a', density: 0.0017, sun: '#ff5426', sunPower: 2.6, env: 0.1, exposure: 0.98, lift: '#080203', gain: '#ffeadf', bloom: 0.22, contrast: 1.18, final: 1.04 }
+export const NIGHT: Mood = { ...GOLD, sky: 'self', turn: 0.385, skyTint: '#90a8d2', skyGain: 0.5, sat: 0.55, horizon: 5, fog: '#22324a', fogSun: '#5b7fb4', tight: 5, density: 0.0044, fall: 0.03, base: 0, sun: '#b9d0ff', sunPower: 3.6, sunDir: [-0.8, 0.46, -0.3], env: 0.42, exposure: 1.5, lift: '#02050c', gain: '#f6f8ff', bloom: 0.16, rays: 0.25, contrast: 1.12, final: 0.93 }
+/** One hour later: the first blue. */
+const step = (o: Partial<Mood>): Mood => ({ ...NIGHT, ...o })
+export const HOUR: Mood[] = [NIGHT,
+  step({ skyTint: '#9db8e6', skyGain: 0.68, sat: 0.62, fog: '#304766', fogSun: '#6d92c4', density: 0.0038, sun: '#c2d6fb', sunPower: 3.5, env: 0.5, exposure: 1.42, final: 0.98 }),
+  step({ skyTint: '#a4c4f4', skyGain: 0.68, sat: 0.7, fog: '#3f5c84', fogSun: '#7597c4', density: 0.0033, sun: '#cbdcf8', sunPower: 3.2, env: 0.55, exposure: 1.36, final: 0.99 }),
+  step({ skyTint: '#c2cbd8', skyGain: 0.86, sat: 0.55, fog: '#5c6c80', fogSun: '#8796a8', density: 0.0028, sun: '#dbe4ee', sunPower: 2.8, env: 0.55, exposure: 1.28, final: 1 }),
+  step({ skyTint: '#c9b4e4', skyGain: 0.98, sat: 0.75, fog: '#6d6288', fogSun: '#a78cb4', density: 0.0024, sun: '#e9cfe9', sunPower: 2.6, env: 0.55, exposure: 1.24, final: 1 })]
+const A = new THREE.Color(), B = new THREE.Color(), C = new THREE.Color()
+/** Somewhere between two moods that share a sky. */
+export function between(w: World, a: Mood, b: Mood, k: number) {
+  const n = (p: keyof Mood) => (a[p] as number) + ((b[p] as number) - (a[p] as number)) * k, c = (p: keyof Mood) => C.copy(A.set(a[p] as string)).lerp(B.set(b[p] as string), k), o = w.film.mOut.uniforms, u = w.sky.u
+  u.tint.value.copy(c('skyTint')); u.k.value.set(n('skyGain'), n('sat'), n('horizon')); air.fCol.value.copy(c('fog')); air.fSun.value.copy(c('fogSun')); air.fP.value.set(n('density'), n('fall'), n('base'), n('tight')); w.sun.color.copy(c('sun')); w.sun.intensity = n('sunPower'); w.scene.environmentIntensity = n('env')
+  o.ex.value = n('exposure'); o.lift.value.copy(c('lift')).convertLinearToSRGB(); o.gain.value.copy(c('gain')).convertLinearToSRGB(); o.bl.value = n('bloom'); o.ra.value = n('rays'); o.con.value = n('contrast'); o.sat.value = n('final')
+}
+
+/** The door, in metres. Its middle is a little to the left. */
+export const DOOR = { x: -0.4, w: 2.7, h: 2.62 }, STEP = { x: -0.4, z: -0.95 }
+const ROOM = { x0: -3.5, x1: 4.3, z1: 7.4, h: 3.5 }, WALL = 0.45
+const noise = (x: number, z: number) => Math.sin(x * 0.021 + 1.3) * Math.sin(z * 0.027 - 0.6) * 2.1 + Math.sin(x * 0.063 - z * 0.041) * 0.7 + Math.sin(x * 0.19 + 2) * Math.sin(z * 0.23) * 0.16
+/** Snow that the wind has pushed together: long low backs, steep on one side. */
+const drift = (x: number, z: number) => { const q = z * 0.42 + x * 0.13 + Math.sin(x * 0.09 + 1) * 1.7, s = Math.sin(q), k = 0.5 + 0.5 * Math.sin(x * 0.061 - z * 0.047); return (0.17 * (s > 0 ? s ** 1.6 : -((-s) ** 0.8) * 0.5) + 0.07 * Math.sin(q * 2.3 + x * 0.31)) * (0.35 + 0.9 * k) }
+/** Wrath lives here: burnt ground. u points home. */
+export const FIELD = { x: 108, z: -306, R: 19, ux: -0.333, uz: 0.943 }
+/** Greed lives here: a gorge, a rock in the middle, one bridge. u points to the bridge, and home. */
+export const GORGE = { x: 158, z: -176, P: 15, R: 35, y: 0.3, ux: -0.668, uz: 0.744 }
+/** The valley floor without the hill. Flat around the house, higher at the rim. */
+export const land = (x: number, z: number, flat = false) => { const d = Math.hypot(x, z + 2), c = Math.hypot(x, z + 190), rim = smooth(215, 330, c); if (!flat && Math.hypot(x - GORGE.x, z - GORGE.z) < GORGE.R + 0.5) return -70; return -0.42 + noise(x, z) * smooth(12, 60, d) + drift(x, z) * smooth(3.5, 13, d) + rim * 34 + rim * Math.sin(x * 0.05) * Math.sin(z * 0.06) * 7 }
+export const inside = (x: number, z: number) => x > ROOM.x0 && x < ROOM.x1 && z > -WALL - 0.12 && z < ROOM.z1
+/** Which head stands where, how high, and which way it looks. Every one of them can be seen from the step. */
+export const PLACES: [Head, number, number, number, boolean][] = [['Gluttony', -236, -92, 96, true], ['Lust', -214, -236, 178, true], ['Envy', -132, -318, 214, true], ['Pride', 46, -396, 268, false], ['Wrath', 152, -286, 168, false], ['Greed', 214, -186, 142, false]]
+
+export async function buildHome(w: World) {
+  const s = w.scene, r = seeded(17); await w.setMood(GOLD); GLOW.value = 0.95; await Promise.all([w.skyTex('self'), w.env('self'), loadRocks(), loadEye()]) // the night is ready before anyone needs it
+  const hill = new Hill(), sun = new Sun(27), shards = new Shards(), y = (x: number, z: number) => (inside(x, z) ? 0 : Math.hypot(x - GORGE.x, z - GORGE.z) < GORGE.R + 1.2 ? GORGE.y : Math.abs(x - STEP.x) < 1.75 && z > -1.75 && z < 0 ? -0.16 : Math.max(land(x, z), hill.y(x, z))); s.add(hill.g, sun.m, shards.g)
+  // the ground
+  const g = new THREE.PlaneGeometry(2, 2, 230, 230); { const p = g.attributes.position, far = (a: number, near: number, all: number) => Math.sign(a) * (Math.abs(a) * near + Math.abs(a) ** 3 * (all - near)); for (let i = 0; i < p.count; i++) { const x = far(p.getX(i), 46, 385), z = -62 - far(p.getY(i), 84, 510); p.setXYZ(i, x, land(x, z), z) } // small squares where you walk, big ones where nobody goes
+    g.computeVertexNormals(); g.userData.ground = true }
+  const earth = new THREE.Mesh(g, snowfield()); earth.receiveShadow = true; s.add(earth)
+  // on the lower settings the ground has a quarter of its triangles
+  const fine = g.index!, S = 231, rough: number[] = []; for (let j = 0; j < S - 1; j += 2) for (let i = 0; i < S - 1; i += 2) { const a = j * S + i, b = a + 2, c = a + 2 * S, d = c + 2; rough.push(a, c, b, c, d, b) } const coarse = new THREE.BufferAttribute(new Uint32Array(rough), 1); let was = -1
+  // the house, with everything that lies around in it
+  const T = { x: 1.3, y: 0.744, z: 2.27 }, room = await buildRoom(w, T), { things, sitter } = room; sitter.place(1.94, 0, 3.0, Math.PI + 0.62)
+  // the second lamp. It is yours
+  const lamp = new THREE.Group(), brass = await prop('brass_diya_lantern', { macro: 0.2 }); brass.scale.setScalar(2.05); brass.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; const k = m.material as THREE.MeshStandardMaterial; if (o.name.includes('chain') || k.name.includes('flame')) m.visible = false; if (k.name.includes('glass')) { k.transparent = true; k.opacity = 0.25; k.emissive.set('#ff9a40'); k.emissiveIntensity = 1.4; m.castShadow = false } m.userData.moves = true }); lamp.add(brass)
+  const fire = flame(0.42, 7); fire.position.y = 0.125; lamp.add(fire); const pl = new THREE.PointLight('#ffb573', 4, 16, 1.7); pl.position.set(0, 0.3, -0.05); lamp.add(pl); lamp.position.set(DOOR.x + 0.86, 0.028, -0.4); s.add(lamp); const pool = glowPool(5.5, '#ff9a48'); pool.position.set(lamp.position.x, 0.05, lamp.position.z); pool.visible = false; s.add(pool)
+  // rocks and dead trees, so that walking has something to pass
+  const L: THREE.Matrix4[][] = [[], [], []], posts: [number, number, number][] = []
+  for (let i = 0; i < 420; i++) { const q = r() * 6.283, d = 14 + Math.sqrt(r()) * 250, x = Math.sin(q) * d, z = -120 - Math.cos(q) * d * 0.9, k = 0.25 + r() ** 5 * 5.5; if (Math.hypot(x, z) < 11 || Math.hypot(x - GORGE.x, z - GORGE.z) < GORGE.R + 7 || Math.hypot(x - FIELD.x, z - FIELD.z) < FIELD.R + 8 || (Math.abs(x) < 3 && z > -60 && z < 0) || Hill.top(x - hill.at.x, z - hill.at.z) > 1) continue; L[i % 3].push(at(x, land(x, z) + k * 0.02, z, r() * 6, [k * 1.15, k * (0.9 + r() * 0.8), k * 1.15], (r() - 0.5) * 0.3, (r() - 0.5) * 0.3)); if (k > 0.7) posts.push([x, z, k * 0.92]) }
+  const rocks = L.map((q, i) => new Scatter([{ geo: rockGeo(i, 0), mat: rockMat(i), far: 34, shadow: true }, { geo: rockGeo(i, 1), mat: rockMat(i), far: 90, shadow: true }, { geo: rockGeo(i, 2), mat: rockMat(i), far: 900 }], q, tones(q.length, r))); for (const q of rocks) { q.tick(0, 0, true); s.add(q.g) }
+  const far = PLACES.map(([n, x, z, h, f]) => new Far(n, x, z, land(x, z) - 3, h, f)), biter = new Far('biter', 35, -320, -52, 204, true), jaw = new Far('jaw', 35, -320, -52, 204, true); for (const f of [...far, biter, jaw]) s.add(f.g)
+  const haze = mist(Array.from({ length: 22 }, () => [(r() - 0.5) * 380, 1 + r() * 5, -40 - r() * 330, 60 + r() * 80, 7 + r() * 12] as [number, number, number, number, number]), '#52627c', 0.3), dust = new Drift(420, { color: '#ffd9a0', size: 0.016, box: [9, 4, 9], fall: 0.03, sway: 0.18, bright: 1 }).points, ash = new Drift(1100, { color: '#c4cfdd', size: 0.03, box: [40, 18, 40], fall: 0.4, sway: 0.6, bright: 0.8 }).points; haze.visible = ash.visible = false; s.add(haze, dust, ash)
+  // your sword leans beside the door. You did not need it today
+  const blade = new THREE.Mesh(kit.sword, scanned('metal_plate_02', { tint: '#b9b6b2', metal: 1, rough: 0.8, repeat: 1, macro: 0.9 })); kit.sword.computeBoundingBox(); { const b = kit.sword.boundingBox!, h = b.max.y - b.min.y; blade.position.set(DOOR.x - DOOR.w / 2 - 0.62, 0.02 - b.min.y * (1.32 / h), 0.34); blade.scale.setScalar(1.32 / h); blade.rotation.set(-0.2, 0.35, 0.05) } blade.castShadow = true; s.add(blade)
+  let now = 1; const set = {
+    blade, hill, sun, shards, far, biter, jaw, room, sitter, lamp, fire, pl, pool, things, posts, haze, dust, ash, y, night: false, /** the lamp on the step: 1 burns, 0 is nearly out */ dim: 1,
+    /** 0 is a warm evening, 1 is the last red light. */
+    dusk(k: number) { between(w, GOLD, RED, k); sun.u.col.value.set('#ffd890').lerp(B.set('#ff6a34'), k); sun.u.k.value = 1 - 0.35 * k },
+    /** k runs from one hour to the next. */
+    hour(n: number, k: number) { between(w, HOUR[n], HOUR[Math.min(HOUR.length - 1, n + 1)], k) },
+    async dark() { set.night = true; room.night(); GLOW.value = 0.5; hill.snow(0.95); sun.m.visible = dust.visible = false; haze.visible = ash.visible = pool.visible = true; await w.setMood(NIGHT); w.sky.u.stars.value = 1.1; for (const f of [...far, biter, jaw]) { f.u.edge.value.set('#3a5078'); f.u.body.value.set('#04060b'); f.u.far.value = 0.3 } },
+    tick(dt: number, time: number) { if (w.level !== was) { was = w.level; g.setIndex(was > 2 ? coarse : fine) } hill.tick(dt); shards.tick(dt); room.tick(time); for (const q of rocks) q.tick(w.cam.position.x, w.cam.position.z); for (const f of [...far, biter, jaw]) f.tick(dt); now += (set.dim - now) * (1 - Math.exp(-(set.dim < now ? 22 : 3) * dt)); const q = (0.92 + 0.08 * Math.sin(time * 11) * Math.sin(time * 7.3)) * now; (fire.material as THREE.ShaderMaterial).uniforms.p.value = 7 * now; pl.intensity = lamp.visible ? 5 * q : 0; (pool.material as THREE.ShaderMaterial).uniforms.p.value = lamp.visible ? 0.55 * q : 0 },
+  }
+  for (const f of [...far, biter, jaw]) { f.u.edge.value.set('#8a2614'); f.u.far.value = 0.1 }
+  return set
+}
+export type Home = Awaited<ReturnType<typeof buildHome>>

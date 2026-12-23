@@ -1,12 +1,18 @@
 import * as THREE from 'three'
 import { Sound } from './audio.js'
 import { UI, freeze, life, pace, wait } from './ui.js'
-import { Prints, World, fetchRest, loading, type Quality, at, clamp, damp, flame, kit, loadKit, many, rand, scanned, shaft, smooth, weather } from './engine.js'
+import { air, Prints, World, fetchRest, loading, type Quality, at, clamp, damp, flame, kit, loadKit, hole, many, rand, scanned, shaft, smooth, weather } from './engine.js'
 import { Figure } from './figure.js'
 import { Walls } from './walls.js'
 import { Carving, HookWall, type Cut } from './wall.js'
 import ROLL from '../shared/credits.json'
 import * as sets from './sets.js'
+import { buildHome, FIELD, GORGE, inside, type Home } from './home.js'
+import type { Thing } from './room.js'
+import { rockGeo, rockMat } from './scatter.js'
+import { beacon, Hill, Maw, Wave } from './dragon.js'
+import { Chest, Gold, gorge, onBridge } from './greed.js'
+import { field, Helm } from './wrath.js'
 import { LINES } from './lines.js'
 import { KEEPERS, OTHER, PASSAGE, STONES, VESPER, WRITINGS, type Keeper } from '../shared/keepers.js'
 import * as oracle from './oracle.js'
@@ -39,6 +45,14 @@ let groundY = (_x: number, _z: number) => 0, tick: (dt: number) => void = () => 
 let posts: { x: number; z: number; r: number; on: () => boolean }[] = [], bound: null | ((x: number, z: number, ox: number, oz: number) => [number, number]) = null
 const solid = (x: number, z: number, rad: number, on = () => true) => posts.push({ x, z, r: rad, on })
 let blocks: { z: number; r: number; on: () => boolean }[] = []
+/** Buildings: nobody walks into them, and the eye never looks out of one. */
+let houses: { x: number; z: number; w: number; d: number }[] = []
+/** How far a straight line from a to b gets before it meets a building, 0 to 1. */
+function clear(ax: number, az: number, bx: number, bz: number, m: number) {
+  let free = 1
+  for (const h of houses) { let t0 = 0, t1 = 1; for (const [a, b, c, r] of [[ax, bx, h.x, h.w / 2 + m], [az, bz, h.z, h.d / 2 + m]]) { const d = b - a; if (Math.abs(d) < 1e-6) { if (Math.abs(a - c) > r) t1 = -1 } else { const p = (c - r - a) / d, q = (c + r - a) / d; t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q)) } } if (t0 <= t1 && t0 < free) free = t0 }
+  return free
+}
 const walls = new Walls()
 const weight = { road: 0, roadLit: 0, ignored: 0, helped: 0, later: 0, coins: 0, blows: 0 }
 interface Row { realm: RealmId; did: string; facts: string; truth: string }
@@ -47,6 +61,11 @@ const ledger: Row[] = []
 // ---------------------------------------------------------------- the camera
 const orbit = { yaw: 0, pitch: 0, idle: 9 }
 let assist = true // the road pulls the eye back when you simply walk
+/** The valley is open: nothing turns the eye except the player, and on a slope it looks up or down the slope. */
+/** The new game. The old one is still there for comparing: ?old */
+/** The first look at what comes next. It has its own address, so the full game never waits for it. */
+const DRAGON = document.body.classList.contains('dragon')
+let open7 = false
 /** Who to keep in the picture during a fight, and how far to the side he may be. */
 type Foeman = { x: number; z: number; slack: number; /** how far round to his side the eye stands, so the player's own back never hides him */ side?: number; /** one man alone: walking forward means walking at him */ lock?: boolean }
 let watch: null | (() => Foeman | null) = null, flank = 1, flankT = 0, near1 = 0, met1 = false
@@ -56,6 +75,7 @@ const EYE = { dist: 4.6, side: 0.28, high: 2.1, aim: 1.86 }, FIGHT = { dist: 4.5
 function stance(fight: boolean, dt: number, back = 0) { const e = fight ? FIGHT : EYE; for (const k of ['dist', 'side', 'high', 'aim'] as const) cam[k] = damp(cam[k], e[k] + (fight && (k === 'dist' || k === 'high') ? back * (k === 'dist' ? 1 : 0.45) : 0), 2.6, dt) }
 const cam = { yaw: 0, pitch: 0, pos: new V(), look: new V(), ...EYE, shot: null as null | { p: THREE.Vector3; l: THREE.Vector3; k: number; p2?: THREE.Vector3; l2?: THREE.Vector3; t: number; d: number }, blend: 0 }
 function shot(p: [number, number, number], l: [number, number, number], d = 0, p2?: [number, number, number], l2?: [number, number, number], k = 2.2) { cam.shot = { p: new V(...p), l: new V(...l), p2: p2 && new V(...p2), l2: l2 && new V(...l2), t: 0, d, k } }
+const T4 = new V()
 function camera(dt: number, snap = false) {
   const lk = you.locked ? 0 : 1, tx = input.turn.x, ty = input.turn.y, foe = lk && input.enabled ? watch?.() ?? null : null; input.turn.x = input.turn.y = 0; near1 = snap && !foe ? 0 : damp(near1, foe?.side ? 1 : 0, 3, dt); if (foe) { rival.x = foe.x; rival.z = foe.z; if (foe.lock && !met1) { orbit.yaw = cam.yaw = Math.atan2(you.x - foe.x, you.z - foe.z) + flank * (foe.side ?? 0); orbit.pitch = cam.pitch = 0; near1 = 1 } } met1 = !!foe?.lock // a fight begins with both of them in the picture
   if (lk && input.enabled) { // the mouse turns the world; walking sideways swings the camera round after you
@@ -64,19 +84,20 @@ function camera(dt: number, snap = false) {
       const back = Math.atan2(you.x - foe.x, you.z - foe.z), a = foe.side ?? 0, rel = turnBy(orbit.yaw - back), room = (q: number) => walls.see(you.x, you.z, you.x + Math.sin(back + q * a) * cam.dist, you.z + Math.cos(back + q * a) * cam.dist)
       flankT -= dt; if (a && flankT < 0) { if (Math.abs(rel) > 0.3 && Math.abs(rel) < 2.2) flank = Math.sign(rel); if (room(-flank) > room(flank) + 0.25) { flank = -flank; flankT = 1.5 } } // whichever side the eye is already on, unless a wall is in the way there
       const off = turnBy(back + flank * a - orbit.yaw); if (orbit.idle > (a ? 0.2 : 0.5) && Math.abs(off) > foe.slack) orbit.yaw += (off - Math.sign(off) * foe.slack) * (1 - Math.exp(-3.4 * dt)); if (orbit.idle > 1) orbit.pitch = damp(orbit.pitch, 0, 0.8, dt)
-    } else if (orbit.idle > 0.5) orbit.yaw -= ax.x * dt * 1.15
+    } else if (orbit.idle > 0.5) orbit.yaw -= ax.x * dt * (open7 ? 0.3 : 1.15)
     if (!input.can && input.fresh && Math.abs(input.look.x) > 0.86 && !TEST) orbit.yaw -= Math.sign(input.look.x) * (Math.abs(input.look.x) - 0.86) * dt * 9
-    if (assist && !foe && orbit.idle > 1.6 && ax.y < -0.3 && Math.abs(ax.x) < 0.2) { orbit.yaw = damp(orbit.yaw, Math.round(orbit.yaw / (Math.PI * 2)) * Math.PI * 2, 0.9, dt); orbit.pitch = damp(orbit.pitch, 0, 0.6, dt) } }
+    if (assist && !open7 && !foe && orbit.idle > 1.6 && ax.y < -0.3 && Math.abs(ax.x) < 0.2) { orbit.yaw = damp(orbit.yaw, Math.round(orbit.yaw / (Math.PI * 2)) * Math.PI * 2, 0.9, dt); orbit.pitch = damp(orbit.pitch, 0, 0.6, dt) } }
   const edge = input.can ? 0 : lk; cam.yaw = damp(cam.yaw, orbit.yaw - input.look.x * 0.35 * edge, 9, dt); cam.pitch = damp(cam.pitch, orbit.pitch + input.look.y * 0.3 * edge, 9, dt) // a loose cursor never turns the view, unless this browser cannot hold the mouse
   const c = Math.cos(cam.yaw), s = Math.sin(cam.yaw), p = new V(you.x + cam.side * c + cam.dist * s, hero.pos.y + cam.high + cam.pitch * 0.7, you.z - cam.side * s + cam.dist * c), l = new V(you.x - 9 * s, hero.pos.y + cam.aim - cam.pitch * 1.5, you.z - 9 * c); if (near1 > 0.01) { const d = Math.hypot(rival.x - you.x, rival.z - you.z), k = Math.min(0.5, 1.9 / (d || 1)); l.lerp(new V(you.x + (rival.x - you.x) * k, hero.pos.y + 1.15 - cam.pitch * 1.2, you.z + (rival.z - you.z) * k), near1) } // in a fight the eye looks between the two of them
+  if (open7) l.y += clamp((groundY(l.x, l.z) - hero.pos.y) * 0.6, -3.5, 5)
   for (const b of posts) if (b.r > 0.9 && b.on()) { const dx = p.x - b.x, dz = p.z - b.z, d = Math.hypot(dx, dz), m = b.r + 0.35; if (d < m) { p.x = b.x + (dx / (d || 1)) * m; p.z = b.z + (dz / (d || 1)) * m } }
   p.y = Math.max(p.y, groundY(p.x, p.z) + 0.35)
-  let kp = 7; const free = walls.see(you.x, you.z, p.x, p.z); if (free < 1) { p.set(you.x + (p.x - you.x) * free, Math.max(p.y, hero.pos.y + 1.9), you.z + (p.z - you.z) * free); kp = 16 } // the eye stays on this side of the stone
+  let kp = 7; const free = Math.min(open7 ? 1 : walls.see(you.x, you.z, p.x, p.z), houses.length ? clear(you.x, you.z, p.x, p.z, 0.3) : 1); if (free < 1) { p.set(you.x + (p.x - you.x) * free, Math.max(p.y, hero.pos.y + 1.9), you.z + (p.z - you.z) * free); kp = 16 } // the eye stays on this side of the stone
   if (cam.shot) { const q = cam.shot; q.t += dt; const e = q.d ? smooth(0, 1, q.t / q.d) : 0; p.copy(q.p); l.copy(q.l); if (q.p2) p.lerp(q.p2, e); if (q.l2) l.lerp(q.l2, e); kp = q.k }
   const k = snap ? 1 : 1 - Math.exp(-kp * dt); cam.pos.lerp(p, k); cam.look.lerp(l, k); world.cam.position.copy(cam.pos)
   const br = world.reduced ? 0 : 1, t = world.time; world.shake = Math.max(0, world.shake - dt * 1.8); const h = world.shake * world.shake * 0.22 * br
   world.cam.position.x += Math.sin(t * 0.7) * 0.02 * br + (Math.random() - 0.5) * h; world.cam.position.y += Math.sin(t * 1.1) * 0.014 * br + (Math.random() - 0.5) * h
-  world.cam.lookAt(cam.look)
+  world.cam.lookAt(cam.look); if (open7) { world.cam.updateMatrixWorld(); hole.value.w = you.locked ? 0 : 1; T4.set(you.x, hero.pos.y + 1.1, you.z).applyMatrix4(world.cam.matrixWorldInverse); hole.value.set(T4.x, T4.y, T4.z, hole.value.w) }
   const o = world.film.mOut.uniforms, want = focus && world.film.useDof ? 1 : 0; o.dof.value = snap ? want * 1.1 : damp(o.dof.value, want * 1.1, 4, dt); if (o.dof.value < 0.01) o.dof.value = 0; if (focus) o.foc.value = world.cam.position.distanceTo(focus())
 }
 
@@ -87,14 +108,15 @@ function move(dt: number) {
   const a = input.axis(); let ax = 0, az = 0
   if (!still() && you.stun <= 0) { const foe = watch?.(), back = foe?.lock ? Math.atan2(you.x - foe.x, you.z - foe.z) : cam.yaw, yaw = Math.abs(turnBy(back - cam.yaw)) < 1.25 ? back : cam.yaw, c = Math.cos(yaw), s = Math.sin(yaw); ax = a.x * c + a.y * s; az = -a.x * s + a.y * c; const l = Math.hypot(ax, az); if (l > 1) { ax /= l; az /= l } if (stroll && !ax && !az) az = -1 }
   you.stun -= dt; const holding = !still() && input.held.has('hold'); you.guard = damp(you.guard, holding ? 1 : 0, 10, dt); hero.hold = damp(hero.hold, Math.max(holding ? 0.9 : 0, poseHold), 8, dt)
-  const sp = 5.4 * (input.held.has('run') && !holding ? 1.55 : 1) * you.speed * (1 - you.heavy * 0.62) * (holding ? 0.35 : 1) * (hero.striking ? 0.4 : 1)
+  const sp = (open7 && inside(you.x, you.z) ? 1.75 : 5.4) * (input.held.has('run') && !holding ? 1.55 : 1) * you.speed * (1 - you.heavy * 0.62) * (holding ? 0.35 : 1) * (hero.striking ? 0.4 : 1)
   you.vx = damp(you.vx, ax * sp, 8, dt); you.vz = damp(you.vz, az * sp, 8, dt)
   let [nx, nz] = walls.slide(you.x, you.z, clamp(you.x + you.vx * dt, you.minX, you.maxX), clamp(you.z + you.vz * dt, you.minZ, you.maxZ), 0.34)
   for (const b of blocks) if (b.on() && you.z > b.z && nz < b.z + b.r) { nz = Math.max(nz, b.z + b.r); you.vz *= 0.2 }
   for (const b of posts) if (b.on()) { const dx = nx - b.x, dz = nz - b.z, d = Math.hypot(dx, dz), m = b.r + 0.32; if (d < m) { nx = b.x + (dx / (d || 1)) * m; nz = b.z + (dz / (d || 1)) * m } }
+  for (const h of houses) { const dx = nx - h.x, dz = nz - h.z, w = h.w / 2 + 0.34, d = h.d / 2 + 0.34; if (Math.abs(dx) < w && Math.abs(dz) < d) { if (w - Math.abs(dx) < d - Math.abs(dz)) nx = h.x + Math.sign(dx || 1) * w; else nz = h.z + Math.sign(dz || 1) * d } }
   if (bound) [nx, nz] = bound(nx, nz, you.x, you.z)
   you.x = nx; you.z = nz; resting = Math.hypot(you.vx, you.vz) < 0.4 ? resting + dt : 0; const g = groundY(nx, nz)
-  if (!still() && input.tapped('jump') && you.y <= 0.02 && you.stun <= 0) { you.vy = 4.6 - you.heavy * 1.6; sound.play('jump') } you.vy -= 12 * dt; you.y = Math.max(0, you.y + you.vy * dt); if (you.y === 0) you.vy = Math.max(0, you.vy)
+  if (!still() && input.tapped('jump') && you.y <= 0.02 && you.stun <= 0) { you.vy = 4.6 - you.heavy * 1.6; sound.play('jump'); if (DRAGON && !hero.striking) hero.play('jump', { from: 0.12, speed: 1.25, fade: 0.08 }) } you.vy -= 12 * dt; you.y = Math.max(0, you.y + you.vy * dt); if (you.y === 0) you.vy = Math.max(0, you.vy)
   hero.pos.set(nx, g + you.y, nz); hero.floor = g; hero.ground = g; hero.vel.set(you.vx, 0, you.vz); if (holding && you.face !== null) hero.yawTo = you.face; else if (Math.hypot(ax, az) > 0.1 && Math.hypot(you.vx, you.vz) > 0.3) hero.yawTo = Math.atan2(ax, az)
 }
 let stroll = false // nobody has touched the keys for a while on the last road, so he walks on by himself
@@ -137,10 +159,11 @@ let auto: { x: number; z: number } | null = null
 // ---------------------------------------------------------------- waiting on the game clock
 const waits: { f: () => boolean; r: (ok: boolean) => void; t: number }[] = []
 const until = (f: () => boolean, max = Infinity) => new Promise<boolean>((r) => waits.push({ f, r, t: max }))
-const secs = (s: number) => { let t = 0; const e = world.time + (TEST ? s * 0.25 : s); return until(() => (t = world.time) >= e) }
+/** ?test&at=hill goes straight to the hill, to look at it again and again. */ let rushing = TEST && Q.has('at')
+const QUICK = TEST && !Q.has('hands'), secs = (s: number) => { let t = 0; const e = world.time + (rushing ? 0.01 : QUICK ? s * 0.25 : s); return until(() => (t = world.time) >= e) }
 
 /** A pause in a scene. Any key ends it. The big moments use secs() instead, and cannot be hurried. */
-let hurried = 0; const beat = (s: number) => { const n = hurried; return until(() => hurried > n, TEST ? s * 0.25 : s) }
+let hurried = 0; const beat = (s: number) => { const n = hurried; return until(() => hurried > n, QUICK ? s * 0.25 : s) }
 let solemn = false
 for (const k of ['keydown', 'pointerdown'] as const) addEventListener(k, (e) => { if ((e as KeyboardEvent).repeat || !ui.cut || paused || (e as KeyboardEvent).code === 'Escape' || (e.target as HTMLElement)?.closest?.('#menu, #mute')) return; if (ui.skip()) { hurried++; sound.voices?.stop() } })
 
@@ -176,12 +199,12 @@ async function enter(place: sets.Place, y: (x: number, z: number) => number, loo
   loaded = false; walls.clear(); ui.mark(''); ui.call(''); ui.count('', null); setGoal(''); brake = null; slow = 0; watch = null; ui.foe('', null); Object.assign(cam, EYE)
   for (const o of others.splice(0)) o.remove(); blocks = []; tick = () => {}; auto = null; cam.shot = null; focus = null; poseHold = 0; world.sky.u.stars.value = 0
   Object.assign(you, { speed: 1, heavy: 0, face: null, stun: 0, locked: true, minX: -4, maxX: 4, minZ: -200, maxZ: 6 }, look); world.clear(); groundY = y; hero.add(world.scene); hero.root.visible = hero.world.visible = halo.g.visible = true; hero.offYaw = 0; hero.bow = 0; hero.lamp = 1; hero.power = 1 + 0.09 * story.lights.length; input.flush()
-  bits.add(); prints.clear(); soft = place === 'shore' || place === 'sloth' || place === 'wrath'; prints.col.set(place === 'sloth' ? '#3a4a60' : '#0c0a09'); world.scene.add(dust.pts, sparks.pts, prints.mesh, halo.g, glint.m); sound.setMood(place === 'crossing' || place === 'void' ? 'self' : place); sound.floor = place === 'sloth' ? 'snow' : place === 'greed' ? 'marble' : place === 'wrath' ? 'earth' : place === 'self' ? 'water' : place === 'crossing' ? 'hall' : 'stone'; posts = []; bound = null; folk.length = 0; marks.length = 0; orbit.yaw = orbit.pitch = 0; cam.yaw = 0; assist = place !== 'crossing'; input.fresh = false; input.look.x = input.look.y = 0; shatter.add()
+  houses = []; bits.add(); prints.clear(); soft = place === 'shore' || place === 'sloth' || place === 'wrath'; prints.col.set(place === 'sloth' ? '#3a4a60' : '#0c0a09'); world.scene.add(dust.pts, sparks.pts, prints.mesh, halo.g, glint.m); sound.setMood(place === 'crossing' || place === 'void' ? 'self' : place === 'home' ? 'dawn' : place); sound.floor = place === 'sloth' ? 'snow' : place === 'greed' ? 'marble' : place === 'wrath' ? 'earth' : place === 'self' ? 'water' : place === 'crossing' ? 'hall' : 'stone'; posts = []; bound = null; folk.length = 0; marks.length = 0; orbit.yaw = orbit.pitch = 0; cam.yaw = 0; assist = place !== 'crossing'; input.fresh = false; input.look.x = input.look.y = 0; shatter.add()
 }
 async function other(look: ConstructorParameters<typeof Figure>[0], x: number, z: number, yaw: number) { const f = await new Figure(look).build(); f.add(world.scene); f.place(x, groundY(x, z), z, yaw); others.push(f); return f }
 /** Compile and upload everything while the screen is still dark. */
 let loaded = false
-async function ready() { walls.build(world.scene, you, groundY); camera(0.016, true); world.follow(hero.pos); world.scene.updateMatrixWorld(); world.lamps(0); try { await world.renderer.compileAsync(world.scene, world.cam) } catch { /* the first frame will compile it */ } await secs(0.12); world.thin(); loaded = true }
+async function ready(box: Parameters<Walls['build']>[1] = you) { walls.build(world.scene, box, groundY); camera(0.016, true); world.follow(hero.pos); world.scene.updateMatrixWorld(); world.lamps(0); try { await world.renderer.compileAsync(world.scene, world.cam) } catch { /* the first frame will compile it */ } await secs(0.12); world.thin(); loaded = true }
 async function care<T>(f: () => Promise<T>, plain: T): Promise<T> { const my = life.n; try { const v = await f(); return my === life.n ? v : await new Promise<T>(() => {}) } catch (e) { if (!(e instanceof oracle.Care)) throw e; ui.thinking(false); input.enabled = false; await ui.care(); input.enabled = true; return plain } }
 async function ask(o: Parameters<UI['ask']>[0]) { input.enabled = false; input.free(); input.flush(); ui.hint(''); if (TEST && !Q.has('hands')) { await secs(1); input.enabled = true; const say = Q.get('say'); return say ? { text: say, i: -1 } : { text: o.options[0] ?? '', i: o.options.length ? 0 : -2 } } const a = await ui.ask(o); input.flush(); input.enabled = true; input.grab(); return a }
 /** The same card everywhere: where the player is in the story, in words anyone can follow. Any key moves on. */
@@ -246,7 +269,7 @@ function stand(s: Stone, dt: number): boolean {
   s.up = damp(s.up, s.dead ? 0 : s.to, 3.2, dt); s.shake = Math.max(0, s.shake - dt * 4); s.g.position.set(s.x + Math.sin(world.time * 60) * s.shake * 0.06, gy - 0.25 - (1 - s.up) * 4.6 * s.big, s.z); s.g.visible = s.up > 0.02 && !s.dead; s.glow.visible = !s.dead
   if (s.ink < 1) { s.ink = Math.min(1, s.ink + dt / 1.5); const m = (s.g.children[1] as THREE.Mesh).material as THREE.MeshStandardMaterial; m.opacity = smooth(0, 0.35, s.ink); m.emissiveIntensity = 2.2 + 11 * Math.sin(Math.PI * Math.min(1, s.ink * 1.05)); if (Math.random() < dt * 70) sparks.burst(new V(s.x + rand(-1.1, 1.1) * s.big, gy + rand(2.2, 3.7) * s.big, s.z + 0.5), 2, 0.7, 0.05, 0.3) }
   if (s.to && s.up < 0.9 && !s.dead && Math.random() < dt * 60) { dust.burst(new V(s.x + rand(-1.4, 1.4), gy + 0.3, s.z + 0.3), 3, 0.9, 0.2, 0.8); bits.burst(new V(s.x + rand(-1.4, 1.4), gy + 0.2, s.z + 0.4), 1, 0.12, 2) }
-  return !s.dead && s.up > 0.5 && d < 3.8 * (s.big > 1 ? 1.15 : 1)
+  return !s.dead && s.up > 0.5 && d < (open7 ? 4.7 : 3.8) * (s.big > 1 ? 1.15 : 1)
 }
 /** The two things you can do to it, written where you are looking. */
 const tag = (n: Stone) => at3(new V(n.x + 1.9 * n.big, groundY(n.x, n.z) + 2.5 * n.big, n.z + 0.4), n.big > 1 ? '{hit}click to hit it' : '{hit}click to hit it<small>or walk past, and leave it for later</small>')
@@ -443,7 +466,7 @@ function duel(he: Figure, MID: number, R: number) {
     he.vel.set(vx, 0, vz); he.pos.set(ox, groundY(ox, oz), oz); he.floor = he.ground = he.pos.y; he.yawTo = Math.atan2(dx, dz) } }
 }
 const stonesReadyOr = () => { const my = life.n; return new Promise<void>((r) => { const go = () => { if (my === life.n) r() }; void stonesReady.then(go); void wait(9500).then(go) }) }
-let flicker = 0, stop = 0, punch = 0, slow = 0
+let flicker = 0, stop = 0, punch = 0, slow = 0, fovUp = 0, fovTo = 0, fovK = 1.1
 /** While this returns true the world all but stops, and only the player's hands are watched. */
 let brake: null | ((real: number) => boolean) = null
 /** Do something later, on the game's own clock. */
@@ -953,9 +976,9 @@ let playing = false, paused = false, pausedAt = 0, leaving = false, stale = fals
 let part: null | { f: () => Promise<unknown>; end: (v: unknown) => void; was: ReturnType<typeof state> } = null
 function play<T>(f: () => Promise<T>) { return new Promise<T>((end) => { part = { f, end: end as (v: unknown) => void, was: state() }; run() }) }
 function run() { const p = part!, my = life.n; void p.f().then((v) => { if (my === life.n) p.end(v) }, (e) => { console.error(e); $('line').textContent = 'Something broke. Press Esc and start this part again.'; $('line').classList.add('on'); loaded = true }) }
-function pause(on: boolean) {
+function pause(on: boolean) { if (on && finished) return;
   if (!playing || on === paused) return; paused = on; pausedAt = performance.now(); freeze(on); sound.hold(on); ui.show('pause', on); document.body.classList.toggle('paused', on); input.flush(); input.turn.x = input.turn.y = 0
-  if (on) { input.free(); $('pausewhere').textContent = given === oracle.NOTHING ? '' : `You keep putting off ${given.name}. ${soFar(done.size)}.`; ($('restart') as HTMLButtonElement).hidden = !part || !loaded; $('resume').focus({ preventScroll: true }); graphics() } else if (input.enabled) input.grab(); else if ($('ask').classList.contains('on')) $('answer').focus({ preventScroll: true })
+  if (on) { input.free(); $('pausewhere').textContent = document.body.classList.contains('dragon') ? 'Neri waits.' : given === oracle.NOTHING ? '' : `You keep putting off ${given.name}. ${soFar(done.size)}.`; ($('restart') as HTMLButtonElement).hidden = !part || !loaded; $('resume').focus({ preventScroll: true }); graphics() } else if (input.enabled) input.grab(); else if ($('ask').classList.contains('on')) $('answer').focus({ preventScroll: true })
 }
 /** The same part from its door, with everything it changed put back. */
 function restart() { if (!part || !loaded) return; life.n++; waits.length = 0; sound.voices.stop(); put(part.was); ui.reset(); auto = null; brake = null; slow = stop = punch = 0; solemn = false; poseHold = 0; tick = () => {}; you.locked = true; you.guard = 0; hero.release(0.01); hero.ready = hero.brace = 0; input.enabled = true; pause(false); void ui.fade(true, 250).then(run) }
@@ -964,11 +987,359 @@ addEventListener('keydown', (e) => { if (e.code !== 'Escape' || !playing) return
 addEventListener('blur', () => pause(true)); document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true) }); addEventListener('resize', () => { stale = true })
 addEventListener('beforeunload', (e) => { if (playing && !leaving && lost) e.preventDefault() }) // the game saves by itself. The browser asks only where it could not
 
+// ================================================================ the dragon: the first sixty seconds
+/** What the player did in the first minute. The number comes back at the end. */
+const first = { fives: 0, thing: 'book' as Thing, tried: 0 }
+/** What lies on the table, from what they said. Written rules first; a model may choose better later. */
+const lies = (t: string): Thing => /stud|homework|read|book|math|exam|school|assign/i.test(t) ? 'book' : /run|walk|gym|sport|exercis|train|yoga|outside|dog|clean|swim|dance|bike|cycl|move/i.test(t) ? 'shoes' : /writ|call|text|mail|letter|message|reply|apolog|sorry|talk|tell|speak|mom|mum|dad|friend|thank/i.test(t) ? 'letter' : 'book'
+const PUTOFF: { say: string; thing: Thing }[] = [{ say: 'Studying', thing: 'book' }, { say: 'Writing to someone', thing: 'letter' }, { say: 'Going for a run', thing: 'shoes' }]
+/** The one button of the first minute. True when it was pressed before the time ran out. */
+async function five(max: number) { if (rushing) return true; const b = $('five'); let hit = false; b.onclick = () => { hit = true }; input.flush(); ui.show('five', true); const ok = await until(() => hit || input.tapped('hold') || input.tapped('jump') || input.tapped('strike'), max); ui.show('five', false); if (ok) sound.play('click'); return ok }
+async function opening() {
+  await enter('home', (x, z) => (inside(x, z) ? 0 : -0.3), { minX: -245, maxX: 245, minZ: -440, maxZ: 6.6 }); const H = await buildHome(world); groundY = H.y; for (const [x, z, k] of H.posts) solid(x, z, k)
+  const spot = new V(H.lamp.position.x - 1.22, -0.16, -1.0), seat7 = new V(spot.x + 0.12, -0.47, -2.0), neri = await other({ who: 'neri', cloak: '#7a3b26', lamp: 'lit' }, spot.x, spot.z, 0.42); neri.hold = 0; neri.power = 0.32 /* a lamp does little before it is dark */; others.push(H.sitter); H.sitter.play('sit2', { loop: true, fade: 0.01 }); hero.root.visible = hero.world.visible = halo.g.visible = false; warp(-0.4, -3.2, Math.PI)
+  let k = 0, to = 0, lift = 0, seat = 0, went = 0, extra: null | ((dt: number) => void) = null, dusk = true
+  H.dusk(0); H.sun.put(-1.4, 8.6); solemn = true
+  tick = (dt) => {
+    H.tick(dt, world.time); if (dusk) { k = damp(k, to, 0.55, dt); H.dusk(k); H.sun.put(-1.4 + 16.4 * k, 8.6 + 6.4 * k * k); world.sunDir.copy(H.sun.m.position).normalize(); air.fDir.value.copy(world.sunDir); neri.hold = damp(neri.hold, lift, 4, dt) }
+    // you try to get up. You lean forward, and you sit down again
+    if (seat === 1) { if (input.held.has('up') && went < 1) { if (!went) H.sitter.play('scared', { from: 0.35, to: 1.1, speed: 0.62, hold: true, fade: 0.3 }); went = Math.min(1, went + dt * 1.1); if (went >= 1) { first.tried++; H.sitter.play('sit2', { loop: true, fade: 0.55 }); void ui.say('In a moment.', 1500, 'You') } } else if (!input.held.has('up') && went) { if (went < 1) H.sitter.play('sit2', { loop: true, fade: 0.4 }); went = 0 } }
+    extra?.(dt)
+  }
+  fovK = 1.1; fovUp = fovTo = -6; shot([0.42, 1.02, 5.85], [0.24, 1.2, 0], 0); camera(0, true); await ready({ minX: -5, maxX: 6, minZ: -4, maxZ: 8.2 }); for (const f of [...H.far, H.biter, H.jaw]) f.g.visible = true; H.hill.eye.visible = true; for (let i = 0; i < 3; i++) { world.render(0); await secs(0.05) } // every picture and every shader is used once behind the black, so nothing stumbles later
+  music({ dawn: 0.34 }, { from: 0, fade: 3 }); void ui.fade(false, 1600)
+  await secs(0.7); neri.play('wave', { fade: 0.35, speed: 1.1 }); await secs(0.5); void ui.say('Come on! It is nearly dark.', 2600, 'Neri'); await secs(3.1)
+  // what are you still doing?
+  void ui.say('What are you still doing?', 2600, 'Neri'); await secs(1.5)
+  const o = { kicker: '', question: 'What do you always leave for later?', help: 'An AI reads your answer and builds a part of the game from it.', options: PUTOFF.map((q) => q.say), own: 'Something else', skip: null, button: 'That is it', placeholder: 'For example: my maths homework' }
+  shot([0.42, 1.02, 5.85], [0.24, 1.2, 0], 1.4, [0.42, 1.1, 5.95], [0.24, 0.72, 0], 4) // look down a little: the words lie on the dark floor
+  let a = rushing ? { i: 0, text: PUTOFF[0].say } : await ask(o); if (a.i === -1 && !isThing(a.text)) a = await ask({ ...o, help: 'Name one real thing, in a few words.', open: true }); you.locked = true
+  const said = a.i >= 0 ? PUTOFF[a.i].say : a.text.replace(/^(i (keep|kept|always) (putting|put) off|i put off)\s+/i, '').replace(/[.!]+$/, '').trim(); first.thing = a.i >= 0 ? PUTOFF[a.i].thing : lies(said); H.things[first.thing].visible = true; sound.play('nudge')
+  given = { ...oracle.NOTHING, name: a.i >= 0 ? said.toLowerCase() : isThing(said) ? yours(said) : oracle.NOTHING.name }; stonesReady = care(() => oracle.stones(a.i >= 0 ? said : isThing(said) ? said : null, given), given).then((q) => { given = q })
+  // five minutes
+  shot([0.42, 1.1, 5.95], [0.24, 0.72, 0], 1.6, [0.42, 1.02, 5.85], [0.24, 1.2, 0], 4); seat = 1; await secs(0.9); const RISE = [0, 0.3, 0.55, 0.78, 0.95], SAYS = ['', 'Okay. Five minutes.', 'You said that already.', 'It is getting cold.', '']
+  for (let n = 0; n < 4; ) {
+    let ok = await five(n ? 6.5 : 6); if (!ok && n) break // nobody answers. That is an answer too
+    if (!ok) { void ui.say('Hello?', 2000, 'Neri'); ok = await five(7); if (!ok) { void ui.say('Five minutes.', 1800, 'You'); await secs(1.5) } } // you know yourself. It comes out on its own
+    n++; first.fives = n; to = n / 4; H.hill.to = RISE[n]; H.hill.seer.wake = [0, 0, 0.45, 0.8, 1][n]; world.shake = Math.max(world.shake, 0.1 + n * 0.05); sound.play('rise'); if (n === 1) { neri.yawTo = Math.PI + 0.12; void settle(neri, seat7, 1.5, () => neri.play('seat', { loop: true, fade: 0.9 })) } if (n === 3) neri.play('sit1', { loop: true, fade: 1.2 }) // it is getting cold
+    await secs(0.8); if (SAYS[n]) void ui.say(SAYS[n], 2200, 'Neri'); await secs(n > 2 ? 1.5 : 2.1)
+  }
+  if (went) H.sitter.play('sit2', { loop: true, fade: 0.4 }); seat = 0; ui.hint(''); ui.hush(); to = 1; H.hill.to = H.hill.seer.wake = 1; hush(2.2); await secs(2.2)
+  // the hill opens an eye
+  shot([0.42, 1.02, 5.85], [0.24, 1.2, 0], 6.5, [-0.25, 1.0, 3.4], [-0.62, 1.45, -4], 5); H.hill.open = 0.86; sting('hook', 0.8, 0.7); sound.play('rise'); world.shake = 0.5; await secs(1.5); neri.release(0.9); void settle(neri, spot, 1.4); await secs(2.6)
+  extra = (dt) => { const L = H.hill.look; L.x = damp(L.x, 0.55, 1.4, dt); L.y = damp(L.y, -0.5, 1.4, dt) }; await secs(1.0)
+  // out through the door, and up: seven necks
+  fovTo = 9; shot([-0.25, 1.0, 3.4], [-0.62, 1.45, -4], 2.8, [-0.9, 1.6, -0.9], [-1.5, 4.1, -15], 3.6); for (const [i, f] of H.far.entries()) { f.speed = 1.15; after(0.2 + i * 0.3, () => { f.to = ['Gluttony', 'Wrath', 'Greed'].includes(f.name) ? 0 : 1; if (f.to) world.shake = Math.max(world.shake, 0.55); sound.play(i % 2 ? 'stone' : 'rise') }) } await secs(3.1)
+  // closer: a black mouth comes up in front of the sun, and that is all there is to see
+  const from = H.sun.m.position.clone().multiplyScalar(0.53), aim = H.sun.m.position.clone().normalize().multiplyScalar(15).add(new V(-1.0, 1.7, -1.3)); H.biter.up = H.jaw.up = 0.42; H.biter.to = H.jaw.to = 1; H.biter.speed = H.jaw.speed = 1.25; H.biter.lift = 0.02; H.jaw.lift = -0.01; fovK = 2.6; fovTo = -23; shot([-0.9, 1.6, -0.9], [-1.5, 4.1, -15], 1.3, [-1.0, 1.7, -1.3], [aim.x - 0.25, aim.y - 0.1, aim.z], 5); sound.play('rise'); await secs(2.15)
+  // it bites, and the sun breaks into seven
+  const bite = world.time; let shut = false; extra = (dt) => { const t = world.time - bite, snap = t > 0.42 ? 1 : -0.22 * Math.sin(Math.min(1, t / 0.42) * Math.PI * 0.5); H.jaw.lift = damp(H.jaw.lift, -0.01 + snap * 0.06, 16, dt); H.biter.lift = damp(H.biter.lift, 0.02 - snap * 0.055, 16, dt); H.sun.u.bite.value = damp(H.sun.u.bite.value as number, t > 0.48 ? 1 : 0, 16, dt); if (t > 0.5 && !shut) { shut = true; world.shake = 1.3; punch = 1; sound.play('break'); sound.play('thunder'); ui.flash('warm') } }
+  await secs(1.35); fovK = 3; fovTo = 9; for (const f of H.far) if (f.name !== 'Gluttony' && !f.to) { f.to = 1; f.speed = 2.1 } shot([-1.0, 1.7, -1.3], [aim.x, aim.y, aim.z], 0.9, [-1.0, 1.7, -1.3], [0.9, 4.0, -15], 6); for (const [i, f] of H.far.entries()) H.shards.throw(from, () => f.where(world.cam.position, world.time), 1.0 + i * 0.15, 26 + i * 5, 3.8, () => { f.lit = 1; sound.play('drop') }); H.shards.throw(from, () => H.hill.at.clone().setY(24), 1.1, 20, 3.8, () => { H.hill.lit = 1 }); await secs(1.7); fovK = 1.1
+  // swallowed
+  const gone = world.time; extra = () => { const t = Math.min(1, (world.time - gone) / 0.7); H.sun.u.bite.value = 1 + 0.55 * t; H.sun.u.k.value = 0.65 * (1 - t); between2(1 - t) }; await secs(0.75); extra = null; dusk = false; await H.dark(); sound.setMood('sloth'); music({ unlit: 0.3 }, { fade: 4 }); H.biter.to = H.jaw.to = 0; H.far[0].to = 1; H.hill.open = H.hill.seer.wake = 0
+  // one lamp goes up. The other one stays
+  H.hill.lid = 0; neri.hold = neri.power = 1; const wisp = new THREE.Group(), glow = flame(0.6, 9), beam = new THREE.PointLight('#ffb573', 14, 20, 1.6); wisp.add(glow, beam); wisp.visible = false; world.scene.add(wisp)
+  // the door is a mouth: teeth come from above and from below, around her, and it shuts
+  const n0 = neri.pos.clone(), door7 = new V(n0.x + 0.35, 0.02, -2.15), road = new THREE.CatmullRomCurve3([door7, new V(-1.2, 2.6, -9), new V(-3.4, 9, -28), new V(-9.5, 22, -78), new V(-13, 46, -140), new V(-19, 74, -176)]), maw = new Maw(road); maw.g.position.copy(door7); maw.g.visible = maw.neck.visible = false; world.scene.add(maw.g, maw.neck)
+  shot([-1.0, 1.7, -1.3], [2.2, 3.9, -15], 1.1, [-0.42, 1.2, 3.1], [-0.55, 1.35, -6], 4); await secs(1.5); let t0 = world.time, bit = 0; maw.g.visible = true; sound.play('rise'); sting('wail', 0.35, 0.8); after(0.45, () => { neri.play('fear', { loop: true, fade: 0.4 }); void ui.say('Um. What is that?', 1000, 'Neri') })
+  extra = (dt) => { const t = world.time - t0
+    if (!bit) { const q = smooth(0, 1.25, t); maw.set(2.1 - 1.1 * q + (t > 1.35 ? 0.12 : 0), 0); maw.g.position.y = door7.y + 0.04 * Math.sin(t * 31); world.shake = Math.max(world.shake, 0.25 * q); neri.yawTo = Math.PI; H.dim = 1 - 0.75 * q; if (t > 1.6) { bit = world.time; world.shake = 1.7; punch = 1; sound.play('break'); sound.play('stone'); sound.play('thunder'); neri.remove(); wisp.visible = maw.neck.visible = true; H.dim = 0.04; after(0.35, () => void ui.say('Hey! HEY! Let go of me!', 2300, 'Neri')) } return }
+    const u = world.time - bit, chew = u < 1.0 ? 0.09 * Math.max(0, Math.sin(u * 13)) : 0.02, k = Math.min(1, (Math.max(0, u - 0.95) / 3.2) ** 1.8); maw.set(damp(maw.open, chew, 40, dt), k); road.getPoint(k, maw.g.position); if (u < 0.95) maw.g.position.x += 0.06 * Math.sin(u * 40); maw.g.rotation.x = -0.5 * smooth(0, 0.25, k); wisp.position.copy(maw.g.position).add(new V(0, 0.5, 0.5)); const d = wisp.position.distanceTo(world.cam.position); glow.scale.setScalar(0.8 + d * 0.045); (glow.material as THREE.ShaderMaterial).uniforms.p.value = 9 * (u > 3.9 ? Math.max(0, 1 - (u - 3.9) / 0.5) : 1); beam.intensity = Math.max(2, 20 - d); H.dim = u < 0.7 ? 0.04 : 1; if (u > 0.95 && u < 1.6) world.shake = Math.max(world.shake, 0.7); if (u > 4.4) { extra = null; wisp.removeFromParent(); maw.gone() } }
+  await until(() => bit > 0 && world.time - bit > 3.1, 9)
+  // outside. Her voice is in the other lamp
+  await ui.fade(true, 700); fovTo = 0; fovUp = 0; H.sitter.root.visible = H.sitter.world.visible = false; hero.root.visible = hero.world.visible = halo.g.visible = true; hero.lamp = 0; fovTo = fovUp = 4; warp(-0.75, 1.5, Math.PI); hero.lantern!.visible = hero.root.visible = false; H.blade.visible = false; H.dim = 2.4; { const q = H.lamp.position; shot([q.x - 0.62, 0.4, q.z + 1.5], [q.x - 0.1, 0.34, q.z], 6.5, [q.x - 0.8, 0.7, q.z + 2.5], [q.x - 0.35, 0.8, q.z - 2], 9) } camera(0, true); await secs(0.5); void ui.fade(false, 1200); await secs(0.8); sting('hook', 0.5, 1); void ui.say('Hello? Can you hear me? I am in your lamp!', 3000, 'Neri'); await secs(2.6); hero.root.visible = true
+  fovTo = 0; cam.shot = null; solemn = false; orbit.yaw = cam.yaw = 0; orbit.pitch = cam.pitch = -0.17; open7 = true; warp(-0.35, 0.2, Math.PI); camera(0, true); you.locked = false; let took = false; after(7, () => { if (!took) setGoal('Take the lamp', () => [{ x: H.lamp.position.x, y: 0.85, z: H.lamp.position.z, label: '' }]) }); let far7 = 0; bound = (x, z) => { const a = x - H.lamp.position.x, b = z - H.lamp.position.z, d = Math.hypot(a, b); return d < 17 ? [x, z] : [H.lamp.position.x + (a / d) * 17, H.lamp.position.z + (b / d) * 17] }; await until(() => { if (rushing) return true; const d = Math.hypot(you.x - H.lamp.position.x, you.z - H.lamp.position.z); if (d > 7 && world.time > far7) { far7 = world.time + 7; void ui.say(far7 < 90 && d < 14 ? 'Hey! Take the lamp! I am in it!' : 'It is too dark without the lamp. Come back!', 2600, 'Neri') } if (d < 2.6) at3(new V(H.lamp.position.x, 0.76, H.lamp.position.z), '{hold}take the lamp'); return d < 2.6 && input.tapped('hold') })
+  took = true; maw.gone(); wisp.removeFromParent(); bound = null; H.lamp.visible = false; hero.lantern!.visible = true; hero.lamp = 1; sound.play('light'); sparks.burst(hero.lantern!.position, 30, 0.8, 0.1, 0.5); setGoal(''); if (rushing) { rushing = false; extra = null; H.hill.up = 1; H.hill.lit = 1; for (const f of H.far) { f.up = f.to = f.lit = 1 } if (Q.get('at') === 'wrath') warp(FIELD.x + FIELD.ux * 34, FIELD.z + FIELD.uz * 34); else if (Q.get('at') === 'greed') warp(GORGE.x + GORGE.ux * 52, GORGE.z + GORGE.uz * 52); else warp(-4, -84) } return H
+}
+/** Someone moves over to a place in a moment of their own: down on the step, or up again. */
+async function settle(f: Figure, to: THREE.Vector3, time: number, then?: () => void) { const from = f.pos.clone(), t0 = world.time; if (then) after(0.25, then); await until(() => { const k = smooth(0, 1, (world.time - t0) / time); f.pos.lerpVectors(from, to, k); f.floor = f.ground = f.pos.y; return k >= 1 }) }
+/** The last light goes out of everything at once. */
+function between2(k: number) { const o = world.film.mOut.uniforms; o.ex.value = 0.98 * k; world.sun.intensity = 2.6 * k }
+let goadAt = () => ''
+let goldAt: () => [number, number] | null = () => null
+let hillState: () => Record<string, unknown> = () => ({})
+/** One of the seven. It lives in its own place, it can be beaten in any order, and it falls once. */
+interface Beast { name: string; tick: (dt: number) => void; won: () => boolean; fall: () => Promise<void>; done: boolean }
+const neri = (t: string, ms = 3200) => void ui.say(t, ms, 'Neri')
+/** The valley, open from the start. The sky is the progress bar: every head that falls gives one hour back. */
+/** It stays until you press the button. Nobody runs past the end by accident. */
+let finished = false
+function theEnd(big: string, lines: string[]) {
+  $('cardsmall').textContent = ''; $('cardbig').textContent = big; const b = document.createElement('button'); b.id = 'again7'; b.className = 'main'; b.textContent = 'Play again'; b.onclick = () => location.reload(); const a = Object.assign(document.createElement('a'), { id: 'full7', href: '/?full', textContent: 'Play the full game' }); $('cardlines').replaceChildren(...lines.map((t) => Object.assign(document.createElement('p'), { textContent: t })), b, a); ui.hint(''); ui.hush(); ui.show('card', true); finished = true; input.free(); return until(() => false)
+}
+const forced = new Set<string>() // for the tests: this head falls now
+/** The dragon has no voice. It takes yours. */
+const MINE = 'The dragon, in your voice'
+/** How far the new look goes. What comes after it is only open for testing: ?all */
+const ALL7 = (TEST && !Q.has('stop')) || Q.has('all')
+/** You, your lamp, and the house behind you. This is where the early version stops for now. */
+async function halt() {
+  await until(() => Math.hypot(you.vx, you.vz) < 0.4 || Math.hypot(you.x, you.z) > 34, 7); you.locked = true; solemn = true; setGoal(''); await secs(0.5); const w = hero.yaw, c = Math.cos(w), q = Math.sin(w), x = you.x, z = you.z, y = groundY(x, z), P = (f: number, r: number, h: number): [number, number, number] => [x + q * f + c * r, Math.max(groundY(x + q * f + c * r, z + c * f - q * r) + 0.5, y + h), z + c * f - q * r]
+  shot(P(3.6, 1.5, 1.25), [x, y + 1.35, z], 0.01, P(4.6, 1.9, 1.5), [x, y + 1.5, z], 14); camera(0, true); hero.hold = poseHold = 0.75; void ui.say('There you are! It swallowed me. I am okay.', 3400, 'Neri'); await secs(4.2); void ui.say('It ate the sun too! Seven heads, seven pieces.', 3600, 'Neri'); await secs(4.4)
+  await theEnd('To be continued', ['The first head sleeps under the hill. That part comes next.', `You said “five minutes” ${first.fives === 1 ? 'once' : `${first.fives} times`}, and Neri is still waiting.`])
+}
+async function valley(H: Home) {
+  part = null; open7 = true; let hours = 0, k = 1; const beasts = ALL7 ? [await sloth7(H, () => { k = 0; hours++ }), await greed7(H, () => { k = 0; hours++ }), await wrath7(H, () => { k = 0; hours++ })] : [], base = tick; if (!ALL7) for (const f of H.far) { f.to = 0; f.up = Math.min(f.up, 0.02) } let busy = false
+  tick = (dt) => { base(dt); for (const b of beasts) b.tick(dt); if (!you.locked && !hero.striking && input.tapped('strike')) { hero.strike(); sound.play('swing'); sound.effort('swing') } if (k < 1) { k = Math.min(1, k + dt / 5); H.hour(hours - 1, smooth(0, 1, k)) } }
+  // what happened, and what to do, in her words. She keeps talking while you walk
+  const x0 = you.x, z0 = you.z; void (async () => {
+    // the first steps outside belong to the picture and its name. Nothing else is on it, once
+    await until(() => Math.hypot(you.x - x0, you.z - z0) > 5.5 || busy, 40); if (!busy && Math.hypot(you.x, you.z) < 60) { document.body.classList.add('clean'); $('name').classList.add('on'); await secs(4.2); $('name').classList.remove('on'); await secs(0.9); document.body.classList.remove('clean') }
+    if (!ALL7) return void halt()
+    setGoal('Go up the hill, to the lights'); for (const [t, ms] of [['There you are! It swallowed me. I am okay.', 3400], ['It smells terrible in here.', 2400], ['It ate the sun too! Seven heads, seven pieces. We need them back.', 4600], ['Start with the hill. That head is asleep.', 3200]] as const) { if (busy || Math.hypot(you.x - x0, you.z - z0) > 92) return; await ui.say(t, ms, 'Neri'); await secs(0.7) } })()
+  const nap7 = new Set<string>(), old7 = tick; tick = (dt) => { old7(dt); if (!busy) for (const f of H.far) if (!beasts.some((b) => b.name === f.name) && !nap7.has(f.name)) { const p = f.u.foot.value as THREE.Vector3; if (Math.hypot(you.x - p.x, you.z - p.z) < 95) { nap7.add(f.name); neri('This one is not awake yet. Go to another light.', 3600) } } }
+  for (;;) {
+    const down7 = (q: Beast) => !q.done && (q.won() || forced.has(q.name)); await until(() => beasts.some(down7)); const b = beasts.find(down7)!; b.done = busy = true; await b.fall(); busy = false
+    const left = beasts.filter((q) => !q.done).length; if (!left) break; await secs(1.2); neri(!beasts[0].done ? 'Now the hill with the church. That head is asleep.' : !beasts[1].done ? 'It came down here. Go over the bridge!' : 'Careful. The red one is angry.', 4200)
+  }
+  await secs(2.5); setGoal(''); you.locked = true; solemn = true; await theEnd('Four heads are still up there', ['They are not built yet. This is an early version of the game.', `You said “five minutes” ${first.fives === 1 ? 'once' : `${first.fives} times`}. Three heads fell, and Neri is still waiting.`, 'Thank you for playing. Come back soon.'])
+}
+/** Sloth: the hill. Never stop, five small steps, and the bell beside its ear. */
+async function sloth7(H: Home, hour: () => void): Promise<Beast> {
+  const hx = H.hill.at.x, hz = H.hill.at.z, L = (x: number, z: number): [number, number] => [hx + x, hz + z], say = (t: string, ms = 3200) => void ui.say(t, ms, 'Neri'), own = (t: string, ms = 3400) => void ui.say(t, ms, MINE)
+  houses.push({ x: hx + 1.6, z: hz + 5, w: 4.4, d: 4.4 }, { x: hx + 7, z: hz + 2, w: 7, d: 13 }); H.hill.breath = 0.3
+  const steps = given.steps.length === 5 ? given.steps : oracle.NOTHING.steps, at5 = [[20, 78], [24, 52], [-8, 40], [-20, 22], [-4, 13.4]] as const, st = steps.map((t, i) => { const q = mkStone(t, ...L(at5[i][0], at5[i][1])); q.hp = 2; solid(q.x, q.z, 1.2, () => wide(q)); const back = q.g.children[1].clone(); back.rotation.y = Math.PI; back.position.z = -0.36; q.g.add(back); return q }), lights = st.map((q) => { const b = beacon('#ff9d4a'); b.position.set(q.x, Hill.top(q.x - hx, q.z - hz) + 1, q.z); world.scene.add(b); return b }), last = beacon('#ffd9a0'); last.position.set(hx + 1.6, Hill.top(1.6, 9.3) + 1, hz + 9.3); last.visible = false; world.scene.add(last)
+  // people who sat down. Each of them behind a rock, out of the wind, beside a fire
+  const nook = [[13, 81], [29, 68], [15, 47], [-12, 33], [-19, 15]].map(([x, z]) => { const d = Math.hypot(x, z), ux = x / d, uz = z / d; return { x, z, ux, uz, rx: x - ux * 2.3, rz: z - uz * 2.3 } }), spots = nook.map((n) => [n.x + n.uz * 0.75, n.z - n.ux * 0.75, Math.atan2(-n.uz, n.ux)] as const), kn = await sets.Kneelers.make(spots.map(([x, z, r]) => [x, Hill.top(x, z) - 0.05, z, r, 1]), '#6f7680', 0.8); kn.group.userData.moves = true; H.hill.g.add(kn.group)
+  const boulder = many(rockGeo(0), rockMat(0), nook.map((n, i) => at(n.rx, Hill.top(n.rx, n.rz) + 0.05, n.rz, Math.atan2(n.ux, n.uz) + (i % 2) * 0.2, [2.4, 3.3, 1.75]))); boulder.userData.moves = true; H.hill.g.add(boulder); for (const n of nook) solid(hx + n.rx, hz + n.rz, 1.5)
+  const fires = nook.map((n, i) => { const g = new THREE.Group(), f = flame(0.9, 6), x = n.x - n.uz * 0.7, z = n.z + n.ux * 0.7; f.position.y = 0.4; g.add(f); if (i % 2) { const l = new THREE.PointLight('#ff9a48', 60, 20, 1.6); l.position.y = 1.1; g.add(l) } g.position.set(x, Hill.top(x, z), z); H.hill.g.add(g); return g })
+  const WORDS = ['I only sat down for five minutes.', 'It is warm, if you do not move.', 'Wake me up later.', 'I was nearly at the top.', 'It is a nice hill. It is so quiet.'], heard = new Set<number>(), CHEER = ['One! Four to go.', 'Two! You sound closer.', 'Three! Two to go.', 'Four! One more!', 'Five! Now wake it up! Ring the bell!']
+  let drowse = 0, broke = 0, rings = 0, pull = 0, asleep = false, warned = false, foot = false, gust = 9, breath = 0, called = 0, best = 0, bestT = 0, nag = -99, slide = -9, tumbles = 0, leaps = 0, shelters = 0, awake = false, told = 0, told2 = false, aim7 = '', cold = 0, bellCam = false
+  let sung = -99; const frost = $('frost'), onHill = () => Hill.top(you.x - hx, you.z - hz) > 3.2
+  const wave = new Wave(H.hill); let front = 0, spray = 0, after2: null | ((dt: number) => void) = null
+  /** Is there something big between you and the top? A rock, a stone that still stands, the church. */
+  const lee = () => { const x = you.x - hx, z = you.z - hz, d = Math.hypot(x, z) || 1, ux = x / d, uz = z / d; if (d < 13) return true; const hid = (a: number, b: number, r: number) => { const k = a * ux + b * uz, off = Math.abs(a * uz - b * ux); return k < d + 0.6 && d - k < r + 4.6 && off < r + 0.9 }; return nook.some((n) => hid(n.rx, n.rz, 1.9)) || st.some((q) => wide(q) && hid(q.x - hx, q.z - hz, 1.6)) }
+  hillState = () => ({ R: wave.R, on: wave.on, breath, gust, drowse, broke, tumbles, leaps, shelters, lee: lee(), d: Math.hypot(you.x - hx, you.z - hz), y: you.y })
+  /** You stopped. The snow is warm, and one of the small steps grows back. */
+  const nap = async () => { asleep = true; you.locked = true; hero.bow = 1; own('Just five minutes.', 2600); await secs(1.6); await ui.fade(true, 1100); const q = st.filter((n) => n.dead).pop(); if (q) { q.dead = false; q.hp = 2; q.hit = 0; q.up = 0; q.to = 1; broke-- } const [x, z] = L(14, 96); warp(x, z); hero.bow = 0; drowse = cold = 0; frost.style.opacity = '0'; await secs(0.9); void ui.fade(false, 1200); say('Wake up! You stopped.', 3200); wave.hide(); breath = 0; gust = 4; you.locked = false; asleep = false; music({ unlit: 0.36 }, { fade: 2 }) }
+  const go = (dt: number) => {
+    kn.tick(dt); after2?.(dt); if (Math.hypot(you.x - hx, you.z - hz) > 135 && !wave.on) return; const v = Math.hypot(you.vx, you.vz), here = onHill() && !awake; let near: Stone | null = null
+    for (const q of st) if (stand(q, dt)) near = q
+    if (near && !you.locked) { const n = near as Stone; at3(new V(n.x, groundY(n.x, n.z) + 0.35, n.z), '{hit}click to break it out'); if (input.tapped('strike') && !hero.striking) { if (v > 6.4) n.hp = 1; chip(n, () => { broke++; drowse = 0; const b = H.hill.bellAt(); H.shards.throw(new V(n.x, groundY(n.x, n.z) + 2, n.z), () => b, 1.6, 9, 0.9, () => { sound.play('bell'); sparks.burst(b, 30, 2, 0.4) }); say(`“${n.text}.” ${CHEER[Math.min(4, broke - 1)]}`, 4200); H.hill.breath = 0.3 + broke * 0.06 }) } }
+    if (!foot && here) { foot = true; music({ unlit: 0.36 }, { fade: 4 }); bestT = world.time; void (async () => { for (const [t, ms] of [['Brr. I know this hill.', 2000], ['See the lights? Your five small steps are frozen in there. Break them out!', 4200], ['And do not stop. The snow makes you sleep.', 3200]] as const) { if (awake || broke > 1) return; await ui.say(t, ms, 'Neri'); await secs(0.3) } })() }
+    const goal7 = awake ? '' : here ? (broke >= 5 ? 'Ring the bell, right beside its ear' : `Break out your five small steps: ${broke} of 5`) : ''; if (goal7 !== aim7) { aim7 = goal7; setGoal(goal7) }
+    // warmer, colder
+    if (here && !you.locked && world.time - bestT > 7) { let e = 1e9; const [bx, bz] = L(1.6, 9.3); if (broke >= 5) e = Math.hypot(you.x - bx, you.z - bz); else for (const q of st) if (!q.dead) e = Math.min(e, Math.hypot(you.x - q.x, you.z - q.z)); if (best && e > 14 && !wave.on && Math.abs(best - e) > 5) say(e < best ? 'Warmer!' : 'Colder! Turn around!', 1500); best = e; bestT = world.time }
+    // standing still is warm
+    if (here && !you.locked) { const ax = input.axis(), still = v < 0.9 && !hero.striking && Math.hypot(ax.x, ax.y) < 0.2; drowse = still ? Math.min(1, drowse + dt / (nook.some((n) => Math.hypot(you.x - hx - n.x, you.z - hz - n.z) < 3) ? 4.2 : 7)) : Math.max(0, drowse - dt / 1.3); if (drowse > 0.28 && told === 0) { told = 1; if (world.time - sung > 14) { sung = world.time; own('Sit down. You earned it.') } } if (drowse < 0.05) told = 0; if (drowse > 0.6 && !warned) { warned = true; if (world.time - nag > 20) { nag = world.time; say('Hey! Do not stand still!', 2200) } } if (drowse < 0.1) warned = false; if (drowse >= 1 && !asleep) void nap() }
+    if (!awake) { cold = Math.max(0, cold - dt / 34); const chill = Math.max(drowse, cold * 0.86); frost.style.opacity = String(asleep ? 1 : chill ** 1.4 * 0.95); hero.cover(here ? chill : 0); if (cold >= 1 && slide <= 0 && !asleep && !you.locked && you.stun <= 0) { cold = 0; void nap() } }
+    // it breathes in, and then it breathes out: a wave of snow. Hide behind something, or jump. Behind the rocks it is warm
+    H.hill.breath = damp(H.hill.breath, breath > 0 ? 1.1 : 0.3 + broke * 0.05, 2, dt)
+    if (here && (!wave.on || wave.R > Math.hypot(you.x - hx, you.z - hz) + 9) && breath <= 0) { if (!$('line').classList.contains('on') || gust > 1) gust -= dt; if (gust < 0) { breath = tumbles + leaps + shelters ? 1.7 : 3; sound.play('rise'); if (!(tumbles + leaps + shelters)) say('The hill breathes in. When the snow comes, jump!', 3400) } }
+    if (breath > 0) { breath -= dt; const dx = you.x - hx, dz = you.z - hz, d = Math.hypot(dx, dz) || 1; for (let i = 0; i < 2; i++) { const a = rand(-14, 14), b = rand(-6, 12), x = you.x - (dx / d) * b + (dz / d) * a, z = you.z - (dz / d) * b - (dx / d) * a; dust.burst(new V(x, groundY(x, z) + rand(0.1, 0.7), z), 1, 0.5, 0.5, 0.1) } world.shake = Math.max(world.shake, 0.22); if (breath <= 0) { wave.go(); front = Wave.FROM; gust = rand(2.4, 4); sound.play('thunder') } }
+    wave.tick(dt, hero.pos); H.hill.you.copy(hero.pos); lights.forEach((b, i) => { b.visible = !st[i].dead && !awake }); last.visible = broke >= 5 && !awake
+    if (wave.on) { const dx = you.x - hx, dz = you.z - hz, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d; if (Math.abs(d - wave.R) < 26) { world.shake = Math.max(world.shake, 0.42 * (1 - Math.abs(d - wave.R) / 26)); spray += dt * 90; while (spray > 1) { spray--; const a = Math.atan2(ux, uz) + rand(-0.32, 0.32), x = hx + Math.sin(a) * (wave.R + 0.6), z = hz + Math.cos(a) * (wave.R + 0.6); dust.burst(new V(x, groundY(x, z) + rand(0.4, 1.7), z), 1, 1.6, 0.9, 0.3) } }
+      if (here && called < 4 && front < d - 9.5 && wave.R >= d - 9.5 && !you.locked) { called++; say('Jump!', 900) }
+      if (front < d && wave.R >= d && here && d > 13) { if (you.y > 0.3) { leaps++; drowse = Math.max(0, drowse - 0.35); sound.play('swing'); sound.play('coin', 7 + (leaps % 5)); if (leaps % 3 === 1) say(['Ha! Right over it!', 'Yes! Again!', 'You are good at this!'][Math.floor(leaps / 3) % 3], 1500) } else if (lee()) { shelters++; drowse = Math.min(0.95, drowse + 0.1); if (shelters === 1) say('Good. Now come out of there. It is too warm.', 3200); else if (world.time - sung > 14) { sung = world.time; own('Stay here. It is warm behind the rock.') } } else if (!you.locked && slide <= -1) { tumbles++; cold += 0.42; slide = 1.15; you.stun = 1.35; hero.bow = 0.9; world.shake = 1; sound.play('hurt'); sound.effort('hurt'); bits.burst(hero.pos.clone().setY(hero.pos.y + 0.8), 24, 0.12, 4); if (tumbles === 1) after(1.5, () => say('Ow, cold! Three times, and you fall asleep. Press Space when it is close!', 3800)); else if (cold > 0.8 && cold < 1) after(1.5, () => say('You are so cold! One more and you fall asleep!', 3200)) } }
+      front = wave.R }
+    if (slide <= 0) slide -= dt; if (slide > 0) { slide -= dt; const dx = you.x - hx, dz = you.z - hz, d = Math.hypot(dx, dz) || 1, k = 11.5 * Math.min(1, slide / 0.7); you.vx = (dx / d) * k; you.vz = (dz / d) * k; if (Math.random() < dt * 50) dust.burst(hero.pos.clone(), 3, 1.4, 0.5, 0.3); if (slide <= 0) hero.bow = 0 }
+    if (here || wave.on) wind.set(1.6 + (breath > 0 ? -3 : 0) + (wave.on ? 3 : 0), 0, 1.2 + (breath > 0 ? -4 : 0) + (wave.on ? 5 : 0))
+    spots.forEach(([x, z], i) => { if (!heard.has(i) && Math.hypot(you.x - hx - x, you.z - hz - z) < 4.2) { heard.add(i); void ui.say(WORDS[i], 2800, 'Someone in the snow') } }); for (const f of fires) if (f.children[1]) (f.children[1] as THREE.PointLight).intensity = 55 + 10 * Math.sin(world.time * 9 + f.position.x)
+    // the bell
+    if (!awake && broke < 5 && !you.locked && Math.hypot(you.x - hx - 1.6, you.z - hz - 9.3) < 3) { at3(new V(hx + 1.6, groundY(hx + 1.6, hz + 9.3) + 2.2, hz + 9.3), broke === 4 ? 'Frozen. One stone still stands' : `Frozen. ${['Five', 'Four', 'Three', 'Two'][broke]} stones still stand`); if (!told2) { told2 = true; say('The bell is frozen too! First the five small steps. Look for the lights.', 3800) } }
+    if (!awake && broke >= 5 && !you.locked) { const [x, z] = L(1.6, 9.3), d = Math.hypot(you.x - x, you.z - z); if (d < 3) { const y = groundY(x, z), on = input.held.has('hold'); at3(new V(x, y + 2.2, z), pull > 0 ? 'Keep pulling' : '{hold}hold to pull the rope'); if (on) { if (!bellCam) { bellCam = true; shot([x - 6.4, y + 1.5, z + 6.6], [x - 0.3, y + 3.7, z - 0.4], 0, undefined, undefined, 3.2) } hero.yawTo = Math.PI; drowse = 0; pull += dt; const k = clamp(pull / 0.75); poseHold = 0.95 * (1 - k * k); hero.bow = 0.75 * k * k; H.hill.tug = k * k; if (pull > 0.75) { pull = -0.5; rings++; H.hill.swing = 1; sound.play('bell'); world.shake = 0.35 + rings * 0.3; if (rings === 1) say('Again!', 1500); if (rings === 2) sound.play('rise') } } else { pull = Math.max(0, pull - dt * 2); poseHold = 0 } if (!on || pull < 0) { hero.bow = damp(hero.bow, 0, 7, dt); H.hill.tug = damp(H.hill.tug, 0, 9, dt) } if (!on && bellCam) { bellCam = false; cam.shot = null } } else { poseHold = 0; if (bellCam) { bellCam = false; cam.shot = null; hero.bow = 0 } } }
+  }
+  const fall = async () => {
+  awake = true; frost.style.opacity = '0'; hero.cover(0); wave.hide(); breath = 0; slide = -9; last.visible = false; poseHold = 0; you.locked = true; setGoal(''); ui.hush(); shatter.hide(); drowse = 0; hush(1.5); solemn = true; setGoal('')
+  // it wakes up. That is what beats it
+  hero.bow = 0; H.hill.tug = 0; shot([hx + 30, 7, hz + 150], [hx + 2, 22, hz + 30], 6, [hx + 25, 6, hz + 141], [hx + 2, 21, hz + 30], 9); camera(0, true); H.hill.breath = 0; H.hill.lid = 0.13; H.hill.seer.wake = 1; await secs(0.5); H.hill.open = 0.95; world.shake = 0.9; sound.play('thunder'); sting('hook', 0.8, 0.7); await secs(1.3); own('Five more minutes.', 1900); await secs(1.9); void ui.say('No.', 1300, 'Neri'); await secs(0.4); H.hill.open = 1.1; await secs(0.7)
+  let snow = 0.95, jolt = 0, rung = -9; const t0 = world.time, foot7 = (n: number) => { for (let i = 0; i < n; i++) dust.burst(new V(hx + rand(-80, 80), H.hill.y(hx, hz) - rand(12, 34), hz + rand(30, 84)), 6, 9, 5, 0.9) }
+  H.hill.crash(rockGeo(1, 1), rockMat(1), (k) => { if (world.time - rung > 0.35) { rung = world.time; sound.play('bell'); if (k > 0.4) dust.burst(H.hill.bellAt(), 14, 3, 1) } }, (k) => { sound.play('stone'); world.shake = Math.max(world.shake, k); dust.burst(H.hill.spire.getWorldPosition(new V()), 30, 6, 3) }); for (const q of st) q.dead = true; shatter.g.visible = false; prints.clear(); wave.tall = 3.6; wave.fast = 2.5; wave.end = 158; H.hill.lit = 0; H.hill.open = 0; after(2.5, () => { H.hill.seer.wake = 0 }); bits.burst(H.hill.eye.getWorldPosition(new V()).add(new V(0, 4, 4)), 30, 0.9, 9, 5)
+  after2 = (dt) => { const t = world.time - t0; if (t > 15) after2 = null; snow = damp(snow, 0.12, 0.8, dt); H.hill.snow(snow); if (jolt < 3 && t > jolt * 0.6) { H.hill.dropTo = [5, 11, 18.6][jolt++]; world.shake = 1.5; sound.play('thunder'); sound.play('break'); impact(0.05, 0.7); foot7(14); if (jolt === 2) wave.go() } if (t < 4.5) { world.shake = Math.max(world.shake, 0.6 * (1 - t / 5)); foot7(1) } }
+  // the snow runs over the eye of the camera, and when it is white no more, the light is there
+  await until(() => wave.R > 139, 6); ui.flash('light'); sound.play('puff'); await secs(0.25); wave.hide(); wave.tall = wave.fast = 1; wave.end = Wave.END; const e7 = new V(hx + 14, 0, hz + 92); e7.y = groundY(e7.x, e7.z) + 0.5; sparks.burst(e7, 60, 4, 1, 1.2); await sunUp(H, [e7, e7.clone().add(new V(2, 5, 10)), e7.clone().add(new V(12, 14, 20))], [hx + 25, 6, hz + 141], hour); kn.spots.forEach((_, i) => kn.stand(i, true))
+  H.hill.breath = 0; if (awake7.has('Greed')) { await ride(H); return } solemn = false; const [x, z] = L(3, 12); warp(x, z, 0); cam.shot = null; orbit.yaw = cam.yaw = Math.PI; camera(0, true); you.locked = false; H.hill.breath = 0
+  }
+  return { name: 'Sloth', tick: go, won: () => rings >= 3, fall, done: false }
+}
+
+/** Greed: gold sticks to you and makes you slow. It bites, and while its mouth lies open you throw everything in. It cannot stop swallowing. */
+async function greed7(H: Home, hour: () => void): Promise<Beast> {
+  const { x: cx, z: cz, P, R, y: gy, ux, uz } = GORGE, S = (a: number, b: number): [number, number] => [cx + ux * a + uz * b, cz + uz * a - ux * b], NEED = 38, BITE = 3.2
+  world.scene.add(gorge()); const [bx, bz] = S(-P - 12, 0), chest = new Chest(new V(bx, -44, bz)); world.scene.add(chest.g); const gold = new Gold(150, () => gy); world.scene.add(gold.m)
+  const card7 = H.far.find((f) => f.name === 'Greed')!, ring = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffb040').multiplyScalar(1.6), transparent: true, opacity: 0, depthWrite: false })), blot = new THREE.Mesh(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0, depthWrite: false })); ring.position.y = gy + 0.06; blot.position.y = gy + 0.04; ring.renderOrder = blot.renderOrder = 2; ring.userData.moves = blot.userData.moves = true; world.scene.add(blot, ring)
+  let mode: 'sleep' | 'rise' | 'idle' | 'wind' | 'strike' | 'rest' | 'lift' | 'spit' | 'gone' = 'sleep', t = 0, held = 0, fed = 0, onWay = 0, slide = 0, sx = 0, sz = 0, tx = 0, tz = 0, bites = 0, swings = 0, falls = 0, seen = false, over = false, fell = false, spits = 0, chime = 0, sung = -99, close7 = false, goal8 = -1, combo = 0, threw = -99, drop = 0
+  const at0 = new V(), from = new V(), aim = new V(), told = new Set<string>(), once = (k: string, f: () => void) => { if (!told.has(k)) { told.add(k); f() } }, body = [0.12, 0.45, 0.8].map(() => { const q = { x: 0, z: 0, r: 2.7, on: () => mode === 'rest' }; posts.push(q); return q })
+  chest.at.set(bx, -30, bz); chest.g.visible = false; const shine = beacon('#ffb03c'); shine.position.set(cx, gy, cz); shine.scale.set(3, 0.7, 1); world.scene.add(shine); const lure = new THREE.PointLight('#ffb03c', 500, 60, 1.5); lure.position.set(S(P + 8, 0)[0], -3, S(P + 8, 0)[1]); world.scene.add(lure)
+  /** Gold lies on the way in and all over the rock. */
+  const scatter = (n: number) => { for (let i = 0; i < n; i++) { const a = rand(0, 6.283), d = Math.sqrt(Math.random()) * (P - 2.5); gold.lay(cx + Math.sin(a) * d, cz + Math.cos(a) * d) } }
+  for (let i = 0; i < 5; i++) gold.lay(...S(P + 3 + i * 3.8, 0.7 * Math.sin(i * 1.9))); scatter(16); carry7 = (n) => { held = Math.min(12, held + n) }
+  const old = bound; bound = (x, z, ox, oz) => { const d = Math.hypot(x - cx, z - cz); if (d > R + 1.4 || d < P - 0.5 || onBridge(x, z) || slide > 0 || (you.y > 0.35 && Math.hypot(ox - cx, oz - cz) < P + 1.5) || fell) return old ? old(x, z, ox, oz) : [x, z]; const o = Math.hypot(ox - cx, oz - cz); if (onBridge(ox, oz)) { const a = (x - cx) * ux + (z - cz) * uz, b = (x - cx) * uz - (z - cz) * ux; return S(a, clamp(b, -1.5, 1.5)) } const q = o > (P + R) / 2 ? R + 1.45 : P - 0.55; return [cx + ((x - cx) / d) * q, cz + ((z - cz) / d) * q] }
+  const face = (x: number, z: number) => Math.atan2(x - chest.at.x, z - chest.at.z), turn = (a: number, b: number, k: number, dt: number) => a + turnBy(b - a) * (1 - Math.exp(-k * dt)), to = (m: typeof mode, s: number) => { mode = m; t = s; from.copy(chest.at) }
+  /** It got you. Everything you carry flies out of your arms, and you fly too. */
+  const bitten = () => { bites++; const n = held; held = 0; for (let i = 0; i < n; i++) { const a = rand(0, 6.283), d = Math.sqrt(Math.random()) * (P - 3); gold.spill(hero.pos.clone().setY(gy + 1.2), cx + Math.sin(a) * d, cz + Math.cos(a) * d, 0.9, 4) } const dx = you.x - tx, dz = you.z - tz, d = Math.hypot(dx, dz) || 1; sx = d < 0.4 ? ux : dx / d; sz = d < 0.4 ? uz : dz / d; slide = 0.85; you.stun = 1.2; hero.bow = 0.9; world.shake = 1.4; sound.play('hurt'); sound.effort('hurt'); ui.flash('hurt'); if (bites === 1) after(1.4, () => neri('Ow! Watch the ring on the ground, and get out of it!', 3400)) }
+  /** Over the edge. The wind carries you up again, on the side you came from. */
+  const lost = async () => { fell = true; you.locked = true; falls++; sound.play('fade'); sound.effort('hurt'); you.vx *= 0.6; you.vz *= 0.6; drop = 0.001; hero.play('fall', { from: 0.05, to: 0.5, speed: 0.5, hold: true, fade: 0.15 }); shot(world.cam.position.toArray() as [number, number, number], [you.x, gy, you.z], 0, undefined, undefined, 6); cam.shot!.l = hero.pos; await secs(0.85); await ui.fade(true, 320, false); drop = 0; hero.release(0.01); cam.shot = null; held = 0; const [x, z] = S(R + 6, 0); warp(x, z); hero.bow = 0; slide = 0; you.stun = 0; to('idle', 2.5); await secs(0.7); void ui.fade(false, 700); neri(falls === 1 ? 'You fell! Are you okay? Stay on this side of the stones.' : 'Again? Stay in the middle!', 3200); you.locked = false; fell = false }
+  const go = (dt: number) => {
+    const d = Math.hypot(you.x - cx, you.z - cz); gold.tick(dt, world.time); if (drop > 0) { drop += dt; hero.pos.y = gy - 9 * drop * drop; hero.floor = hero.ground = hero.pos.y } if (over) { if (chest.g.visible) chest.tick(world.time); return }
+    if (d < 78 && !seen) { seen = true; card7.to = 0; card7.speed = 1.6; card7.lit = 0; sound.play('rise'); world.shake = Math.max(world.shake, 0.4); neri('Coins. Can you hear them?', 2600) } else if (d > 125 && seen && mode === 'sleep') { seen = false; card7.to = 1; card7.lit = 1 }
+    if (d > 130 && !riding) { if (held) { held = 0; ui.meter('', null) } return }
+    chime -= dt; if (d < 70 && chime < 0) { chime = rand(0.3, 1.6); sound.play('coin', Math.floor(rand(0, 9))) }
+    // the eye goes further back here: the thing is nine metres long, and it is always in the picture
+    const near7 = d < P + 5; if (near7 !== close7) { close7 = near7; watch = near7 ? () => (mode === 'rise' ? { x: chest.at.x, z: chest.at.z, slack: 0.5 } : null) : null } cam.dist = damp(cam.dist, near7 ? 8.2 : EYE.dist, 1.8, dt); cam.high = damp(cam.high, near7 ? 3.4 : EYE.high, 1.8, dt); cam.aim = damp(cam.aim, near7 ? 2.5 : EYE.aim, 1.8, dt)
+    // gold sticks to you
+    const rock7 = d < P; for (const q of gold.c) if (q.s === 'ground' && !q.safe && Math.hypot(q.p.x - you.x, q.p.z - you.z) < 1.7 && you.stun <= 0 && !you.locked) { onWay++; gold.lift(q, () => hero.pos.clone().setY(hero.pos.y + 1.1), 0.17, 0.4, () => { onWay--; held++; sound.play('coin', held) }) }
+    if (held) { ui.meter('You carry', held / 40, held === 1 ? '1 coin' : `${held} coins`); once('take', () => void ui.say('Take it. It is yours.', 2800, MINE)); if (held > 13) once('slow', () => neri('Why are you walking like grandpa? It is the gold!', 3400)) } else ui.meter('', null)
+    you.heavy = damp(you.heavy, clamp(held / 36), 5, dt); if (slide <= 0 && !fell && d < R + 3) hero.bow = you.heavy * 0.42
+    if (d < R + 12) once('edge', () => { neri('One bridge. Do not look down.', 2600); setGoal('Go over the bridge') })
+    // the head
+    const F = clamp(fed / NEED), lat = clamp((you.x - cx) * uz - (you.z - cz) * ux, -9, 9), [ix, iz] = S(-P - 3.5, lat * 0.75), high = 9.5 - 5.6 * F; t -= dt; chest.full = damp(chest.full, F, 2, dt); let open = 0.16, k = 3
+    if (mode === 'sleep') { if (d < P + 6) { chest.g.visible = true; shine.visible = false; lure.intensity = 160; to('rise', 2.4); sound.play('thunder'); sting('hook', 0.7, 0.8); world.shake = 1; music({ unlit: 0.5 }, { fade: 2 }) } else return }
+    const p = chest.at
+    if (mode === 'rise') { const q = smooth(0, 1, 1 - t / 2.4); p.set(ix, -30 + (high + 30) * q, iz); chest.yaw = face(you.x, you.z); chest.pitch = damp(chest.pitch, 0.3, 3, dt); open = q > 0.8 ? 0.9 : 0.1; world.shake = Math.max(world.shake, 0.4); if (t <= 0) { to('idle', 1.2); sound.play('break') } }
+    else if (mode === 'idle' || mode === 'spit') { p.x = damp(p.x, ix, 2.4 - F, dt); p.z = damp(p.z, iz, 2.4 - F, dt); p.y = damp(p.y, high + Math.sin(world.time * 1.1) * 0.5, 2.6 - 1.2 * F, dt); chest.yaw = turn(chest.yaw, face(you.x, you.z), 3, dt); chest.pitch = damp(chest.pitch, Math.atan2(p.y - 1, Math.hypot(p.x - you.x, p.z - you.z)) * 0.8, 3, dt)
+      if (mode === 'spit') { open = 0.75; if (spits > 0 && t < spits * 0.09) { spits--; const a = rand(0, 6.283), q = Math.sqrt(Math.random()) * (P - 2.5); gold.spill(chest.mouth(), cx + Math.sin(a) * q, cz + Math.cos(a) * q, 0.9, 5); sound.play('drop', spits) } if (t < -0.6) to('idle', 0.7) }
+      else if (t < 0 && rock7 && !you.locked) { if (gold.count('ground') + held < 12) { spits = 14; to('spit', 1.5); once('lure', () => void ui.say('There is more. There is always more.', 3000, MINE)) } else { to('wind', swings ? 1.15 - 0.2 * F : 1.7); swings++; combo = F >= 0.5 ? 2 : 0; if (combo) once('angry', () => neri('Three bites now! Keep running!', 2600)); sound.play('warn'); once('bite', () => neri('It is going to bite! Run!', 2400)) } } }
+    else if (mode === 'wind') { const q = 1 - t / 1.15, ah = Math.hypot(you.x - p.x, you.z - p.z); open = 1; k = 6; if (t > 0.44) { tx = you.x + you.vx * 0.06; tz = you.z + you.vz * 0.06; const e = Math.hypot(tx - cx, tz - cz); if (e > P - 1) { tx = cx + ((tx - cx) / e) * (P - 1); tz = cz + ((tz - cz) / e) * (P - 1) } } at0.set(ix, 0, iz).lerp(aim.set(tx, 0, tz), 0.24); p.x = damp(p.x, at0.x, 4, dt); p.z = damp(p.z, at0.z, 4, dt); p.y = damp(p.y, high + 3.2, 4, dt); chest.yaw = turn(chest.yaw, face(tx, tz), 7, dt); chest.pitch = damp(chest.pitch, 0.55, 5, dt); void ah; const s = BITE * (1.5 - 0.5 * clamp(q)); ring.position.x = blot.position.x = tx; ring.position.z = blot.position.z = tz; ring.scale.setScalar(s); blot.scale.setScalar(BITE); (ring.material as THREE.MeshBasicMaterial).opacity = 0.35 + 0.65 * clamp(q); (blot.material as THREE.MeshBasicMaterial).opacity = 0.42 * clamp(q); if (t <= 0) { const w = chest.yaw; aim.set(tx - Math.sin(w) * Chest.L * 0.55, gy + 2.95, tz - Math.cos(w) * Chest.L * 0.55); to('strike', 0.24) } }
+    else if (mode === 'strike') { const q = clamp(1 - t / 0.24); p.lerpVectors(from, aim, q * q); chest.pitch = damp(chest.pitch, 0.04, 16, dt); open = 1; k = 20; if (t <= 0) { p.copy(aim); chest.pitch = 0.04; to('rest', combo ? 0.32 : 2.6 + F * 1.8); world.shake = 1.1 + F * 0.4; sound.play('stone'); sound.play('break'); dust.burst(new V(tx, gy + 0.3, tz), 60, 4.5, 0.8); body.forEach((b, i) => { const w = [0.12, 0.45, 0.8][i] * Chest.L; b.x = p.x + Math.sin(chest.yaw) * w; b.z = p.z + Math.cos(chest.yaw) * w }); if (Math.hypot(you.x - tx, you.z - tz) < BITE - 0.25 && !you.locked) { bitten(); combo = 0; t = 2.2 } else if (!combo) once('open', () => neri('Its mouth is open! Throw your gold in!', 3400)) } }
+    if (mode === 'rest' || mode === 'spit') { if (mode === 'rest') { open = 1; k = 8 } const m = chest.mouth(aim), e = Math.hypot(you.x - m.x, you.z - m.z); if (e < (mode === 'rest' ? 8 : 15) && !you.locked && you.stun <= 0) { if (held) { at3(m.clone().setY(Math.max(gy + 3.4, m.y - 1)), '{hit}click to throw it in'); if (input.tapped('strike') && !hero.striking) { const n = held; held = 0; threw = world.time; hero.strike(); hero.yawTo = Math.atan2(m.x - you.x, m.z - you.z); sound.play('swing'); t = Math.max(t, 0.9 + n * 0.02); for (let i = 0; i < n; i++) { onWay++; gold.fly(hero.pos.clone().add(new V(rand(-0.4, 0.4), 1.2 + rand(0, 0.5), rand(-0.4, 0.4))), () => chest.mouth().add(new V(0, -0.6, 0)), 0.38 + i * 0.028, 1.4, () => { onWay--; fed++; sound.play('coin', fed); if (fed === NEED >> 1) neri('Look! It can hardly lift its head!', 3000) }) } once('more', () => after(1.6, () => void ui.say('More.', 1800, MINE))) } } else if (mode === 'rest' && input.tapped('strike') && !hero.striking) { hero.strike(); sound.play('guard'); if (world.time - sung > 8 && world.time - threw > 3) { sung = world.time; neri('Do not hit it. Feed it!', 2200) } } }
+      if (mode === 'rest' && t <= 0 && onWay <= 0) { if (combo > 0) { combo--; to('wind', 0.85); swings++; sound.play('warn') } else to('lift', 0.9 + F * 0.9) } }
+    else if (mode === 'lift') { p.x = damp(p.x, ix, 3 - F * 1.4, dt); p.z = damp(p.z, iz, 3 - F * 1.4, dt); p.y = damp(p.y, high, 3 - F * 1.6, dt); chest.pitch = damp(chest.pitch, 0.35, 2, dt); open = 0.3; if (t <= 0) to('idle', rand(0.7, 1.5)) }
+    if (mode !== 'wind') { const r = ring.material as THREE.MeshBasicMaterial, b = blot.material as THREE.MeshBasicMaterial; r.opacity = damp(r.opacity, 0, 12, dt); b.opacity = damp(b.opacity, 0, 6, dt) }
+    chest.open = damp(chest.open, open, k, dt); chest.tick(world.time); if (goal8 !== fed && d < R + 3) { goal8 = fed; setGoal(`Feed the chest until it is full: ${Math.min(fed, NEED)} of ${NEED}`) }
+    if (slide > 0) { slide -= dt; const q = 14 * Math.min(1, slide / 0.5); you.vx = sx * q; you.vz = sz * q; if (slide <= 0) hero.bow = 0 } if (d > P + 0.25 && d < R - 1 && !onBridge(you.x, you.z) && !fell && !riding) void lost()
+  }
+  hillState = ((h) => () => ({ ...h(), g: [mode, +t.toFixed(2), held, fed, bites, falls, gold.count('ground'), +you.x.toFixed(1), +you.z.toFixed(1), +tx.toFixed(1), +tz.toFixed(1)].join(' ') }))(hillState)
+  goldAt = () => { let b: [number, number] | null = null, e = 99; for (const q of gold.c) if (q.s === 'ground') { const d = Math.hypot(q.p.x - you.x, q.p.z - you.z); if (d < e) { e = d; b = [q.p.x, q.p.z] } } return b }
+  const fall = async () => {
+    over = true; awake7.delete('Greed'); setGoal(''); you.locked = true; held = 0; watch = null; cam.dist = EYE.dist; cam.high = EYE.high; cam.aim = EYE.aim; ui.meter('', null); you.heavy = 0; hero.bow = 0; hush(1.5); solemn = true; ui.hush(); bound = old; hero.hold = 0
+    const p = chest.at, V7 = (a: number, b: number, y: number): [number, number, number] => { const [x, z] = S(a, b); return [x, y, z] }, home = new V(...V7(-P + 0.6, 0, gy + 2.95)), s0 = p.clone(), y0 = chest.yaw, w0 = Math.atan2(ux, uz); let e = 0, phase = 0, vy = 0, hit = false
+    shot(V7(-P + 17, 10.5, 2.4), V7(-P + 2, 0.5, 4.2), 5.5, V7(-P + 13.5, 11, 2.0), V7(-P + 0.6, 0.5, 4.6), 9); camera(0, true)
+    const pull = tick; tick = (dt) => { pull(dt); e += dt
+      if (phase === 0) { // it drags itself back to the edge and wants to lift its head. It cannot
+        const q = smooth(0, 0.9, e); p.lerpVectors(s0, home, q); chest.yaw = y0 + turnBy(w0 - y0) * q; const try1 = Math.max(0, Math.sin(clamp((e - 1.1) / 0.95) * Math.PI)), try2 = 0; p.y = home.y + 2.6 * try1 + 1.3 * try2 + (try1 + try2 > 0.05 ? Math.sin(e * 46) * 0.05 : 0); chest.pitch = -0.2 * try1 - 0.12 * try2; chest.open = damp(chest.open, 0.55 + 0.45 * Math.sin(e * 7), 9, dt); chest.full = damp(chest.full, 1.5, 1.4, dt); if (try1 + try2 > 0.1) world.shake = Math.max(world.shake, 0.3) }
+      else { // and then its own weight takes it
+        if (e < 1.25) { const q = (e / 1.25) ** 2; p.set(home.x - ux * 5.4 * q, home.y - 1.1 * q, home.z - uz * 5.4 * q); chest.pitch = -0.5 * q; world.shake = Math.max(world.shake, 0.55); for (let i = 0; i < 3; i++) { const [x, z] = S(-P + 0.4, rand(-3, 3)); sparks.burst(new V(x, gy + 0.2, z), 4, 3, 0.4, 0.4); dust.burst(new V(x, gy + 0.2, z), 3, 2.4, 0.8) } }
+        else if (p.y > -40) { vy += 15 * dt; p.y -= vy * dt; p.x -= ux * 2.2 * dt; p.z -= uz * 2.2 * dt; chest.pitch -= dt * 0.75; chest.open = 1 }
+        else if (!hit) { hit = true; chest.g.visible = false; world.shake = 1.5; sound.play('thunder'); sound.play('plate'); sound.play('break'); ui.flash('warm') } } }
+    // everything that lies around rolls into it. It cannot stop
+    for (const q of gold.c) if (q.s === 'ground') gold.lift(q, () => chest.mouth(), rand(0.5, 2.1), rand(0.3, 1.6), () => sound.play('coin', Math.floor(rand(0, 12))))
+    after(1.1, () => sound.play('rise')); after(2.05, () => { sound.play('stone'); world.shake = 1; dust.burst(home.clone().setY(gy + 0.3), 50, 4, 0.8) })
+    await secs(0.4); void ui.say('More. More. More.', 2300, MINE); await secs(1.95); e = 0; phase = 1; sound.play('crack'); await secs(1.15); sound.play('warn'); shot(V7(-P - 0.4, 4.6, 4.2), V7(-P - 7, 0, -8), 1.3, V7(-P - 1.2, 4.0, 4.0), V7(-P - 8, 0, -34), 8)
+    await until(() => hit, 6); await secs(0.25); await sunUp(H, [new V(...V7(-P - 9, 0, -30)), new V(...V7(-P - 7, 1, -4)), new V(...V7(-P - 8, 4, 17)), new V(...V7(-P + 4, 26, 34))], V7(-P - 0.6, 3.6, 3.4), hour)
+    tick = pull; if (awake7.has('Wrath')) { await thrown(); return } neri('It had everything, and it was still hungry.', 3600); await secs(3); cam.shot = null; solemn = false; you.locked = false
+  }
+  return { name: 'Greed', tick: go, won: () => fed >= NEED && onWay <= 0, fall, done: false }
+}
+
+/** The piece of sun comes out, flies over the whole valley, and the sky gets lighter. The eye follows it. */
+async function sunUp(H: Home, way: THREE.Vector3[], eye: [number, number, number], hour: () => void) {
+  const orb = new THREE.Group(), fire = flame(1.5, 12, '#ffc36a'), lit = new THREE.PointLight('#ffcf8a', 160, 70, 1.4), hx = H.hill.at.x, hz = H.hill.at.z; orb.add(fire, lit); orb.position.copy(way[0]); world.scene.add(orb)
+  const path = new THREE.CatmullRomCurve3([...way, new V(hx + 80, 74, hz + 10), new V(hx, 150, hz - 60)]), t0 = world.time; shot(eye, [way[0].x, way[0].y, way[0].z], 0, undefined, undefined, 5); cam.shot!.l = orb.position
+  const run = tick; tick = (dt) => { run(dt); const q = clamp((world.time - t0) / 3.9), k = q * (0.45 + 0.55 * q); path.getPoint(clamp(k), orb.position); const d = orb.position.distanceTo(world.cam.position); fire.scale.setScalar(1.8 + d * 0.12); lit.intensity = 160 * Math.max(0.2, 1 - q); if (Math.random() < dt * 40) sparks.burst(orb.position, 1, 0.5, 0.1, 0.8) }
+  sound.play('fade'); await secs(1.9); hour(); sound.play('light'); sting('hook', 0.6, 1.1); await secs(1.7); tick = run; orb.removeFromParent(); shot([...world.cam.position.toArray()] as [number, number, number], [hx, 60, hz - 60], 5, [eye[0], eye[1], eye[2]], [hx, 34, hz - 20], 3)
+}
+/** Between two heads you never just walk. First: down the broken hill on the church door, after the gold. */
+let riding = false, carry7: (n: number) => void = () => {}, awake7 = new Set<string>(['Greed', 'Wrath'])
+async function ride(H: Home) {
+  const G = GORGE, B = (a: number, b = 0) => new V(G.x + G.ux * (G.R + a) + G.uz * b, 0, G.z + G.uz * (G.R + a) - G.ux * b), hx = H.hill.at.x, hz = H.hill.at.z, way = new THREE.CatmullRomCurve3([new V(hx + 13, 0, hz + 13), new V(hx + 32, 0, hz + 21), new V(hx + 58, 0, hz + 27), new V(hx + 86, 0, hz + 22), new V(hx + 114, 0, hz + 40), B(25, -2), B(10)], false, 'centripetal'), L = way.getLength(), p = new V(), t7 = new V(), gold = new Gold(90, groundY), rocks: { s: number; o: number; hit: boolean; told: boolean }[] = []
+  // the gold lies in a line that swings from side to side. The rocks lie where it does not
+  for (let i = 0; i < 46; i++) { const s = 20 + i * ((L - 34) / 46), o = 3.4 * Math.sin(s * 0.075); if (i % 12 > 8) continue; way.getPointAt(s / L, p); way.getTangentAt(s / L, t7); gold.lay(p.x - t7.z * o, p.z + t7.x * o); if (i % 12 === 8) rocks.push({ s: s + 9, o: i % 24 === 8 ? 1.4 : -1.4, hit: false, told: false }) } world.scene.add(gold.m)
+  const M = rocks.map((r) => { way.getPointAt(r.s / L, p); way.getTangentAt(r.s / L, t7); const x = p.x - t7.z * r.o, z = p.z + t7.x * r.o; return at(x, groundY(x, z) + 0.15, z, r.s, [2.6, 1.0, 1.0]) }), stones = many(rockGeo(2), rockMat(2), M); stones.userData.moves = true; world.scene.add(stones)
+  const board = new THREE.Group(), wood = scanned('metal_plate_02', { tint: '#4a3524', metal: 0, rough: 1.2, macro: 0.7 }), bar = new THREE.MeshStandardMaterial({ color: '#15120f', roughness: 0.6, metalness: 0.7 }); for (let i = 0; i < 4; i++) { const q = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.09, 2.5 - (i % 3 ? 0 : 0.14)), wood); q.position.x = (i - 1.5) * 0.3; q.castShadow = true; board.add(q) } for (const z of [-0.75, 0.75]) { const q = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.03, 0.14), bar); q.position.set(0, 0.055, z); board.add(q) } board.traverse((q) => { q.userData.moves = true }); world.scene.add(board)
+  let s = 0, o = 0, vo = 0, v = 2, y = 0, vy = 0, air = false, sound7 = 0, got = 0, lean = 0, yaw = 0, over = false; way.getPointAt(0, p); way.getTangentAt(0, t7); y = groundY(p.x, p.z); yaw = Math.atan2(t7.x, t7.z); warp(p.x, p.z, yaw); orbit.yaw = cam.yaw = Math.atan2(-t7.x, -t7.z); orbit.pitch = cam.pitch = 0; cam.shot = null; camera(0, true); solemn = true; riding = true; you.locked = true; hero.offYaw = 0; poseHold = 0.7; fovTo = 9; fovK = 1.6; const run = tick, up7 = new V(), side = new V(), fw = new V(), m4 = new THREE.Matrix4()
+  neri('The church door! Hold on!', 1900); after(2.3, () => neri('Follow the gold!', 2000)); ui.hint('<b>A</b> <b>D</b> steer &nbsp; <b>Space</b> jump')
+  tick = (dt) => { run(dt); gold.tick(dt, world.time); if (over) return
+    const left = L - s, ax = input.axis().x, top = left < 26 ? 4 + 12 * (left / 26) : 18.5; v = v < top ? Math.min(top, v + dt * 9) : damp(v, top, 3, dt); vo = damp(vo, ax * 11, 8, dt); o = clamp(o + vo * dt, -6, 6) * (left < 30 ? Math.exp(-dt * 1.6) : 1); s = Math.min(L, s + v * dt); way.getPointAt(s / L, p); way.getTangentAt(s / L, t7); const x = p.x - t7.z * o, z = p.z + t7.x * o, g = groundY(x, z) + 0.1
+    if (!air) { const was = y; if (input.tapped('jump')) { air = true; vy = 6.4; sound.play('jump') } else if (g < y - 0.16 - v * dt * 0.42) { air = true; vy = 1.2 } else { y = g; void was } } if (air) { vy -= 13 * dt; y += vy * dt; if (y <= g) { y = g; air = false; world.shake = Math.max(world.shake, 0.45); sound.play('puff'); dust.burst(new V(x, g, z), 30, 3, 0.8) } }
+    you.x = x; you.z = z; you.vx = you.vz = you.y = 0; hero.pos.set(x, y + 0.06, z); hero.floor = hero.ground = y + 0.06; hero.vel.set(0, 0, 0); const h = Math.atan2(t7.x - t7.z * (vo / Math.max(6, v)), t7.z + t7.x * (vo / Math.max(6, v))); yaw += turnBy(h - yaw) * (1 - Math.exp(-7 * dt)); hero.yaw = hero.yawTo = yaw - 0.95; lean = damp(lean, vo * 0.035, 7, dt); hero.bow = 0.28 + (air ? 0.12 : 0); orbit.yaw += turnBy(Math.atan2(-t7.x, -t7.z) - orbit.yaw) * (1 - Math.exp(-3.2 * dt)); orbit.idle = 0; cam.dist = damp(cam.dist, 7.4, 2, dt); cam.high = damp(cam.high, 3.1, 2, dt); cam.aim = damp(cam.aim, 1.5, 2, dt)
+    // the door lies on the snow
+    const e = 1.1; fw.set(Math.sin(yaw) * 2 * e, groundY(x + Math.sin(yaw) * e, z + Math.cos(yaw) * e) - groundY(x - Math.sin(yaw) * e, z - Math.cos(yaw) * e), Math.cos(yaw) * 2 * e).normalize(); if (air) fw.y = clamp(vy / v, -0.5, 0.4); fw.normalize(); side.set(fw.z, -lean, -fw.x).normalize(); up7.crossVectors(fw, side).normalize(); side.crossVectors(up7, fw); m4.makeBasis(side, up7, fw); board.quaternion.setFromRotationMatrix(m4); board.position.set(x, y, z)
+    if (!air) { for (let i = 0; i < 2; i++) dust.burst(new V(x - Math.sin(yaw) * 1.1 + rand(-0.6, 0.6), g, z - Math.cos(yaw) * 1.1 + rand(-0.6, 0.6)), 1, 1.8 + v * 0.05, 0.25, 0.7) } sound7 -= dt; if (sound7 < 0 && !air) { sound7 = 0.26; sound.play('puff') }
+    for (const q of gold.c) if (q.s === 'ground' && Math.hypot(q.p.x - x, q.p.z - z) < 1.9 && y - g < 2.2) { got++; const n = got; gold.lift(q, () => hero.pos.clone().setY(hero.pos.y + 1.1), 0.14, 0.4, () => { carry7(1); sound.play('coin', n % 12) }) }
+    for (const r of rocks) if (!r.told && s > r.s - 13) { r.told = true; if (rocks.indexOf(r) < 2) neri('Jump!', 700) } for (const r of rocks) if (!r.hit && s > r.s - 0.4 && s < r.s + 0.9) { if (Math.abs(o - r.o) < 2.3) { r.hit = true; if (y - g > 0.28) { sound.play('swing'); neri('Yes! Over it!', 1200) } else { v *= 0.45; world.shake = 1.1; sound.play('stone'); sound.effort('hurt'); hero.play('blocked', { fade: 0.05 }); bits.burst(new V(x, g + 0.4, z), 14, 0.25, 6); neri('Ow! Jump over the rocks!', 1600) } } }
+    if (s >= L - 0.3) { over = true } }
+  await until(() => over, 24); over = true; ui.hint(''); riding = solemn = false; poseHold = 0; hero.bow = 0; fovTo = 0; tick = (dt) => { run(dt); gold.tick(dt, world.time) }; you.locked = false; orbit.yaw = cam.yaw
+}
+/** Then: out of the gorge, on a fountain of gold, to the red light. */
+async function thrown() {
+  const F = FIELD, a = new V(you.x, groundY(you.x, you.z), you.z), b = new V(F.x + F.ux * (F.R + 15), 0, F.z + F.uz * (F.R + 15)), gold = new Gold(150, groundY), T = 3.7, run = tick; b.y = groundY(b.x, b.z); world.scene.add(gold.m); you.locked = true; riding = true; const [dx, dz] = [b.x - a.x, b.z - a.z], w = Math.atan2(dx, dz); hero.yaw = hero.yawTo = w; orbit.yaw = cam.yaw = w + Math.PI; orbit.pitch = cam.pitch = 0; cam.shot = null; camera(0, true); solemn = true; world.shake = 0.7; sound.play('rise'); neri('What is that noise?', 1500); await secs(1.0)
+  world.shake = 1.7; sound.play('thunder'); sound.play('break'); sound.play('plate'); ui.flash('warm'); sound.effort('hurt'); hero.play('fall', { from: 0.05, to: 0.5, speed: 0.4, hold: true, fade: 0.2 }); for (let i = 0; i < 90; i++) { const r = rand(0, 6.283), d = rand(3, 26); gold.spill(new V(a.x + rand(-2, 2), a.y - 2, a.z + rand(-2, 2)), a.x + dx * rand(0, 0.35) + Math.sin(r) * d, a.z + dz * rand(0, 0.35) + Math.cos(r) * d, rand(1.4, 2.8), rand(12, 34)) } for (let i = 0; i < 24; i++) { const r = rand(0, 6.283), d = rand(2, 9); gold.spill(new V(a.x + rand(-2, 2), a.y, a.z + rand(-2, 2)), b.x + Math.sin(r) * d, b.z + Math.cos(r) * d, T + rand(-0.1, 0.9), rand(26, 38)) }
+  let t = 0; fovTo = 12; fovK = 2; tick = (dt) => { run(dt); gold.tick(dt, world.time); t += dt; const k = clamp(t / T), y = a.y + (b.y - a.y) * k + 4 * 31 * k * (1 - k), roll = Math.sin(t * 2.2) * 0.3; you.x = a.x + dx * k; you.z = a.z + dz * k; you.vx = you.vz = you.y = 0; hero.pos.set(you.x, y, you.z); hero.floor = hero.ground = y; hero.vel.set(0, 0, 0); hero.bow = 0.5 * Math.sin(k * 3) + roll * 0.3; hero.yaw = hero.yawTo = w + roll; cam.dist = damp(cam.dist, 6.4, 2, dt); cam.high = damp(cam.high, 3.4 - 2.2 * (1 - k), 3, dt); cam.aim = damp(cam.aim, 1.6 - 3.2 * k * (1 - k), 3, dt); if (Math.random() < dt * 30) sparks.burst(hero.pos, 1, 0.8, 0.4, 0.4) }
+  after(0.9, () => void ui.say('AAAAAH!', 1500, 'You')); after(2.4, () => neri('You can fly?!', 1300)); await secs(T); tick = (dt) => { run(dt); gold.tick(dt, world.time) }; hero.bow = 0; hero.release(0.05); hero.play('roll', { fade: 0.05, speed: 1.2 }); world.shake = 1.4; sound.play('stone'); sound.effort('hurt'); dust.burst(b, 60, 5, 1); fovTo = 0; impact(0.06, 0.8); await secs(0.8); riding = solemn = false; you.locked = false
+}
+/** Wrath: two burnt heads that lunge in a rhythm. Your lamp, lifted at the right moment, burns them out. Your sword only makes more of them. The last one you beat by doing nothing. */
+async function wrath7(H: Home, hour: () => void): Promise<Beast> {
+  const { x: cx, z: cz, R, ux, uz } = FIELD, S = (a: number, b: number): [number, number] => [cx + ux * a + uz * b, cz + uz * a - ux * b], [bx, bz] = S(-R - 1, 0), far7 = H.far.find((f) => f.name === 'Wrath')!; world.scene.add(field())
+  type Head7 = { h: Helm; m: 'under' | 'rise' | 'idle' | 'aim' | 'lunge' | 'back' | 'stun' | 'dead' | 'face'; t: number; burn: number; need: number; from: THREE.Vector3; to: THREE.Vector3; sign: THREE.Mesh; id: number }
+  const heads: Head7[] = [], names = [...BLAME].sort(() => Math.random() - 0.5), label = (t: string, w = 3.4) => { const m = carved(t, w, w * 0.3, 'rgba(0,0,0,0)', 'rgba(0,0,0,0)', 250); (m.material as THREE.Material).depthWrite = (m.material as THREE.Material).depthTest = false; m.renderOrder = 6; m.visible = false; m.userData.moves = true; world.scene.add(m); return m }, me = label('Me', 3.2)
+  const add = (size: number, need: number, dx: number) => { const h = new Helm(new V(bx + uz * dx, -3, bz - ux * dx), size, heads.length + 1); h.onLand = (p) => { sound.play('drop', Math.floor(rand(0, 5))); sparks.burst(new V(p.x, groundY(p.x, p.z) + 0.2, p.z), 8, 2, 0.1) }; h.at.set(bx, -9 * size, bz); h.g.visible = false; world.scene.add(h.g); const q: Head7 = { h, m: 'under', t: 0, burn: 0, need, from: new V(), to: new V(), sign: label(names[heads.length % names.length]), id: heads.length }; heads.push(q); return q }
+  add(1.5, 4, -1.6); add(1.1, 3, 1.8); const spare = [0.85, 0.8, 0.75].map((s, i) => { const q = add(s, 2, [0, -3.4, 3.4][i]); return q }); heads.length = 2
+  let on = false, seen = false, over = false, next = 2.4, turn = 0, life = 1, raised = -9, was = false, strain = 0, out = 0, good = 0, cuts = 0, struck = false, slide = 0, sx = 0, sz = 0, sung = -99, fell = 0, faceT = 0, faced = false, goal9 = -1, close7 = false, still7 = false, hits = 0
+  const told = new Set<string>(), once = (k: string, f: () => void) => { if (!told.has(k)) { told.add(k); f() } }, alive = () => heads.filter((q) => q.m !== 'dead'), to = (q: Head7, m: Head7['m'], t: number) => { q.m = m; q.t = t; q.from.copy(q.h.at) }, NUM = ['No', 'One', 'Two', 'Three', 'Four', 'Five']
+  const reach = (p: THREE.Vector3) => { const dx = p.x - bx, dz = p.z - bz, d = Math.hypot(dx, dz), M = R * 2 + 3; if (d > M) { p.x = bx + (dx / d) * M; p.z = bz + (dz / d) * M } return p }
+  /** It burns out. It falls, really, and it stays on the ground until the ash takes it. */
+  const dies = (q: Head7) => { to(q, 'dead', 0); q.sign.visible = false; sound.play('rise'); next = Math.max(next, 2.6) }
+  const breaks = (q: Head7, power: number) => { const p = q.h.at.clone(); p.y = groundY(p.x, p.z) + 0.5; q.h.crack(power); world.shake = 1.4 * power; impact(0.09, 0.9); sound.play('thunder'); sound.play('break'); sound.play('stone'); dust.burst(p, 80, 6, 1.2); sparks.burst(p, 90, 9, 0.8, 0.8); bits.burst(p, 26, 0.3, 7) }
+  const parry = (q: Head7) => { good++; q.burn++; const at = hero.lantern!.position; hero.play('blocked', { fade: 0.04 }); sound.play('guard'); sound.play('light'); impact(0.12, 1.2); world.shake = 0.9; sparks.burst(at, 90, 6, 0.6, 0.5); q.h.flare = 1; q.h.heat = 1 - 0.6 * (q.burn / q.need); q.h.swords = Math.round(13 * (1 - 0.62 * (q.burn / q.need))); bits.burst(q.h.at, 20, 0.2, 6); life = Math.min(1, life + 0.12); to(q, 'stun', 1.5)
+    if (q.burn >= q.need) { if (alive().length > 1) dies(q); else { to(q, 'face', 0); faced = true; faceT = 0 } } else if (good === 1) neri('Yes! Your light burns it!', 2400); else if (good === 2) void ui.say('Now hit it!', 2000, MINE) }
+  const hurt = (q: Head7, soft = false) => { hits++; if (!soft) life -= 0.25; const dx = you.x - q.h.at.x, dz = you.z - q.h.at.z, d = Math.hypot(dx, dz) || 1; sx = dx / d; sz = dz / d; slide = soft ? 0.22 : 0.5; hero.play(soft ? 'blocked' : 'hit', { speed: 1.2, fade: 0.05 }); sound.play(soft ? 'guard' : 'hurt'); if (!soft) { you.stun = 0.6; sound.effort('hurt'); ui.flash('hurt'); world.shake = 1.2 } else { strain += 0.55; world.shake = 0.6; if (world.time - sung > 6) { sung = world.time; neri('Too early! Lift it when it jumps!', 2400) } } to(q, 'back', 0.9); if (life <= 0 && !fell) void down() }
+  const down = async () => { fell = 1; you.locked = true; hero.play('fall', { from: 0.2, speed: 1.4, hold: true, fade: 0.15 }); await secs(1.2); await ui.fade(true, 700); const [x, z] = S(R - 2, 0); warp(x, z); hero.release(0.01); life = 1; strain = 0; for (const q of alive()) { to(q, 'idle', 1); q.burn = Math.max(0, q.burn - 1) } next = 3; await secs(0.6); void ui.fade(false, 800); neri('Get up! Watch its eyes. They flash before it jumps.', 3600); you.locked = false; fell = 0 }
+  const cut = (q: Head7) => { cuts++; q.h.flare = 0.6; impact(0.1, 1); world.shake = 1; sound.play('split'); sparks.burst(q.h.at, 60, 5, 0.4); bits.burst(q.h.at, 20, 0.16, 5); const n = spare.shift(); if (n) { heads.push(n); n.h.g.visible = true; n.h.at.copy(q.h.at); to(n, 'rise', 1.3) } ui.call(n ? `You cut it. Now there are ${NUM[alive().length].toLowerCase()}.` : 'You cut it, and it only gets angrier.', 'loud'); after(2.6, () => ui.call('')); if (!n) q.burn = Math.max(0, q.burn - 1); once('cut', () => after(1.2, () => neri('No! Do not cut it! Use the lamp!', 3000))); to(q, 'back', 0.8) }
+  const go = (dt: number) => {
+    const d = Math.hypot(you.x - cx, you.z - cz); if (over) { for (const q of heads) if (q.h.g.visible) pose(q, dt); return }
+    if (d < 92 && !seen) { seen = true; far7.to = 0; far7.speed = 1.6; far7.lit = 0; sound.play('rise'); if (!riding) neri('Careful. That one is angry.', 2800) } else if (d > 140 && seen && !on) { seen = false; far7.to = 1; far7.lit = 1 }
+    if (d > 140) return
+    if (!on) { if (d < R - 1) { on = true; for (const q of heads) { q.h.g.visible = true; to(q, 'rise', 1.8) } sound.play('thunder'); sting('hook', 0.8, 0.8); world.shake = 1; music({ unlit: 0.5 }, { fade: 2 }); after(1.6, () => void ui.say('It started this. Not you.', 2600, MINE)) } else return }
+    const near7 = d < R + 8; if (near7 !== close7) { close7 = near7; watch = near7 ? () => { const l = alive().filter((q) => q.m !== 'under'), a = l.find((q) => q.m === 'aim' || q.m === 'lunge') ?? l[0]; return a ? { x: a.h.at.x, z: a.h.at.z, slack: 0.38 } : null } : null; if (!near7) ui.meter('', null) } if (!faced) { cam.dist = damp(cam.dist, near7 ? 6.6 : EYE.dist, 1.8, dt); cam.high = damp(cam.high, near7 ? 2.7 : EYE.high, 1.8, dt); cam.aim = damp(cam.aim, near7 ? 2.3 : EYE.aim, 1.8, dt) }
+    if (near7 && !faced) ui.meter('Your strength', life)
+    if (near7 && !faced && (goal9 !== good || (good === 0 && !told.has('g')))) { told.add('g'); goal9 = good; setGoal(good < 2 ? 'Lift your lamp when a head jumps at you' : 'Burn both heads with your lamp') } else if (faced && goal9 !== -2) { goal9 = -2; setGoal('') }
+    // the lamp is strong for a moment, not for ever
+    const holding = input.held.has('hold') && !you.locked && out <= 0; if (holding && !was) raised = world.time; was = holding; strain = clamp(strain + (holding ? dt / 1.9 : -dt / 1.1), 0, 1.2); out = Math.max(0, out - dt); if (strain >= 1.1 && out <= 0) { out = 1.3; strain = 0.5; input.held.delete('hold'); sound.play('puff'); once('tired', () => neri('You cannot hold it up for ever. Only when it jumps!', 3200)) } hero.lamp = out > 0 ? 0.25 : 1 + (holding ? 0.5 * Math.max(0, 1 - (world.time - raised) / 0.6) : 0)
+    // the sword
+    if (!you.locked && !faced && input.tapped('strike') && !hero.striking) { hero.strike(); sound.play('swing'); after(0.19, () => { const q = alive().filter((o) => o.m === 'stun' || o.m === 'lunge' || o.m === 'back').sort((a, b) => a.h.at.distanceTo(hero.pos) - b.h.at.distanceTo(hero.pos))[0]; if (q && Math.hypot(q.h.at.x - you.x, q.h.at.z - you.z) < 5.4 && q.m !== 'back') cut(q) }) }
+    // who jumps next
+    const L = alive().filter((q) => q.m !== 'under'); next -= dt; if (!faced && !fell && near7 && next <= 0 && !you.locked && !L.some((q) => q.m === 'aim' || q.m === 'lunge' || q.m === 'rise')) { const c = L.filter((q) => q.m === 'idle'); if (c.length) { const q = c[turn++ % c.length], first = good === 0 && hits < 3; to(q, 'aim', first ? 1.7 : Math.max(0.62, 1.0 - good * 0.05)); sound.play('warn'); q.h.flare = 0.7; next = (first ? 1.9 : Math.max(0.3, 0.95 - good * 0.09)) + 0.3; once('how', () => neri('When it jumps, lift your lamp!', 2600)) } }
+    if (slide > 0) { slide -= dt; const k = 15 * Math.min(1, slide / 0.3); you.vx = sx * k; you.vz = sz * k }
+    L.forEach((q, i) => {
+      const h = q.h, base = Math.atan2(bx - you.x, bz - you.z), n = L.length, a = base + (n > 1 ? (i - (n - 1) / 2) * 0.86 : 0) + 0.16 * Math.sin(world.time * 0.7 + i * 2.4), dist = 7.6 + h.size, y = groundY(you.x, you.z); q.t -= dt; const home = reach(new V(you.x + Math.sin(a) * dist, y + 2.6 + h.size * 0.9 + 0.35 * Math.sin(world.time * 1.4 + i * 2), you.z + Math.cos(a) * dist)); let open = 0.18
+      if (q.m === 'rise') { h.at.lerp(home, 1 - Math.exp(-2.6 * dt)); open = 0.9; world.shake = Math.max(world.shake, 0.35); if (q.t <= 0) to(q, 'idle', 0) }
+      else if (q.m === 'idle') h.at.lerp(home, 1 - Math.exp(-3.2 * dt))
+      else if (q.m === 'aim') { home.y += 1.5; home.x += Math.sin(a) * 1.8; home.z += Math.cos(a) * 1.8; h.at.lerp(home, 1 - Math.exp(-6 * dt)); open = 1; if (q.t < 0.32) h.flare = 1; if (q.t < 0.42 && good < 2 && !struck) { struck = true; ui.call('{block} Lift it now!', 'loud'); after(0.8, () => { ui.call(''); struck = false }) } if (q.t <= 0) { to(q, 'lunge', 0.24); q.to.set(you.x + Math.sin(a) * (1.1 + 2.2 * h.size), y + 1.45, you.z + Math.cos(a) * (1.1 + 2.2 * h.size)); sound.play('swing') } }
+      else if (q.m === 'lunge') { const k = clamp(1 - q.t / 0.24); h.at.lerpVectors(q.from, q.to, k * k); open = 1 - k * 0.6; if (q.t <= 0) { const e = Math.hypot(h.at.x - you.x, h.at.z - you.z); if (e > 2.2 + 2.6 * h.size || fell) { to(q, 'back', 0.9); dust.burst(h.at.clone().setY(y + 0.2), 24, 3, 0.5) } else if (holding || (input.held.has('hold') && out <= 0)) { if (world.time - raised < 0.62) parry(q); else hurt(q, true) } else hurt(q) } }
+      else if (q.m === 'stun') { const p = new V(you.x + Math.sin(a) * (2.6 + 2 * h.size), y + 1.7 + 0.12 * Math.sin(world.time * 22), you.z + Math.cos(a) * (2.6 + 2 * h.size)); h.at.lerp(p, 1 - Math.exp(-7 * dt)); open = 0.7; h.pitch = damp(h.pitch, 0.5, 8, dt); if (q.t <= 0) to(q, 'back', 0.7) }
+      else if (q.m === 'back') { h.at.lerp(home, 1 - Math.exp(-3.6 * dt)); if (q.t <= 0) to(q, 'idle', 0) }
+      if (q.m !== 'stun' && q.m !== 'face') h.pitch = damp(h.pitch, Math.atan2(h.at.y - y - 1.4, dist) * 0.8 - (q.m === 'aim' ? 0.35 : 0), 7, dt); if (q.m !== 'face') { h.yaw += turnBy(Math.atan2(you.x - h.at.x, you.z - h.at.z) - h.yaw) * (1 - Math.exp(-7 * dt)); h.open = damp(h.open, open, q.m === 'lunge' ? 20 : 8, dt) }
+    })
+    for (const q of heads) if (q.h.g.visible) pose(q, dt)
+    if (Math.random() < dt * 9 && near7) { const a = rand(0, 6.283), e = rand(3, R); sparks.burst(new V(cx + Math.sin(a) * e, groundY(cx, cz) + 0.3, cz + Math.cos(a) * e), 1, 0.4, 0.5, 1.6) }
+  }
+  /** Names over their heads, and the ones that fall. */
+  const pose = (q: Head7, dt: number) => {
+    const h = q.h, s = q.m === 'face' ? me : q.sign; s.position.copy(h.at).add(new V(0, 2.9 * h.size + 0.5, 0)); s.quaternion.copy(world.cam.quaternion); if (q.m === 'face') q.sign.visible = false; s.visible = (q.m === 'idle' || q.m === 'aim' || q.m === 'lunge' || q.m === 'back' || q.m === 'face') && !over
+    if (q.m === 'dead') { q.t += dt; const g = groundY(h.at.x, h.at.z); if (!h.broken) { h.open = damp(h.open, 1, 9, dt); if (q.t < 0.55) { h.at.y = damp(h.at.y, g + 4.6 + 1.5 * h.size, 7, dt); h.pitch = damp(h.pitch, -0.75, 8, dt) } else { h.heat = damp(h.heat, 0.05, 6, dt); const f = q.t - 0.55; h.at.y = Math.max(g + 0.9 * h.size, h.at.y - 30 * f * dt); h.pitch = damp(h.pitch, 0.7, 9, dt); if (h.at.y <= g + 0.95 * h.size) { breaks(q, 0.8 + 0.2 * h.size); slow = 0.4 } } } else { h.heat = damp(h.heat, 0, 1.2, dt); h.limp = damp(h.limp, 1, 4, dt); if (q.t > 9) { h.sink += dt; if (Math.random() < dt * 10) dust.burst(new V(h.at.x + rand(-3, 3), g + 0.2, h.at.z + rand(-3, 3)), 2, 0.5, 0.6); if (q.t > 16) h.g.visible = false } } } h.tick(dt, world.time)
+  }
+  goadAt = () => heads.filter((q) => q.h.g.visible).map((q) => `${q.m}:${q.t.toFixed(2)}:${q.burn}/${q.need}`).join(' ') + ` life ${life.toFixed(2)} strain ${strain.toFixed(2)} good ${good} cuts ${cuts} hits ${hits}`
+  /** Face to face. A big button says HIT IT. Whoever does not, wins. */
+  const face7 = async () => {
+    you.locked = true; solemn = true; faced = true; ui.meter('', null); watch = null; const q = alive()[0], h = q.h, a = Math.atan2(bx - you.x, bz - you.z), sn = Math.sin(a), cs = Math.cos(a), y = groundY(you.x, you.z); input.flush(); hush(1); ui.hush(); ui.call(''); q.sign.visible = false; for (const o of heads) if (o.m === 'dead') { dust.burst(o.h.at, 40, 3, 1); o.h.sweep() } hero.yawTo = a; poseHold = 0; const goal = new V(you.x + sn * (3.1 + 2.0 * h.size), y + 1.75, you.z + cs * (3.1 + 2.0 * h.size)), s0 = h.at.clone(); let e = 0, hit = false, go2 = true
+    shot([you.x + sn * 2.1 + cs * 5.6, y + 1.7, you.z + cs * 2.1 - sn * 5.6], [you.x + sn * 2.3, y + 1.75, you.z + cs * 2.3], 7, [you.x + sn * 2.0 + cs * 4.3, y + 1.6, you.z + cs * 2.0 - sn * 4.3], [you.x + sn * 2.1, y + 1.75, you.z + cs * 2.1], 5); const run = tick
+    tick = (dt) => { run(dt); if (!go2) return; e += dt; h.at.lerpVectors(s0, goal, smooth(0, 1.3, e)); h.at.x += Math.sin(world.time * 41) * 0.03 * Math.min(1, e / 4); h.pitch = damp(h.pitch, 0.02, 4, dt); h.yaw += turnBy(a + Math.PI - h.yaw) * (1 - Math.exp(-6 * dt)); h.open = damp(h.open, 0.35 + 0.65 * Math.abs(Math.sin(e * 2.6)), 9, dt); h.heat = damp(h.heat, 1.3, 2, dt); h.flare = Math.max(h.flare, 0.25 * smooth(1, 6, e)); if (e > 1.2) { world.shake = Math.max(world.shake, 0.25 + 0.5 * smooth(1.2, 6.5, e)); if (input.tapped('strike')) hit = true } }
+    await secs(1.4); ui.call('{hit} <b>HIT IT!</b>', 'loud'); sound.play('warn'); neri('Do nothing. Please. Just stand there.', 2200)
+    for (const [t, w] of [['It started this!', 1.7], ['They all deserve it!', 1.7], ['HIT IT!', 1.6]] as const) { if (await until(() => hit, w)) break; void ui.say(t, 1500, MINE); sound.play('warn') } if (!hit) await until(() => hit, 1.5)
+    ui.call(''); go2 = false; tick = run; cam.shot = null
+    if (hit) { faced = solemn = false; q.burn = q.need - 1; you.locked = false; hero.strike(); sound.play('swing'); to(q, 'stun', 0.5); after(0.19, () => cut(q)); next = 2.6; after(3.2, () => neri('That is what it wants! Next time, do nothing.', 3600)); return }
+    still7 = true
+  }
+  const fall = async () => {
+    over = true; awake7.delete('Wrath'); const q = alive()[0], h = q.h, a = h.yaw + Math.PI, sn = Math.sin(a), cs = Math.cos(a), y = groundY(h.at.x, h.at.z); solemn = true; ui.hush(); hush(3); h.flare = 0; const eye: [number, number, number] = [you.x + sn * 1.2 + cs * 7.5, y + 2.0, you.z + cs * 1.2 - sn * 7.5]; camera(0)
+    // it waits for the blow. The blow does not come. Everything it carries falls out of it, it stands up once more, and then it breaks
+    let e = 0; const run = tick, y0 = h.at.y, look = new V(h.at.x + (you.x - h.at.x) * 0.4, y + 1.7, h.at.z + (you.z - h.at.z) * 0.4), x0 = h.at.x, z0 = h.at.z; h.swords = 13; let roar = false, dead7 = 0
+    shot([you.x + sn * 2.4 + cs * 9.5, y + 1.1, you.z + cs * 2.4 - sn * 9.5], look.toArray() as [number, number, number], 0, undefined, undefined, 1.8); cam.shot!.l = look
+    tick = (dt) => { run(dt); e += dt
+      if (!h.broken) { h.swords = Math.max(0, 13 - Math.floor(Math.max(0, e - 0.6) / 0.15)); if (e < 2.7) { h.heat = damp(h.heat, 0.3, 0.9, dt); h.open = damp(h.open, 0.08, 2, dt); h.pitch = damp(h.pitch, 0.3, 1.4, dt) } else if (e < 4.1) { if (!roar) { roar = true; sound.play('rise'); sound.play('warn') } h.heat = damp(h.heat, 1.5, 4, dt); h.open = damp(h.open, 1, 5, dt); h.at.y = y0 + 7.5 * smooth(2.7, 3.9, e); h.at.x = x0 + sn * 2.5 * smooth(2.7, 3.9, e); h.at.z = z0 + cs * 2.5 * smooth(2.7, 3.9, e); h.pitch = damp(h.pitch, -0.8, 4, dt); world.shake = Math.max(world.shake, 0.5) } else { h.heat = damp(h.heat, 0, 9, dt); const f = e - 4.35; if (f > 0) { h.at.y = Math.max(y + 0.9 * h.size, y0 + 7.5 - 19 * f * f); h.pitch = damp(h.pitch, 0.75, 8, dt); if (h.at.y <= y + 0.92 * h.size) { breaks(q, 1.35); dead7 = e } } } look.y = damp(look.y, y + 1.7 + (h.at.y - y0) * 0.62, 5, dt) }
+      else { h.limp = damp(h.limp, 1, 4, dt); look.y = damp(look.y, y + 1.2, 5, dt); if (e - dead7 > 8) h.sink += dt } }
+    await until(() => h.broken > 1.1, 9); const p = h.at.clone(); p.y = y + 1.4; await sunUp(H, [p, p.clone().add(new V(0, 5, 0)), p.clone().add(new V(ux * 14, 20, uz * 14))], eye, hour); neri('You did nothing. That was the hardest one.', 3600); await secs(3.4); tick = run; cam.shot = null; solemn = false; you.locked = false; cam.dist = EYE.dist; cam.high = EYE.high; cam.aim = EYE.aim
+  }
+  void (async () => { for (;;) { await until(() => heads.some((q) => q.m === 'face')); await face7(); if (still7) return; await until(() => !heads.some((q) => q.m === 'face')) } })()
+  return { name: 'Wrath', tick: go, won: () => still7, fall, done: false }
+}
+
 // ================================================================ start
 let last = 0
 /** ?perf=1 shows how fast it runs, in a corner, for a screenshot. Nothing is sent anywhere. */
 const box = Q.has('perf') ? document.body.appendChild(Object.assign(document.createElement('pre'), { id: 'perf' })) : null; let since = 0, frames = 0, longest = 0; if (box) Object.assign(window, { PERF: world })
-function perf(gap: number) { since += gap; frames++; longest = Math.max(longest, gap); if (since < 1) return; box!.textContent = `${Math.round(frames / since)} fps\nslowest frame ${Math.round(longest * 1000)} ms\ngraphics ${taste.graphics}${taste.graphics === 'auto' ? `: ${LEVEL[world.level]}` : ''}\npicture ${world.size.join(' x ')} on ${innerWidth} x ${innerHeight} at ${devicePixelRatio}${world.told.length ? `\nmeasured on the title, ms: ${world.told.join(', ')}` : ''}\n${world.card}`; since = frames = longest = 0 }
+function perf(gap: number) { since += gap; frames++; longest = Math.max(longest, gap); if (since < 1) return; box!.textContent = `${Math.round(frames / since)} fps\nslowest frame ${Math.round(longest * 1000)} ms\ngraphics ${taste.graphics}${taste.graphics === 'auto' ? `: ${LEVEL[world.level]}` : ''}\npicture ${world.size.join(' x ')} on ${innerWidth} x ${innerHeight} at ${devicePixelRatio}\nms: ${Object.entries(laps).map(([k, v]) => `${k} ${(v / frames).toFixed(1)}`).join(', ')}${world.told.length ? `\nmeasured on the title, ms: ${world.told.join(', ')}` : ''}\n${world.card}`; since = frames = longest = 0; for (const k in laps) laps[k] = 0 }
 let due = 0
 function frame(now: number) {
   requestAnimationFrame(frame); if (now < due - 1.5) return; due = Math.max(due + 1000 / 60, now - 8) // 60 pictures a second are enough, also on a faster screen
@@ -976,12 +1347,16 @@ function frame(now: number) {
   if (paused) { if (stale) { stale = false; world.render(0) } return } // the world stands still, and stays on the screen
   step(Math.min(raw, 0.05)); world.adapt(gap); if (box) perf(gap)
 }
+/** With ?perf=1: how many milliseconds each part of a picture takes. */
+const laps: Record<string, number> = {}; let lapT = 0; const lap = (n: string) => { if (box) { const t = performance.now(); if (n) laps[n] = (laps[n] ?? 0) + t - lapT; lapT = t } }
 function step(real: number) {
-  sound.ambient(real, hero.lamp); bar(real); let dt = real; if (stop > 0) { stop -= real; dt = real * 0.06 } if (slow > 0) { slow -= real; dt *= 0.35 } if (brake) { if (brake(real)) dt = real * 0.05; else brake = null } punch = Math.max(0, punch - real * 4.5); const fov = (world.cam.aspect < 1 ? 60 : 46) - punch * punch * 5 * (world.reduced ? 0 : 1) + Math.min(1, Math.hypot(you.vx, you.vz) / 5) * 3; if (Math.abs(fov - world.cam.fov) > 0.02) { world.cam.fov = damp(world.cam.fov, fov, 14, real); world.cam.updateProjectionMatrix() } world.film.mOut.uniforms.warp.value = punch * 0.6
+  lap('')
+  sound.ambient(real, hero.lamp); bar(real); lap('sound'); let dt = real; if (stop > 0) { stop -= real; dt = real * 0.06 } if (slow > 0) { slow -= real; dt *= 0.35 } if (brake) { if (brake(real)) dt = real * 0.05; else brake = null } punch = Math.max(0, punch - real * 4.5); const fov = (world.cam.aspect < 1 ? 60 : 46) - punch * punch * 5 * (world.reduced ? 0 : 1) + Math.min(1, Math.hypot(you.vx, you.vz) / 5) * 3 + (fovUp = damp(fovUp, fovTo, fovK, real)); if (Math.abs(fov - world.cam.fov) > 0.02) { world.cam.fov = damp(world.cam.fov, fov, 14, real); world.cam.updateProjectionMatrix() } world.film.mOut.uniforms.warp.value = punch * 0.6
   if (auto && you.locked) { you.vx = damp(you.vx, auto.x, 6, dt); you.vz = damp(you.vz, auto.z, 6, dt); const keep = [you.vx, you.vz]; you.x += keep[0] * dt; you.z += keep[1] * dt; const g = groundY(you.x, you.z); hero.pos.set(you.x, g, you.z); hero.floor = hero.ground = g; hero.vel.set(keep[0], 0, keep[1]); if (Math.hypot(...(keep as [number, number])) > 0.3) hero.yawTo = Math.atan2(keep[0], keep[1]); hero.hold = damp(hero.hold, poseHold, 4, dt) } else move(dt)
-  tick(dt); if (flicker > 0) { flicker = Math.max(0, flicker - dt * 2.6); world.film.mOut.uniforms.ex.value = sets.MOODS.shore.exposure * (1 + (flicker > 0.7 || (flicker > 0.3 && flicker < 0.5) ? 1.1 : 0.15) * flicker * (world.reduced ? 0.2 : 1)) }
-  hero.update(dt, world.time, wind); for (const f of others) f.update(dt, world.time, wind); around(dt); shatter.tick(dt); bits.tick(dt); halo.tick(dt, world.time); glint.tick(dt); dust.tick(dt); sparks.tick(dt); camera(dt); guide(); world.follow(hero.pos); world.render(dt); input.endFrame()
+  lap('move'); tick(dt); lap('world'); if (flicker > 0) { flicker = Math.max(0, flicker - dt * 2.6); world.film.mOut.uniforms.ex.value = sets.MOODS.shore.exposure * (1 + (flicker > 0.7 || (flicker > 0.3 && flicker < 0.5) ? 1.1 : 0.15) * flicker * (world.reduced ? 0.2 : 1)) }
+  hero.update(dt, world.time, wind); lap('you'); for (const f of others) f.update(dt, world.time, wind); lap('others'); around(dt); shatter.tick(dt); bits.tick(dt); halo.tick(dt, world.time); glint.tick(dt); dust.tick(dt); sparks.tick(dt); lap('dust'); camera(dt); lap('camera'); guide(); lap('words'); world.follow(hero.pos); world.render(dt); lap('draw')
   for (let i = waits.length - 1; i >= 0; i--) { const w = waits[i]; w.t -= dt; if (w.f()) { waits.splice(i, 1); w.r(true) } else if (w.t <= 0) { waits.splice(i, 1); w.r(false) } }
+  input.endFrame() // only now: whoever is waiting for a key has to see it first
 }
 /** A phone has no keyboard, so it gets a picture and the link, and downloads nothing else. */
 function onPhone() {
@@ -1000,7 +1375,8 @@ async function main() {
   loading((k) => { if (begin.disabled) begin.textContent = `Lighting the lamp ${Math.round(k * 100)}%` })
   await Promise.all([loadKit(), document.fonts.ready])
   prints = new Prints(); bits = new Bits(260, scanned('worn_rock_natural_01', { tint: '#9aa0a8', macro: 0.4 })); dust = new Puff(420, '#c9d2dc', 0.34, false, 0.25); sparks = new Puff(420, '#ff9a3d', 0.03, true, 0.7)
-  halo = new Halo(); glint = new Glint(); shatter = new Shatter(scanned('dark_rock_02', { tint: '#a9b0b8', cover: 0.5, coverCol: '#e8eef6', macro: 0.6, normal: 1.3, repeat: 0.6 })); hero = await new Figure({ cloak: '#37312d', lamp: 'lit', sword: true, armour: true }).build(); hero.onStep = () => { sound.play('step'); if (!soft) return; foot = -foot; const c = Math.cos(hero.yaw), q = Math.sin(hero.yaw), x = hero.pos.x + c * 0.1 * foot + q * 0.12, z = hero.pos.z - q * 0.1 * foot + c * 0.12, y = groundY(x, z); prints.add(x, y, z, hero.yaw, 0); dust.burst(new V(x, y + 0.04, z), world.mood === sets.MOODS.sloth ? 5 : 2, 0.32, 0.07, 0.5) }
+  halo = new Halo(); glint = new Glint(); shatter = new Shatter(scanned('dark_rock_02', { tint: '#a9b0b8', cover: 0.5, coverCol: '#e8eef6', macro: 0.6, normal: 1.3, repeat: 0.6 })); hero = await new Figure({ ...(DRAGON ? { who: 'you' as const, cloak: '#332b25' } : { cloak: '#37312d' }), lamp: 'lit', sword: true, armour: true }).build(); hero.onStep = () => { sound.play('step'); if (!soft) return; foot = -foot; const c = Math.cos(hero.yaw), q = Math.sin(hero.yaw), x = hero.pos.x + c * 0.1 * foot + q * 0.12, z = hero.pos.z - q * 0.1 * foot + c * 0.12, y = groundY(x, z); prints.add(x, y, z, hero.yaw, 0); dust.burst(new V(x, y + 0.04, z), world.mood === sets.MOODS.sloth ? 5 : 2, 0.32, 0.07, 0.5) }
+  if (DRAGON) return dragon(begin)
   wall = await HookWall.make(world.level > 3 ? 130 : 230); dark = new THREE.Scene(); dark.add(wall.group)
   await enter('shore', sets.shoreY, {}); const set = await sets.buildShore(world); set.stones.visible = false; warp(0, -27); let idle = true; tick = (dt) => { set.kn.tick(dt); sets.burn(set.fires, dt, world.time) }; for (const q of set.fires) q.now = q.to = 0
   shot([0.15, 0.95, -20.5], [0, 4.6, -60], 26, [-0.25, 1.35, -24.0], [0, 4.2, -60], 6); camera(0, true); world.follow(hero.pos); world.scene.updateMatrixWorld(); world.lamps(0); try { await world.renderer.compileAsync(world.scene, world.cam) } catch { /* compiled on first frame */ } last = performance.now(); requestAnimationFrame(frame)
@@ -1008,7 +1384,7 @@ async function main() {
   const from = Q.get('realm'), kept = from || (TEST && !Q.has('save')) ? null : saved(), cont = $('continue') as HTMLButtonElement
   if (kept) { $('where').textContent = `You stopped ${AT[kept.where]}. ${soFar(kept.done.length)}.`; $('where').hidden = cont.hidden = false; begin.textContent = 'Start again'; begin.className = 'quiet'; cont.focus({ preventScroll: true }) }
   const on = TEST ? !!kept : await new Promise<boolean>((r) => { begin.onclick = () => r(false); cont.onclick = () => r(true) }); playing = true; document.body.classList.add('playing')
-  sound.start(); sound.recorded = true; sound.setMood('shore'); for (const c of ['unlit', 'shore', 'hook', 'wail', 'face'] as const) void sound.score.load(c); sound.voices.preload(''); fetchRest(); ui.show('title', false); ui.show('touch', true); idle = false; void idle
+  sound.start(); sound.recorded = true; sound.setMood('shore'); for (const c of ['unlit', 'shore', 'hook', 'wail', 'face'] as const) void sound.score.load(c); sound.voices.preload(''); fetchRest(DRAGON); ui.show('title', false); ui.show('touch', true); idle = false; void idle
   await ui.fade(true, 700); input.grab()
   const order = ['shore', 'sloth', 'greed', 'wrath', 'self', 'dawn'], go = Math.max(0, order.indexOf(from ?? 'shore'))
   if (go > 1 && TEST) for (const [realm, did] of [['sloth', 'You left 2 of the 5 steps for later, and they came back bigger.'], ['greed', 'You carried 36 gold, and left the child behind.'], ['wrath', 'You hit back 9 times, and each one made one more. It ended when you stopped.']] as const) if (order.indexOf(realm) < go) ledger.push({ realm, did, facts: did, truth: '' })
@@ -1021,7 +1397,12 @@ async function main() {
   if (go <= 3) for (;;) { const w: Way = back ?? (from?.startsWith('void-') && !done.size ? (from.slice(5) as Way) : await play(crossing)); part = null; if (!back) await passage(w); back = null; keep(w); if (w === 'self') break; await play(realms[w]); done.add(w); keep('crossing') }
   await play(self); keep('dawn'); await play(dawn); over()
 }
+async function dragon(begin: HTMLButtonElement) {
+  document.body.classList.add('dragon'); $('kept').textContent = 'This early version does not save yet.'; await world.skyTex('dawn'); last = performance.now(); requestAnimationFrame(frame); void ui.fade(false, 900); begin.disabled = false; begin.textContent = 'Begin'; document.title = 'The Sevenfold'; if (world.soft) $('soft').hidden = false; if (TEST) Object.assign(window, { READY: 1 })
+  await new Promise<void>((r) => { begin.onclick = () => r() }); playing = true; document.body.classList.add('playing'); sound.start(); sound.recorded = true; for (const c of ['dawn', 'unlit', 'hook', 'wail'] as const) void sound.score.load(c); fetchRest(DRAGON); ui.show('title', false); await ui.fade(true, 500); input.grab()
+  const H = await play(opening); await valley(H)
+}
 /** The end has been seen. There is nothing left to come back to. */
 function over() { forget(); leaving = true; playing = false; document.body.classList.remove('playing') }
-if (TEST) Object.assign(window, { G: { wall: () => wall, dark: () => dark, goal: () => goal, orbit, folk, warp, world, you, hero: () => hero, input, step, cam, ledger, weight } })
+if (TEST) Object.assign(window, { G: { first, wall: () => wall, dark: () => dark, goal: () => goal, orbit, folk, warp, world, hill: () => hillState(), gold: () => goldAt(), goad: () => goadAt(), win: (n: string) => void forced.add(n), you, hero: () => hero, input, step, cam, ledger, weight } })
 main().catch((e) => { console.error(e); $('begin').textContent = 'The lamp will not light. Please reload.' })
