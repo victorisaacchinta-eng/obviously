@@ -23,6 +23,8 @@ export function between(w: World, a: Mood, b: Mood, k: number) {
 export const DOOR = { x: -0.4, w: 2.7, h: 2.62 }, STEP = { x: -0.4, z: -0.95 }
 const ROOM = { x0: -3.5, x1: 4.3, z1: 7.4, h: 3.5 }, WALL = 0.45
 const noise = (x: number, z: number) => Math.sin(x * 0.021 + 1.3) * Math.sin(z * 0.027 - 0.6) * 2.1 + Math.sin(x * 0.063 - z * 0.041) * 0.7 + Math.sin(x * 0.19 + 2) * Math.sin(z * 0.23) * 0.16
+/** A rock with uneven sides. */
+export function rock() { const g = new THREE.DodecahedronGeometry(1, 0), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = 0.86 + 0.28 * Math.abs(Math.sin(p.getX(i) * 9 + p.getY(i) * 5 + p.getZ(i) * 7)); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.72, p.getZ(i) * k) } g.computeVertexNormals(); return g }
 /** The valley floor without the hill. Flat around the house, higher at the rim. */
 export const land = (x: number, z: number) => { const d = Math.hypot(x, z + 2), c = Math.hypot(x, z + 190), rim = smooth(215, 330, c); return -0.42 + noise(x, z) * smooth(12, 60, d) + rim * 34 + rim * Math.sin(x * 0.05) * Math.sin(z * 0.06) * 7 }
 export const inside = (x: number, z: number) => x > ROOM.x0 && x < ROOM.x1 && z > -WALL - 0.12 && z < ROOM.z1
@@ -62,7 +64,7 @@ export async function buildHome(w: World) {
   const lamp = new THREE.Group(), brass = await prop('brass_diya_lantern', { macro: 0.2 }); brass.scale.setScalar(2.05); brass.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; const k = m.material as THREE.MeshStandardMaterial; if (o.name.includes('chain') || k.name.includes('flame')) m.visible = false; if (k.name.includes('glass')) { k.transparent = true; k.opacity = 0.25; k.emissive.set('#ff9a40'); k.emissiveIntensity = 1.4; m.castShadow = false } m.userData.moves = true }); lamp.add(brass)
   const fire = flame(0.42, 7); fire.position.y = 0.125; lamp.add(fire); const pl = new THREE.PointLight('#ffb573', 4, 16, 1.7); pl.position.set(0, 0.3, -0.05); lamp.add(pl); lamp.position.set(DOOR.x + 0.84, -0.16, -0.78); s.add(lamp); const pool = glowPool(5.5, '#ff9a48'); pool.position.set(lamp.position.x, -0.14, lamp.position.z); pool.visible = false; s.add(pool)
   // rocks and dead trees, so that walking has something to pass
-  const L: THREE.Matrix4[] = [], stone = new THREE.DodecahedronGeometry(1, 0), posts: [number, number, number][] = []; { const p = stone.attributes.position; for (let i = 0; i < p.count; i++) { const k = 0.86 + 0.28 * Math.abs(Math.sin(p.getX(i) * 9 + p.getY(i) * 5 + p.getZ(i) * 7)); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.72, p.getZ(i) * k) } stone.computeVertexNormals() }
+  const L: THREE.Matrix4[] = [], stone = rock(), posts: [number, number, number][] = []
   for (let i = 0; i < 420; i++) { const q = r() * 6.283, d = 14 + Math.sqrt(r()) * 250, x = Math.sin(q) * d, z = -120 - Math.cos(q) * d * 0.9, k = 0.25 + r() ** 5 * 5.5; if (Math.hypot(x, z) < 11 || (Math.abs(x) < 3 && z > -60 && z < 0) || Hill.top(x - hill.at.x, z - hill.at.z) > 1) continue; L.push(at(x, land(x, z) + k * 0.12, z, r() * 6, [k, k * (0.6 + r() * 0.7), k])); if (k > 0.7) posts.push([x, z, k * 0.92]) }
   s.add(many(stone, scanned('dark_rock_02', { tint: '#8d9096', cover: 0.6, coverCol: '#a7b2c0', macro: 0.6 }), L))
   const far = PLACES.map(([n, x, z, h, f]) => new Far(n, x, z, land(x, z) - 3, h, f)), biter = new Far('biter', 35, -320, -52, 204, true), jaw = new Far('jaw', 35, -320, -52, 204, true); for (const f of [...far, biter, jaw]) s.add(f.g)
