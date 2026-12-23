@@ -4,7 +4,7 @@ import { own } from './own.js'
 
 /** Many copies of one thing, over a whole valley. What is near gets all its detail, what is far gets a few triangles. */
 export class Scatter {
-  g = new THREE.Group(); private m: THREE.InstancedMesh[] = []; private x = 1e9; private z = 1e9; private at: Float32Array
+  g = new THREE.Group(); private m: THREE.InstancedMesh[] = []; private x = 1e9; private z = 1e9; /** how far the finer versions reach: 1 on High */ detail = 1; private was = 1; private at: Float32Array
   /** levels: geometry, material, how far away it is still used (metres), and whether it throws a shadow. tone: a little brighter, darker, warmer or colder, so no two are alike */
   constructor(private levels: { geo: THREE.BufferGeometry; mat: THREE.Material; far: number; shadow?: boolean }[], private list: THREE.Matrix4[], private tone?: THREE.Color[], private step = 3) {
     this.at = new Float32Array(list.length * 2); list.forEach((q, i) => { this.at[i * 2] = q.elements[12]; this.at[i * 2 + 1] = q.elements[14] })
@@ -12,10 +12,12 @@ export class Scatter {
   }
   /** x, z: where the eye is, in the space of the list. */
   tick(x: number, z: number, force = false) {
-    if (!force && Math.hypot(x - this.x, z - this.z) < this.step) return; this.x = x; this.z = z; const n = this.m.map(() => 0)
-    for (let i = 0; i < this.list.length; i++) { const d = Math.hypot(this.at[i * 2] - x, this.at[i * 2 + 1] - z); let k = 0; while (k < this.levels.length - 1 && d > this.levels[k].far) k++; if (d > this.levels[k].far) continue; const m = this.m[k], j = n[k]++; m.setMatrixAt(j, this.list[i]); if (this.tone) m.setColorAt(j, this.tone[i]) }
+    if (!force && this.was === this.detail && Math.hypot(x - this.x, z - this.z) < this.step) return; this.was = this.detail; this.x = x; this.z = z; const n = this.m.map(() => 0)
+    for (let i = 0; i < this.list.length; i++) { const d = Math.hypot(this.at[i * 2] - x, this.at[i * 2 + 1] - z); let k = 0; while (k < this.levels.length - 1 && d > this.levels[k].far * this.detail) k++; if (d > this.levels[k].far) continue; const m = this.m[k], j = n[k]++; m.setMatrixAt(j, this.list[i]); if (this.tone) m.setColorAt(j, this.tone[i]) }
     this.m.forEach((m, k) => { m.count = n[k]; m.visible = n[k] > 0; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true })
   }
+  /** No more shadows: what falls over has none that fits. */
+  calm() { for (const m of this.m) m.castShadow = false }
 }
 /** Brightness and warmth for one copy. */
 export function tones(n: number, r: () => number, lo = 0.74, hi = 1.22) { return Array.from({ length: n }, () => { const k = lo + (hi - lo) * r(), w = (r() - 0.5) * 0.07; return new THREE.Color(k * (1 + w), k, k * (1 - w)) }) }

@@ -2,9 +2,11 @@ import * as THREE from 'three'
 import SHEET from './skyline.json'
 import { snowfield } from './snow.js'
 import { Eye } from './eye.js'
-import { air, at, clamp, damp, FOG, many, scanned, seeded, smooth, tex, weather } from './engine.js'
+import { Forest } from './trees.js'
+import { own, type Own } from './own.js'
+import { air, at, clamp, damp, FOG, many, model, scanned, seeded, smooth, tex, weather } from './engine.js'
 
-// The Sevenfold is one creature. From far away six of its heads are flat shapes that sway, drawn from one small picture.
+// The Sevenfold is one creature. From far away six of its heads stand on the horizon and sway.
 // The seventh is the hill behind the house.
 const V = THREE.Vector3
 export type Head = 'Greed' | 'Wrath' | 'Envy' | 'Pride' | 'Gluttony' | 'Lust'
@@ -20,11 +22,11 @@ float sway(float t){ return ((sin(time*.31+ph)*.035+sin(time*.117+ph*2.3)*.04)+l
 vec3 stand(vec2 q){ // q in metres, seen from the front
   float t=q.y/H; vec2 d=normalize(cameraPosition.xz-foot.xz+1e-4); vec3 r=vec3(d.y,0.,-d.x);
   return foot+r*(q.x+sway(t))+vec3(0.,q.y*(1.+.012*sin(time*.5+ph))-(1.-up)*H*1.06,0.); }`
-/** One head, far away. */
-export class Far {
+/** The mouth that takes the sun. It stands right in front of it, so nobody ever sees more than its edge. */
+export class Shade {
   g = new THREE.Group(); up = 0; to = 0; lit = 0; burn = 0; speed = 0.7; /** how far it is moved up, as a part of its height */ lift = 0; private y0: number; readonly u: Record<string, THREE.IUniform>; private hu: Record<string, THREE.IUniform>; readonly throat = new V(); private c: Cell
-  constructor(public name: Head | 'biter' | 'jaw', public x: number, public z: number, y: number, readonly h: number, readonly flip = false) {
-    this.y0 = y; const c = (this.c = CELL[name]), w = h * 0.8, col = new THREE.Color(LIGHT[name as Head] ?? '#ffd9a0'), l = c.lights.throat ?? [0.5, 0.4, 0.05]
+  constructor(public name: 'biter' | 'jaw', public x: number, public z: number, y: number, readonly h: number, readonly flip = false) {
+    this.y0 = y; const c = (this.c = CELL[name]), w = h * 0.8, col = new THREE.Color('#ffd9a0'), l = c.lights.throat ?? [0.5, 0.4, 0.05]
     this.u = { ...air, sheet: { value: tex('skyline-sheet', false) }, up: { value: 0 }, ph: { value: (x * 7.3 + z * 3.1) % 6.28 }, H: { value: h }, lean: { value: 0 }, foot: { value: new V(x, y, z) }, cell: { value: new THREE.Vector2(c.cell[0] / 4, (1 - c.cell[1]) / 2) }, flip: { value: flip ? -1 : 1 }, throat: { value: new V(l[0], l[1], Math.max(0.05, l[2])) }, col: { value: col }, lit: { value: 0 }, edge: { value: new THREE.Color('#000') }, body: { value: new THREE.Color('#020306') }, far: { value: 0.35 } }
     const g = new THREE.PlaneGeometry(w, h, 6, 18); g.translate(0, h / 2, 0)
     const m = new THREE.ShaderMaterial({ transparent: true, side: THREE.DoubleSide, uniforms: this.u, vertexShader: `varying vec2 vU; varying vec3 vWP; ${SWAY} void main(){ vU=uv; vec3 p=stand(position.xy); vWP=p; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
@@ -43,6 +45,32 @@ export class Far {
   tick(dt: number) { this.up = this.up < this.to ? Math.min(this.to, this.up + dt * this.speed * (0.12 + this.up * 0.9) * (1.12 - this.up)) : damp(this.up, this.to, 1.4, dt); this.burn = damp(this.burn, this.lit, 2.2, dt); this.u.up.value = this.up; (this.u.foot.value as THREE.Vector3).y = this.y0 + this.lift * this.h; this.u.lit.value = this.burn; this.g.visible = this.up > 0.004 }
 }
 
+/** One of the six other heads, far away: the real model with about 3,000 triangles, half in the mist. */
+let six: Record<string, THREE.Mesh> | null = null
+export async function loadHeads() { if (six) return; const o: Record<string, THREE.Mesh> = {}; (await model('heads')).scene.traverse((m) => { if ((m as THREE.Mesh).isMesh) o[m.name] = m as THREE.Mesh }); six = o }
+const NECK: [string, number, number] = ['#8f8a80', 0.95, 0]
+/** turned away from you by this much, how far it sways, and its surface */
+const LOOK: Record<Head, { turn: number; sway: number; o: Own }> = {
+  Greed: { turn: -0.55, sway: 1, o: { sat: 0.45, val: 0.75, tint: '#c9c2b4', dirt: 0.8, regs: [['#ffffff', 1, 0], NECK] } }, Wrath: { turn: -0.6, sway: 1, o: { sat: 0.55, val: 1.15, tint: '#d8d2c6', dirt: 0.85, regs: [['#ffffff', 1, 0], NECK] } }, Envy: { turn: 0.75, sway: 1, o: { sat: 0.7, val: 1.3, tint: '#a9c4c0', dirt: 0.6, roughMul: 0.6, regs: [['#ffffff', 1, 0], ['#5f7478', 0.6, 0]] } },
+  Pride: { turn: -0.8, sway: 0.8, o: { val: 1.15, tint: '#e4e2dc', dirt: 0.7, gold: 0, regs: [['#ffffff', 1, 0]] } }, Gluttony: { turn: 0.7, sway: 0.4, o: { sat: 0.55, val: 0.9, tint: '#cbb3a8', dirt: 0.7, regs: [['#ffffff', 0.7, 0]] } }, Lust: { turn: 0.5, sway: 0.3, o: { val: 0.42, tint: '#9a93a8', dirt: 0.8, roughMul: 0.6, regs: [['#ffffff', 1, 0]] } } }
+export class Far {
+  g = new THREE.Group(); up = 0; to = 0; lit = 0; burn = 0; speed = 0.7; readonly throat = new V(); readonly m: THREE.Mesh; private th: THREE.Vector3; private halo: THREE.Mesh; private t = 0; private ph: number
+  /** the way it moves and burns, for the shader */ readonly u = { sw: { value: 0 }, nod: { value: 0 }, thW: { value: new V() }, thR: { value: 1 }, lit: { value: 0 }, col: { value: new THREE.Color() }, far: { value: 0.34 }, footY: { value: 0 }, tall: { value: 1 } }
+  constructor(public name: Head, public x: number, public z: number, private y0: number, readonly h: number) {
+    const src = six![name], L = LOOK[name], m = own(src.material as THREE.MeshStandardMaterial, { frost: 0.25, snow: 0.75, wear: 0, rim: 1.6, normal: 1.5, ...L.o }), was = m.onBeforeCompile, key = m.customProgramCacheKey.call(m), u = this.u; this.ph = (x * 7.3 + z * 3.1) % 6.28; u.col.value.set(LIGHT[name]); u.thR.value = h * 0.045; u.tall.value = h
+    m.onBeforeCompile = (sh, r) => { was.call(m, sh, r); Object.assign(sh.uniforms, u); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float sw,nod;').replace('#include <begin_vertex>', '#include <begin_vertex>\n { float t=clamp(position.y,0.,1.); transformed.x+=sw*t*t; transformed.z+=nod*t*t; }')
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 thW,col; uniform float thR,lit,far,footY,tall;').replace('#include <opaque_fragment>', ' { vec3 to=thW-vWP; float d=length(to)/thR; outgoingLight+=col*lit*(diffuseColor.rgb*2.2*(.25+.75*max(dot(wn,normalize(to)),0.))/(1.+d*d)+1.8*exp(-d*d*2.2)); }\n#include <opaque_fragment>').replace('gl_FragColor.rgb=breathe(gl_FragColor.rgb,vWP);', '{ float t=(vWP.y-footY)/tall; float hi=smoothstep(.0,.62,t+(texture2D(tNoise,vWP.xz*.002+vec2(time*.003,vWP.y*.004)).r-.5)*.4); vec3 a_=airCol(normalize(vWP-cameraPosition)); gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(a_*.8,fCol*.5,hi),mix(1.,far,hi)); }') }; m.customProgramCacheKey = () => `${key}|far`
+    this.m = new THREE.Mesh(src.geometry, m); this.m.scale.setScalar(h); this.m.rotation.y = Math.atan2(-x, -z) + L.turn; this.m.userData.moves = true; this.m.frustumCulled = false; this.th = new V(...(src.userData.throat as [number, number, number])); this.g.add(this.m)
+    const s = (this.halo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { lit: u.lit, col: u.col, k: { value: h * 0.13 } }, vertexShader: 'varying vec2 vU; uniform float k; void main(){ vU=uv; vec4 v=viewMatrix*vec4(modelMatrix[3].xyz,1.); v.xy+=position.xy*k; float L=length(v.xyz); v.xyz*=max(.25,(L-k*1.1)/L); gl_Position=projectionMatrix*v; }', fragmentShader: 'varying vec2 vU; uniform vec3 col; uniform float lit; void main(){ float r=length(vU-.5)*2.; gl_FragColor=vec4(col*lit*pow(max(1.-r,0.),2.6)*.22,1.); }' }))); s.frustumCulled = false; s.renderOrder = 2; s.userData.moves = true; this.g.add(s); this.tick(0)
+  }
+  /** Where the throat is right now, in the world. */
+  where(_eye?: THREE.Vector3, _time?: number) { const t = this.th.y, u = this.u; return this.throat.set(this.th.x + u.sw.value * t * t, t, this.th.z + u.nod.value * t * t).applyMatrix4(this.m.matrixWorld) }
+  tick(dt: number) {
+    this.t += dt; this.up = this.up < this.to ? Math.min(this.to, this.up + dt * this.speed * (0.12 + this.up * 0.9) * (1.12 - this.up)) : damp(this.up, this.to, 1.4, dt); this.burn = damp(this.burn, this.lit, 2.2, dt); const u = this.u, k = LOOK[this.name].sway, t = this.t; u.lit.value = this.burn; this.g.visible = this.up > 0.004; if (!this.g.visible && dt) return
+    u.sw.value = k * (Math.sin(t * 0.21 + this.ph) * 0.03 + Math.sin(t * 0.083 + this.ph * 2.3) * 0.035); u.nod.value = k * Math.sin(t * 0.13 + this.ph * 1.7) * 0.03; this.m.position.set(this.x, this.y0 - (1 - this.up) * this.h * 1.06, this.z); u.footY.value = this.y0; this.m.updateWorldMatrix(true, false); u.thW.value.copy(this.where()); this.halo.position.copy(this.throat)
+  }
+}
+
 /** The hill behind the house. It stands up a little every time somebody says "five minutes". */
 export class Hill {
   g = new THREE.Group(); up = 0; to = 0; open = 0; lid = 0; look = new THREE.Vector2(); lit = 0; private burn = 0; readonly seer = new Eye(); readonly at = new V(-22, 0, -178); private mats: THREE.MeshStandardMaterial[] = []; /** where the trees stand, and how thick they are */ trunks: [number, number, number][] = []; /** it breathes: how far, in metres */ breath = 0; private t = 0
@@ -56,18 +84,10 @@ export class Hill {
   constructor() {
     const r = seeded(21), geo = new THREE.PlaneGeometry(300, 220, 110, 84); geo.rotateX(-Math.PI / 2); const p = geo.attributes.position, uv = geo.attributes.uv; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setY(i, Hill.top(x, z) - 6 * smooth(0.8, 1, Math.max(Math.abs(x) / 150, Math.abs(z) / 110))); uv.setXY(i, x / 9, z / 9) } geo.computeVertexNormals()
     const m = snowfield({ rock: 1, thin: 0.78 }); const hill = new THREE.Mesh(geo, m); hill.userData.moves = true; this.g.add(hill)
-    // pines, thinner towards the snout
-    const cone = (y: number, h: number, w: number) => { const c = new THREE.ConeGeometry(w, h, 6, 1, true); c.translate(0, y + h / 2, 0); return c }, parts = [cone(0.12, 0.42, 0.22), cone(0.36, 0.36, 0.17), cone(0.58, 0.3, 0.115), cone(0.78, 0.22, 0.06)], pos: number[] = [], nor: number[] = []; for (const c of parts) { const q = c.toNonIndexed(); pos.push(...(q.attributes.position.array as unknown as number[])); nor.push(...(q.attributes.normal.array as unknown as number[])) }
-    const tree = new THREE.BufferGeometry(); tree.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); tree.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); tree.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2))
-    const green = weather(new THREE.MeshStandardMaterial({ color: '#0d1011', roughness: 1, side: THREE.DoubleSide }), { macro: 0.5, cover: 0.08, coverCol: '#c6d0dc', air: 0.75 }), L: THREE.Matrix4[] = []; this.mats.push(green)
-    // the pines are its fur: they lie down where you walk, and never stand between you and the eye
-    { const was = green.onBeforeCompile, you = this.you; green.onBeforeCompile = (sh, r) => { was.call(green, sh, r); sh.uniforms.uYou = { value: you }; sh.uniforms.uFell = this.fell; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uYou; uniform float uFell;').replace('#include <begin_vertex>', `#include <begin_vertex>
-#ifdef USE_INSTANCING
- { vec2 tr=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xz, a=cameraPosition.xz, ab=uYou.xz-a; float h=clamp(dot(tr-a,ab)/max(dot(ab,ab),.01),-.4,1.15), far=length(tr-a-ab*h), k=smoothstep(2.4,5.6,far); transformed.y*=mix(.05,1.,k); transformed.xz*=mix(.55,1.,k);
-  if(uFell>0.){ transformed*=smoothstep(.2,.9,k); vec2 ip=instanceMatrix[3].xz; float w=fract(sin(dot(ip,vec2(12.9,78.2)))*437.5), f=clamp((uFell*46.-length(ip-vec2(7.,2.)))/15.-w*.5,0.,1.); f=f*f*(1.12-.12*cos(f*14.))*step(.14,w)*1.52; float c=cos(f), s=sin(f); transformed.yz=vec2(transformed.y*c-transformed.z*s,transformed.y*s+transformed.z*c); } }
-#endif`) } }
-    for (let n = 0; L.length < 600 && n < 6000; n++) { const x = (r() - 0.5) * 230, z = (r() - 0.5) * 150, y = Hill.top(x, z); if (y < 5 || r() > smooth(5, 26, y) * (x < -52 ? 0.25 : 1)) continue; if (Math.hypot(x - 7, z - 2) < 13 || (z > 18 && Math.hypot((x + 26) / 34, (y - 17) / 13) < 1)) continue; const k = 5 + r() * r() * 9; if (Hill.PATH.some(([a, b]) => Math.hypot(x - a, z - b) < 7.5)) continue; this.trunks.push([x, z, 0.16 + k * 0.035]); L.push(at(x, y - 0.4, z, r() * 6, [k * (0.8 + r() * 0.4), k, k * (0.8 + r() * 0.4)], (r() - 0.5) * 0.08, (r() - 0.5) * 0.08)) }
-    const trees = many(tree, green, L, false); trees.userData.moves = true; trees.frustumCulled = false; this.g.add(trees)
+    // firs, thinner towards the snout
+    const L: THREE.Matrix4[] = []
+    for (let n = 0; L.length < 600 && n < 6000; n++) { const x = (r() - 0.5) * 230, z = (r() - 0.5) * 150, y = Hill.top(x, z); if (y < 5 || r() > smooth(5, 26, y) * (x < -52 ? 0.25 : 1)) continue; if (Math.hypot(x - 7, z - 2) < 13 || (z > 18 && Math.hypot((x + 26) / 34, (y - 17) / 13) < 1)) continue; const k = 6.5 + r() * r() * 11; if (Hill.PATH.some(([a, b]) => Math.hypot(x - a, z - b) < 7.5)) continue; this.trunks.push([x, z, 0.16 + k * 0.025]); const f = 0.95 + r() * 0.45; L.push(at(x, y - 0.3, z, r() * 6, [k * f, k, k * f], (r() - 0.5) * 0.1, (r() - 0.5) * 0.1)) }
+this.wood = new Forest(L, r, this.you, this.fell); this.g.add(this.wood.g)
     // the church on its head: grey for now
     const stone = weather(new THREE.MeshStandardMaterial({ color: '#3a3f47', roughness: 0.95 }), { macro: 0.6, cover: 0.08, coverCol: '#c6d0dc', air: 0.75 }), box = (w: number, h: number, d: number, x: number, y: number, z: number, ry = 0) => { const q = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), stone); q.position.set(x, y, z); q.rotation.y = ry; q.userData.moves = true; this.g.add(q); return q }, y0 = Hill.top(7, 2); this.mats.push(stone)
     box(7, 7, 13, 7, y0 + 2.6, 2); const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 5.4, 5, 4, 1), stone); roof.scale.set(1, 1, 1.75); roof.rotation.y = Math.PI / 4; roof.position.set(7, y0 + 8.3, 2); roof.userData.moves = true; this.g.add(roof); box(4.4, 17, 4.4, 1.6, y0 + 7, 5); const spire = new THREE.Mesh(new THREE.ConeGeometry(3.1, 14, 4), stone); spire.rotation.y = Math.PI / 4; spire.position.set(0, 7, 0); spire.castShadow = true; spire.userData.moves = true; this.spire.position.set(1.6, y0 + 15.4, 5); this.g.add(this.spire); this.spire.add(spire, box(0.35, 3.4, 0.35, 0, 15, 0), box(1.8, 0.35, 0.35, 0, 15.5, 0))
@@ -79,7 +99,7 @@ export class Hill {
     this.seer.look = this.look; this.eye = this.seer.g; this.eye.position.set(9, 11.2, 77.5); this.eye.rotation.set(-0.36, 0, -0.05); this.eye.scale.setScalar(0.95); this.g.add(this.eye)
     this.g.position.copy(this.at); this.tick(0)
   }
-  eye: THREE.Group; /** seconds since the crown broke: the pines fall over, from the top down */ fell = { value: 0 }; /** how far it has dropped, in metres, and where to */ drop = 0; dropTo = 0; /** the top of the church tower, which breaks off */ spire = new THREE.Group(); /** the rope goes down as you pull */ tug = 0; private falls: { o: THREE.Object3D; v: THREE.Vector3; w: THREE.Vector3; r: number; hit: (hard: number) => void }[] = []; private rocks?: THREE.InstancedMesh; private rolling: { x: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; w: THREE.Vector3; s: number }[] = []; private ro = new THREE.Object3D(); /** where you are, for the pines */ you = new V(0, 0, 0); bell = new THREE.Group(); /** how hard it still swings */ swing = 0
+  readonly wood: Forest; eye: THREE.Group; /** seconds since the crown broke: the pines fall over, from the top down */ fell = { value: 0 }; /** how far it has dropped, in metres, and where to */ drop = 0; dropTo = 0; /** the top of the church tower, which breaks off */ spire = new THREE.Group(); /** the rope goes down as you pull */ tug = 0; private falls: { o: THREE.Object3D; v: THREE.Vector3; w: THREE.Vector3; r: number; hit: (hard: number) => void }[] = []; private rocks?: THREE.InstancedMesh; private rolling: { x: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; w: THREE.Vector3; s: number }[] = []; private ro = new THREE.Object3D(); /** where you are, for the pines */ you = new V(0, 0, 0); bell = new THREE.Group(); /** how hard it still swings */ swing = 0
   /** Snow: a little in the evening, much more once it is awake and breathing cold. */
   snow(k: number) { for (const m of this.mats) (m.userData.u.sCover as { value: number }).value = k }
   private bellY = 0

@@ -997,8 +997,9 @@ const lies = (t: string): Thing => /stud|homework|read|book|math|exam|school|ass
 const PUTOFF: { say: string; thing: Thing }[] = [{ say: 'Studying', thing: 'book' }, { say: 'Writing to someone', thing: 'letter' }, { say: 'Going for a run', thing: 'shoes' }]
 /** The one button of the first minute. True when it was pressed before the time ran out. */
 async function five(max: number) { if (rushing) return true; const b = $('five'); let hit = false; b.onclick = () => { hit = true }; input.flush(); ui.show('five', true); const ok = await until(() => hit || input.tapped('hold') || input.tapped('jump') || input.tapped('strike'), max); ui.show('five', false); if (ok) sound.play('click'); return ok }
+let house7: Home | null = null
 async function opening() {
-  await enter('home', (x, z) => (inside(x, z) ? 0 : -0.3), { minX: -245, maxX: 245, minZ: -440, maxZ: 6.6 }); const H = await buildHome(world); groundY = H.y; for (const [x, z, k] of H.posts) solid(x, z, k)
+  await enter('home', (x, z) => (inside(x, z) ? 0 : -0.3), { minX: -245, maxX: 245, minZ: -440, maxZ: 6.6 }); const H = await buildHome(world); house7 = H; groundY = H.y; for (const [x, z, k] of H.posts) solid(x, z, k)
   const spot = new V(H.lamp.position.x - 1.22, -0.16, -1.0), seat7 = new V(spot.x + 0.12, -0.47, -2.0), neri = await other({ who: 'neri', cloak: '#7a3b26', lamp: 'lit' }, spot.x, spot.z, 0.42); neri.hold = 0; neri.power = 0.32 /* a lamp does little before it is dark */; others.push(H.sitter); H.sitter.play('sit2', { loop: true, fade: 0.01 }); hero.root.visible = hero.world.visible = halo.g.visible = false; warp(-0.4, -3.2, Math.PI)
   let k = 0, to = 0, lift = 0, seat = 0, went = 0, extra: null | ((dt: number) => void) = null, dusk = true
   H.dusk(0); H.sun.put(-1.4, 8.6); solemn = true
@@ -1089,7 +1090,7 @@ async function valley(H: Home) {
     await until(() => Math.hypot(you.x - x0, you.z - z0) > 5.5 || busy, 40); if (!busy && Math.hypot(you.x, you.z) < 60) { document.body.classList.add('clean'); $('name').classList.add('on'); await secs(4.2); $('name').classList.remove('on'); await secs(0.9); document.body.classList.remove('clean') }
     if (!ALL7) return void halt()
     setGoal('Go up the hill, to the lights'); for (const [t, ms] of [['There you are! It swallowed me. I am okay.', 3400], ['It smells terrible in here.', 2400], ['It ate the sun too! Seven heads, seven pieces. We need them back.', 4600], ['Start with the hill. That head is asleep.', 3200]] as const) { if (busy || Math.hypot(you.x - x0, you.z - z0) > 92) return; await ui.say(t, ms, 'Neri'); await secs(0.7) } })()
-  const nap7 = new Set<string>(), old7 = tick; tick = (dt) => { old7(dt); if (!busy) for (const f of H.far) if (!beasts.some((b) => b.name === f.name) && !nap7.has(f.name)) { const p = f.u.foot.value as THREE.Vector3; if (Math.hypot(you.x - p.x, you.z - p.z) < 95) { nap7.add(f.name); neri('This one is not awake yet. Go to another light.', 3600) } } }
+  const nap7 = new Set<string>(), old7 = tick; tick = (dt) => { old7(dt); if (!busy) for (const f of H.far) if (!beasts.some((b) => b.name === f.name) && !nap7.has(f.name)) { if (Math.hypot(you.x - f.x, you.z - f.z) < 95) { nap7.add(f.name); neri('This one is not awake yet. Go to another light.', 3600) } } }
   for (;;) {
     const down7 = (q: Beast) => !q.done && (q.won() || forced.has(q.name)); await until(() => beasts.some(down7)); const b = beasts.find(down7)!; b.done = busy = true; await b.fall(); busy = false
     const left = beasts.filter((q) => !q.done).length; if (!left) break; await secs(1.2); neri(!beasts[0].done ? 'Now the hill with the church. That head is asleep.' : !beasts[1].done ? 'It came down here. Go over the bridge!' : 'Careful. The red one is angry.', 4200)
@@ -1406,5 +1407,5 @@ async function dragon(begin: HTMLButtonElement) {
 }
 /** The end has been seen. There is nothing left to come back to. */
 function over() { forget(); leaving = true; playing = false; document.body.classList.remove('playing') }
-if (TEST) Object.assign(window, { G: { first, wall: () => wall, dark: () => dark, goal: () => goal, orbit, folk, warp, world, hill: () => hillState(), gold: () => goldAt(), goad: () => goadAt(), win: (n: string) => void forced.add(n), you, hero: () => hero, input, step, cam, ledger, weight } })
+if (TEST) Object.assign(window, { G: { first, get home() { return house7 }, wall: () => wall, dark: () => dark, goal: () => goal, orbit, folk, warp, world, hill: () => hillState(), gold: () => goldAt(), goad: () => goadAt(), win: (n: string) => void forced.add(n), you, hero: () => hero, input, step, cam, ledger, weight } })
 main().catch((e) => { console.error(e); $('begin').textContent = 'The lamp will not light. Please reload.' })
