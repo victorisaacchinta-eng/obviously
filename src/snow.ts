@@ -23,7 +23,7 @@ const mat2 T1=mat2(.8,.6,-.6,.8), T2=mat2(.28,-.96,.96,.28);`)
  float mx=smoothstep(.35,.65,texture2D(tNoise,w*.031).b); vec2 u1=w*.33, u2=T1*w*.24+.37;
  vec2 a=(mix(texture2D(sN,u1).xy,texture2D(sN,u2).xy,mx)*2.-1.)*(.25+.65*nr)*md+(texture2D(sN,T2*w*1.15).xy*2.-1.)*.35*nr+(texture2D(fN,w*.041).xy*2.-1.)*.6+(texture2D(fN,T1*w*.0137).xy*2.-1.)*.45;
  // ridges the wind made, long and low
- float e1=texture2D(tNoise,vec2(w.x*.020+w.y*.006,w.y*.085-w.x*.02)).r, e2=texture2D(tNoise,vec2(w.x*.020+w.y*.006,w.y*.085-w.x*.02)+vec2(0.,.035)).r; float rg=smoothstep(.42,.72,texture2D(tNoise,w*.0093+.21).g); a+=vec2(.45,1.)*(e2-e1)*1.5*rg*(.3+.7*nr);
+ float e1=texture2D(tNoise,vec2(w.x*.020+w.y*.006,w.y*.085-w.x*.02)).r, e2=texture2D(tNoise,vec2(w.x*.020+w.y*.006,w.y*.085-w.x*.02)+vec2(0.,.035)).r; float rg=smoothstep(.42,.72,texture2D(tNoise,w*.0093+.21).g); a+=vec2(.45,1.)*(e2-e1)*2.3*rg*(.42+.58*nr);
  vec3 wn=normalize(gn+vec3(a.x,0.,-a.y)*.72);
  vec3 c1=mix(texture2D(sD,u1).rgb,texture2D(sD,u2).rgb,mx), c2=texture2D(fD,w*.041).rgb; diffuseColor.rgb=mix(c1,vec3(.80),1.-md)*mix(vec3(1.),c2*1.35,.6)*vec3(.84,.92,1.05)*(.74+big*.34+mid*.16); roughnessFactor=.86;
  if(sRock>0.){ float n=texture2D(tNoise,vWP.xy*.05+vWP.zz*.03).r, st=sRock*smoothstep(.80,.60,gn.y+(n-.5)*.34+(mid-.5)*.2); vec3 q=pow(abs(gn),vec3(4.)); q/=q.x+q.y+q.z; vec3 rc=texture2D(rD,vWP.zy*.11).rgb*q.x+texture2D(rD,w*.11).rgb*q.y+texture2D(rD,vWP.xy*.11).rgb*q.z; vec3 rn=vec3(0.,texture2D(rN,vWP.zy*.11).yx*2.-1.)*q.x+vec3(texture2D(rN,vWP.xy*.11).xy*2.-1.,0.)*q.z; diffuseColor.rgb=mix(diffuseColor.rgb,rc*vec3(.42,.44,.48),st); wn=normalize(mix(wn,normalize(gn+rn*1.1),st)); }

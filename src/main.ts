@@ -181,7 +181,7 @@ class Bits { // stone and marble breaking
   /** A new place starts swept clean, so no piece of an old stone can stand in anyone's way. */
   add() { const none = new THREE.Matrix4().makeScale(0, 0, 0); this.p.forEach((q, i) => { q.t = 9; this.m.setMatrixAt(i, none) }); this.m.instanceMatrix.needsUpdate = true; world.scene.add(this.m) }
   burst(c: THREE.Vector3, n: number, size: number, power: number, spread = 1) { for (let k = 0; k < n; k++) { const q = this.p[this.i++ % this.p.length]; q.x.copy(c).add(new V(rand(-1, 1) * spread, rand(-0.8, 0.8) * spread, rand(-0.3, 0.3))); q.v.set(rand(-1, 1), rand(0.2, 1.3), rand(-1, 0.5)).multiplyScalar(power); q.w.set(rand(-9, 9), rand(-9, 9), rand(-9, 9)); q.s = size * rand(0.35, 1); q.t = 0 } }
-  tick(dt: number) { this.p.forEach((q, i) => { if (q.t > 6) return; q.t += dt; q.v.y -= 11 * dt; q.x.addScaledVector(q.v, dt); const g = groundY(q.x.x, q.x.z) + q.s * 0.4; if (q.x.y < g) { q.x.y = g; q.v.multiplyScalar(0.35); q.v.y = Math.abs(q.v.y) * 0.4; q.w.multiplyScalar(0.4) } q.r.x += q.w.x * dt; q.r.y += q.w.y * dt; this.o.position.copy(q.x); this.o.rotation.copy(q.r); this.o.scale.setScalar(q.s * (1 - smooth(4.5, 6, q.t))); this.o.updateMatrix(); this.m.setMatrixAt(i, this.o.matrix) }); this.m.instanceMatrix.needsUpdate = true }
+  tick(dt: number) { this.p.forEach((q, i) => { if (q.t > 6) return; q.t += dt; q.v.y -= 11 * dt; q.x.addScaledVector(q.v, dt); const g = groundY(q.x.x, q.x.z) + q.s * 0.4; if (q.x.y < g) { q.x.y = g; q.v.multiplyScalar(0.35); q.v.y = Math.abs(q.v.y) * 0.4; q.w.multiplyScalar(0.4) } q.r.x += q.w.x * dt; q.r.y += q.w.y * dt; this.o.position.copy(q.x); this.o.rotation.copy(q.r); this.o.scale.setScalar(q.s * (1 - smooth(4.5, 6, q.t))); this.o.updateMatrix(); this.m.setMatrixAt(i, this.o.matrix) }); if ((this.m.visible = this.p.some((q) => q.t <= 6))) this.m.instanceMatrix.needsUpdate = true }
 }
 class Puff { // dust, snow, sparks
   private g = new THREE.BufferGeometry(); private n: number; private v: Float32Array; private a: Float32Array; private i = 0; pts: THREE.Points
@@ -1091,7 +1091,7 @@ const MINE = 'The dragon, in your voice'
 /** How far the new look goes. What comes after it is only open for testing: ?all */
 const ALL7 = (TEST && !Q.has('stop')) || Q.has('all')
 /** How many heads you can reach: only finished places. */
-const PARTS = ALL7 ? 3 : Q.has('two') ? 2 : 1
+const PARTS = ALL7 ? 3 : Q.has('one') ? 1 : 2
 async function valley(H: Home) {
   part = null; open7 = true; let hours = 0, k = 1, busy = false
   // what is not built yet cannot be reached. You turn round by yourself, and Neri says why
@@ -1209,7 +1209,7 @@ async function greed7(H: Home, hour: () => void): Promise<Beast> {
     you.heavy = damp(you.heavy, clamp(held / 36), 5, dt); if (slide <= 0 && !fell && d < R + 3) hero.bow = you.heavy * 0.42
     if (d < R + 12) once('edge', () => { neri('One bridge. Do not look down.', 2600); setGoal('Go over the bridge') })
     // the head
-    const F = clamp(fed / NEED), lat = clamp((you.x - cx) * uz - (you.z - cz) * ux, -9, 9), [ix, iz] = S(-P - 3.5, lat * 0.75), high = 9.5 - 5.6 * F; t -= dt; chest.full = damp(chest.full, F, 2, dt); let open = 0.16, k = 3
+    const F = clamp(fed / NEED), lat = clamp((you.x - cx) * uz - (you.z - cz) * ux, -9, 9), [ix, iz] = S(-P - 3.5, lat * 0.75 + 3.4 * Math.sin(world.time * 0.55) * (1 - 0.6 * F)), high = 9.5 - 5.6 * F; t -= dt; chest.full = damp(chest.full, F, 2, dt); let open = 0.16, k = 3
     if (mode === 'sleep') { if (d < P + 6) { chest.g.visible = true; shine.visible = false; lure.intensity = 160; to('rise', 2.4); sound.play('thunder'); sting('hook', 0.7, 0.8); world.shake = 1; music({ unlit: 0.5 }, { fade: 2 }) } else return }
     const p = chest.at
     if (mode === 'rise') { const q = smooth(0, 1, 1 - t / 2.4); p.set(ix, -30 + (high + 30) * q, iz); chest.yaw = face(you.x, you.z); chest.pitch = damp(chest.pitch, 0.3, 3, dt); open = q > 0.8 ? 0.9 : 0.1; world.shake = Math.max(world.shake, 0.4); if (t <= 0) { to('idle', 1.2); sound.play('break') } }
@@ -1230,13 +1230,13 @@ async function greed7(H: Home, hour: () => void): Promise<Beast> {
   const fall = async () => {
     over = true; awake7.delete('Greed'); setGoal(''); you.locked = true; held = 0; watch = null; cam.dist = EYE.dist; cam.high = EYE.high; cam.aim = EYE.aim; ui.meter('', null); you.heavy = 0; hero.bow = 0; hush(1.5); solemn = true; ui.hush(); bound = old; hero.hold = 0
     const p = chest.at, V7 = (a: number, b: number, y: number): [number, number, number] => { const [x, z] = S(a, b); return [x, y, z] }, home = new V(...V7(-P + 0.6, 0, gy + 2.95)), s0 = p.clone(), y0 = chest.yaw, w0 = Math.atan2(ux, uz); let e = 0, phase = 0, vy = 0, hit = false
-    shot(V7(-P + 17, 10.5, 2.4), V7(-P + 2, 0.5, 4.2), 5.5, V7(-P + 13.5, 11, 2.0), V7(-P + 0.6, 0.5, 4.6), 9); camera(0, true)
+    { const sd = (p.x - cx) * uz - (p.z - cz) * ux > 0 ? -1 : 1; shot(V7(-P + 17, 11.5 * sd, 2.6), V7(-P + 2, 0.5 * sd, 4.2), 5.5, V7(-P + 13.5, 11.5 * sd, 2.0), V7(-P + 0.6, 0.5 * sd, 4.6), 9); camera(0, true) }
     const pull = tick; tick = (dt) => { pull(dt); e += dt
       if (phase === 0) { // it drags itself back to the edge and wants to lift its head. It cannot
         const q = smooth(0, 0.9, e); p.lerpVectors(s0, home, q); chest.yaw = y0 + turnBy(w0 - y0) * q; const try1 = Math.max(0, Math.sin(clamp((e - 1.1) / 0.95) * Math.PI)), try2 = 0; p.y = home.y + 2.6 * try1 + 1.3 * try2 + (try1 + try2 > 0.05 ? Math.sin(e * 46) * 0.05 : 0); chest.pitch = -0.2 * try1 - 0.12 * try2; chest.open = damp(chest.open, 0.55 + 0.45 * Math.sin(e * 7), 9, dt); chest.full = damp(chest.full, 1.5, 1.4, dt); if (try1 + try2 > 0.1) world.shake = Math.max(world.shake, 0.3) }
       else { // and then its own weight takes it
         if (e < 1.25) { const q = (e / 1.25) ** 2; p.set(home.x - ux * 5.4 * q, home.y - 1.1 * q, home.z - uz * 5.4 * q); chest.pitch = -0.5 * q; world.shake = Math.max(world.shake, 0.55); for (let i = 0; i < 3; i++) { const [x, z] = S(-P + 0.4, rand(-3, 3)); sparks.burst(new V(x, gy + 0.2, z), 4, 3, 0.4, 0.4); dust.burst(new V(x, gy + 0.2, z), 3, 2.4, 0.8) } }
-        else if (p.y > -40) { vy += 15 * dt; p.y -= vy * dt; p.x -= ux * 2.2 * dt; p.z -= uz * 2.2 * dt; chest.pitch -= dt * 0.75; chest.open = 1 }
+        else if (p.y > -40) { chest.base.y = Math.min(chest.base.y, p.y - 40); vy += 15 * dt; p.y -= vy * dt; p.x -= ux * 2.2 * dt; p.z -= uz * 2.2 * dt; chest.pitch -= dt * 0.75; chest.open = 1 }
         else if (!hit) { hit = true; chest.g.visible = false; world.shake = 1.5; sound.play('thunder'); sound.play('plate'); sound.play('break'); ui.flash('warm') } } }
     // everything that lies around rolls into it. It cannot stop
     for (const q of gold.c) if (q.s === 'ground') gold.lift(q, () => chest.mouth(), rand(0.5, 2.1), rand(0.3, 1.6), () => sound.play('coin', Math.floor(rand(0, 12))))
@@ -1277,7 +1277,7 @@ async function ride(H: Home) {
     you.x = x; you.z = z; you.vx = you.vz = you.y = 0; hero.pos.set(x, y + 0.06, z); hero.floor = hero.ground = y + 0.06; hero.vel.set(0, 0, 0); const h = Math.atan2(t7.x - t7.z * (vo / Math.max(6, v)), t7.z + t7.x * (vo / Math.max(6, v))); yaw += turnBy(h - yaw) * (1 - Math.exp(-7 * dt)); hero.yaw = hero.yawTo = yaw - 0.95; lean = damp(lean, vo * 0.035, 7, dt); hero.bow = 0.28 + (air ? 0.12 : 0); orbit.yaw += turnBy(Math.atan2(-t7.x, -t7.z) - orbit.yaw) * (1 - Math.exp(-3.2 * dt)); orbit.idle = 0; cam.dist = damp(cam.dist, 7.4, 2, dt); cam.high = damp(cam.high, 3.1, 2, dt); cam.aim = damp(cam.aim, 1.5, 2, dt)
     // the door lies on the snow
     const e = 1.1; fw.set(Math.sin(yaw) * 2 * e, groundY(x + Math.sin(yaw) * e, z + Math.cos(yaw) * e) - groundY(x - Math.sin(yaw) * e, z - Math.cos(yaw) * e), Math.cos(yaw) * 2 * e).normalize(); if (air) fw.y = clamp(vy / v, -0.5, 0.4); fw.normalize(); side.set(fw.z, -lean, -fw.x).normalize(); up7.crossVectors(fw, side).normalize(); side.crossVectors(up7, fw); m4.makeBasis(side, up7, fw); board.quaternion.setFromRotationMatrix(m4); board.position.set(x, y, z)
-    if (!air) { for (let i = 0; i < 2; i++) dust.burst(new V(x - Math.sin(yaw) * 1.1 + rand(-0.6, 0.6), g, z - Math.cos(yaw) * 1.1 + rand(-0.6, 0.6)), 1, 1.8 + v * 0.05, 0.25, 0.7) } sound7 -= dt; if (sound7 < 0 && !air) { sound7 = 0.26; sound.play('puff') }
+    if (!air && Math.random() < dt * 34) dust.burst(new V(x + Math.sin(yaw) * 0.9 + rand(-0.8, 0.8), g, z + Math.cos(yaw) * 0.9 + rand(-0.8, 0.8)), 1, 0.9, 0.2, 0.35); sound7 -= dt; if (sound7 < 0 && !air) { sound7 = 0.26; sound.play('puff') }
     for (const q of gold.c) if (q.s === 'ground' && Math.hypot(q.p.x - x, q.p.z - z) < 1.9 && y - g < 2.2) { got++; const n = got; gold.lift(q, () => hero.pos.clone().setY(hero.pos.y + 1.1), 0.14, 0.4, () => { carry7(1); sound.play('coin', n % 12) }) }
     for (const r of rocks) if (!r.told && s > r.s - 13) { r.told = true; if (rocks.indexOf(r) < 2) neri('Jump!', 700) } for (const r of rocks) if (!r.hit && s > r.s - 0.4 && s < r.s + 0.9) { if (Math.abs(o - r.o) < 2.3) { r.hit = true; if (y - g > 0.28) { sound.play('swing'); neri('Yes! Over it!', 1200) } else { v *= 0.45; world.shake = 1.1; sound.play('stone'); sound.effort('hurt'); hero.play('blocked', { fade: 0.05 }); bits.burst(new V(x, g + 0.4, z), 14, 0.25, 6); neri('Ow! Jump over the rocks!', 1600) } } }
     if (s >= L - 0.3) { over = true } }

@@ -98,7 +98,7 @@ const arrived = new Set<string>()
 export async function fetchRest() { for (const u of Object.keys(SIZES)) if (!arrived.has(u) && !NEXT.includes(u) && !LATER.includes(u)) try { await (await fetch(fresh(u), { priority: 'low' } as RequestInit)).arrayBuffer() } catch { return } }
 /** Everything the first look needs, before it starts, so that nobody ever stands in front of a black screen. Counts real bytes. */
 export async function fetchNext(f: (k: number) => void) {
-  const list = [...NEXT.filter((u) => !u.includes('evening')), '/sky/self.hdr', '/sky/self.webp', '/sky/dawn.hdr'].sort((a, b) => SIZES[b] - SIZES[a]), all = list.reduce((a, u) => a + SIZES[u], 0); let got = 0
+  const list = [...NEXT.filter((u) => !u.includes('evening')), '/m/brass_goblets.glb', '/sky/self.hdr', '/sky/self.webp', '/sky/dawn.hdr'].sort((a, b) => SIZES[b] - SIZES[a]), all = list.reduce((a, u) => a + SIZES[u], 0); let got = 0
   const one = async () => { for (let u = list.shift(); u; u = list.shift()) try { const r = (await fetch(fresh(u))).body!.getReader(); for (;;) { const { done, value } = await r.read(); if (done) break; got += value.length; f(Math.min(1, got / all)) } arrived.add(u) } catch { /* then it is loaded when it is needed */ } }
   await Promise.all([one(), one(), one(), one()])
 }
