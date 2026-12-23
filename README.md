@@ -20,7 +20,10 @@ A stone blocks the road, and it asks "What is one thing you keep putting off?". 
 
 <img src="docs/media/stone.gif" alt="A small first step burns itself into the stone, and one blow breaks it" width="100%">
 
-Then you walk. A line at the top always says what to do now and how many excuses are beaten, and every place that matters carries its name. After each door the game says in one line what you did in there and what it means.
+Then you walk. A line at the top always says what to do now and how many excuses are beaten, and every place that matters carries its name. Behind each door you also see what the keeper did on the night he let his lamp go out, and one more piece of the mask lands on his face. Then the game says in one line what you did in there and what it means.
+
+<img src="docs/media/memory.jpg" alt="Behind the door of Later: he sat down in the snow for five minutes. His lamp is out, the snow covers him, and the child beside him says: It is five minutes now" width="100%">
+
 
 A full run asks four questions: one at the start, and one for each excuse at the last guard. Each one says why it is asked.
 
@@ -29,8 +32,8 @@ A full run asks four questions: one at the start, and one for each excuse at the
 | The shore | Break the stone with your own words on it, or walk past it and meet it again, bigger. Light the lamps of the people who sat down to wait. At the gate a man in a mask puts out every light, and you learn to stop his sword. | The first step |
 | The Crossing | The masked man goes down the well and pulls it shut. Three doors keep it shut, in any order. | The three excuses he made that night |
 | The Unrisen Nave (Sloth) | Break your five stones. The ones you leave for later come back bigger. | "Later" |
-| The Counting House (Greed) | Carry gold and get slower. A child follows you. | "I wanted something else more" |
-| The Won Field (Wrath) | Hit the angry men and they split. Hold up your lamp and they burn out. | "It is their fault" |
+| The Counting House (Greed) | The first pile you take gives all the gold here its name: hours of games, scrolling or videos. It makes you slow and breaks the bridge, and a child is behind you. | "I wanted something else more" |
+| The Won Field (Wrath) | Every angry man carries a name you blame, like My teacher or My phone. Hit one and there are two. Hold up your lamp and they burn out. The last one has your face. | "It is their fault" |
 | The Still Water | The last guard waits here. No one has ever got past him. | You |
 
 <table>
@@ -40,10 +43,10 @@ A full run asks four questions: one at the start, and one for each excuse at the
 </tr>
 <tr>
 <td><img src="docs/media/nave.jpg" alt="The Unrisen Nave, a tall church with snow on the floor. Light falls on a stone that says: Read the first page"><br><b>The Unrisen Nave</b> (Sloth)</td>
-<td><img src="docs/media/counting.jpg" alt="The Counting House, a long bridge between high columns in golden light"><br><b>The Counting House</b> (Greed)</td>
+<td><img src="docs/media/counting.jpg" alt="The Counting House, a long bridge in golden light with three piles of gold on it, named Games, Scrolling and Videos"><br><b>The Counting House</b> (Greed)</td>
 </tr>
 <tr>
-<td><img src="docs/media/field.jpg" alt="The Won Field, a red battlefield lit by small fires"><br><b>The Won Field</b> (Wrath)</td>
+<td><img src="docs/media/field.jpg" alt="The Won Field, a red battlefield. Two burning men come closer, with My phone and My friends written over their heads"><br><b>The Won Field</b> (Wrath)</td>
 <td><img src="docs/media/water.jpg" alt="The Still Water, dark water that mirrors the arches, with one light in it"><br><b>The Still Water</b></td>
 </tr>
 </table>
@@ -181,6 +184,8 @@ Since then:
 - The game saves by itself, and Esc opens a menu.
 - Low, Medium and High graphics, picked for your laptop. The cloak costs half the time it did.
 - Opening credits, end credits and a Credits page.
+- The rest of the story: three short memories of that night, gold with a name, angry men with names, and a morning where the child gets an answer.
+- On a phone it shows a picture and the link, and downloads nothing else.
 
 ## Known limits
 
