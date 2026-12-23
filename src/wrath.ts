@@ -44,6 +44,8 @@ export class Helm {
     if (this.broken) return; this.broken = 0.001; this.swords = 0; this.flare = 1.6; this.head.updateMatrixWorld(true); for (const c of this.head.children) if (c !== this.light) c.visible = false
     for (const c of parts!.chunks) { const m = new THREE.Mesh(c.g, this.iron), o = c.c.clone().applyQuaternion(this.head.quaternion); m.position.copy(this.head.localToWorld(c.c.clone())); m.quaternion.copy(this.head.quaternion); m.scale.setScalar(this.size); m.castShadow = true; m.frustumCulled = false; m.userData.moves = true; this.g.add(m); this.pieces.push({ m, v: o.multiplyScalar(2.6 * power).add(new V((Math.random() - 0.5) * 3, (2.4 + Math.random() * 3.4) * power, (Math.random() - 0.5) * 3)), w: new V(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(9 * power), r: c.r * this.size * 0.42 }) }
   }
+  /** Only the swords stay. */
+  sweep() { for (const p of this.pieces) p.m.visible = false; this.discs.visible = this.head.visible = false }
   private wreck(dt: number) {
     for (let i = this.flying.length - 1; i >= 0; i--) { const s = this.flying[i]; s.t += dt; const k = Math.min(1, s.t / s.d); this.o.position.lerpVectors(s.a, s.b, k); this.o.position.y += Math.sin(Math.PI * k) * s.up * (1 - 0.3 * k); this.o.quaternion.setFromAxisAngle(new V(0.8, 0, 0.6), s.spin * (1 - k)).multiply(s.q.clone().slerp(s.e, k)); this.o.scale.setScalar(s.k); this.o.updateMatrix(); this.loose.setMatrixAt(s.i, this.o.matrix); this.loose.instanceMatrix.needsUpdate = true; if (k >= 1) { this.flying.splice(i, 1); this.onLand?.(s.b) } }
     if (!this.broken) return; this.broken += dt
