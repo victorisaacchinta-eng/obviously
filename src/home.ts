@@ -10,7 +10,12 @@ export const GOLD = MOODS.home
 export const RED: Mood = { ...GOLD, skyTint: '#d8472c', skyGain: 0.62, sat: 1.0, horizon: 3.4, fog: '#4a1613', fogSun: '#e2562a', density: 0.0017, sun: '#ff5426', sunPower: 2.6, env: 0.1, exposure: 0.98, lift: '#080203', gain: '#ffeadf', bloom: 0.22, contrast: 1.18, final: 1.04 }
 export const NIGHT: Mood = { ...GOLD, sky: 'self', turn: 0.35, skyTint: '#7f97c4', skyGain: 0.24, sat: 0.4, horizon: 7, fog: '#131c2d', fogSun: '#1c2942', density: 0.0034, fall: 0.012, sun: '#9db4e0', sunPower: 0.55, sunDir: [0.5, 0.75, 0.35], env: 0.13, exposure: 1.22, lift: '#02040a', gain: '#f4f6ff', bloom: 0.2, rays: 0.1, contrast: 1.12, final: 0.92 }
 /** One hour later: the first blue. */
-export const HOUR: Mood[] = [NIGHT, { ...NIGHT, skyTint: '#8fb0ea', skyGain: 0.5, sat: 0.6, fog: '#263a5a', fogSun: '#38547e', density: 0.003, sun: '#a9c2ee', sunPower: 1.15, env: 0.24, exposure: 1.26, final: 0.98 }]
+const step = (o: Partial<Mood>): Mood => ({ ...NIGHT, ...o })
+export const HOUR: Mood[] = [NIGHT,
+  step({ skyTint: '#8fb0ea', skyGain: 0.5, sat: 0.6, fog: '#263a5a', fogSun: '#38547e', density: 0.003, sun: '#a9c2ee', sunPower: 1.15, env: 0.24, exposure: 1.26, final: 0.98 }),
+  step({ skyTint: '#a4c4f4', skyGain: 0.68, sat: 0.7, fog: '#38557f', fogSun: '#5a7cab', density: 0.0027, sun: '#bdd2f6', sunPower: 1.4, env: 0.32, exposure: 1.26, final: 0.99 }),
+  step({ skyTint: '#c2cbd8', skyGain: 0.86, sat: 0.55, fog: '#5c6c80', fogSun: '#8796a8', density: 0.0025, sun: '#d3dce8', sunPower: 1.6, env: 0.42, exposure: 1.22, final: 1 }),
+  step({ skyTint: '#c9b4e4', skyGain: 0.98, sat: 0.75, fog: '#6d6288', fogSun: '#a78cb4', density: 0.0024, sun: '#e6c9e8', sunPower: 1.8, env: 0.48, exposure: 1.2, final: 1 })]
 const A = new THREE.Color(), B = new THREE.Color(), C = new THREE.Color()
 /** Somewhere between two moods that share a sky. */
 export function between(w: World, a: Mood, b: Mood, k: number) {
@@ -25,16 +30,18 @@ const ROOM = { x0: -3.5, x1: 4.3, z1: 7.4, h: 3.5 }, WALL = 0.45
 const noise = (x: number, z: number) => Math.sin(x * 0.021 + 1.3) * Math.sin(z * 0.027 - 0.6) * 2.1 + Math.sin(x * 0.063 - z * 0.041) * 0.7 + Math.sin(x * 0.19 + 2) * Math.sin(z * 0.23) * 0.16
 /** A rock with uneven sides. */
 export function rock() { const g = new THREE.DodecahedronGeometry(1, 0), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = 0.86 + 0.28 * Math.abs(Math.sin(p.getX(i) * 9 + p.getY(i) * 5 + p.getZ(i) * 7)); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.72, p.getZ(i) * k) } g.computeVertexNormals(); return g }
+/** Greed lives here: a gorge, a rock in the middle, one bridge. u points to the bridge, and home. */
+export const GORGE = { x: 158, z: -176, P: 15, R: 35, y: 0.3, ux: -0.668, uz: 0.744 }
 /** The valley floor without the hill. Flat around the house, higher at the rim. */
-export const land = (x: number, z: number) => { const d = Math.hypot(x, z + 2), c = Math.hypot(x, z + 190), rim = smooth(215, 330, c); return -0.42 + noise(x, z) * smooth(12, 60, d) + rim * 34 + rim * Math.sin(x * 0.05) * Math.sin(z * 0.06) * 7 }
+export const land = (x: number, z: number, flat = false) => { const d = Math.hypot(x, z + 2), c = Math.hypot(x, z + 190), rim = smooth(215, 330, c); if (!flat && Math.hypot(x - GORGE.x, z - GORGE.z) < GORGE.R + 0.5) return -70; return -0.42 + noise(x, z) * smooth(12, 60, d) + rim * 34 + rim * Math.sin(x * 0.05) * Math.sin(z * 0.06) * 7 }
 export const inside = (x: number, z: number) => x > ROOM.x0 && x < ROOM.x1 && z > -WALL - 0.12 && z < ROOM.z1
 export type Thing = 'book' | 'letter' | 'shoes'
 /** Which head stands where, how high, and which way it looks. Every one of them can be seen from the step. */
-const PLACES: [Head, number, number, number, boolean][] = [['Gluttony', -236, -92, 96, true], ['Lust', -214, -236, 178, true], ['Envy', -132, -318, 214, true], ['Pride', 46, -396, 268, false], ['Wrath', 152, -286, 168, false], ['Greed', 214, -186, 142, false]]
+export const PLACES: [Head, number, number, number, boolean][] = [['Gluttony', -236, -92, 96, true], ['Lust', -214, -236, 178, true], ['Envy', -132, -318, 214, true], ['Pride', 46, -396, 268, false], ['Wrath', 152, -286, 168, false], ['Greed', 214, -186, 142, false]]
 
 export async function buildHome(w: World) {
   const s = w.scene, r = seeded(17); await w.setMood(GOLD); await Promise.all([w.skyTex('self'), w.env('self')]) // the night is ready before anyone needs it
-  const hill = new Hill(), sun = new Sun(27), shards = new Shards(), y = (x: number, z: number) => (inside(x, z) ? 0 : Math.abs(x - STEP.x) < 1.75 && z > -1.75 && z < 0 ? -0.16 : Math.max(land(x, z), hill.y(x, z))); s.add(hill.g, sun.m, shards.g)
+  const hill = new Hill(), sun = new Sun(27), shards = new Shards(), y = (x: number, z: number) => (inside(x, z) ? 0 : Math.hypot(x - GORGE.x, z - GORGE.z) < GORGE.R + 1.2 ? GORGE.y : Math.abs(x - STEP.x) < 1.75 && z > -1.75 && z < 0 ? -0.16 : Math.max(land(x, z), hill.y(x, z))); s.add(hill.g, sun.m, shards.g)
   // the ground
   const g = new THREE.PlaneGeometry(760, 760, 190, 190); g.rotateX(-Math.PI / 2); g.translate(0, 0, -190); { const p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setY(i, land(x, z)); uv.setXY(i, x / 5, z / 5) } g.computeVertexNormals(); g.userData.ground = true }
   const earth = new THREE.Mesh(g, scanned('burned_ground_01', { tint: '#6d675f', normal: 1.2, macro: 0.9, cover: 0.45, coverCol: '#8f9ba8', wet: 0.2 })); earth.receiveShadow = true; s.add(earth)
@@ -65,7 +72,7 @@ export async function buildHome(w: World) {
   const fire = flame(0.42, 7); fire.position.y = 0.125; lamp.add(fire); const pl = new THREE.PointLight('#ffb573', 4, 16, 1.7); pl.position.set(0, 0.3, -0.05); lamp.add(pl); lamp.position.set(DOOR.x + 0.84, -0.16, -0.78); s.add(lamp); const pool = glowPool(5.5, '#ff9a48'); pool.position.set(lamp.position.x, -0.14, lamp.position.z); pool.visible = false; s.add(pool)
   // rocks and dead trees, so that walking has something to pass
   const L: THREE.Matrix4[] = [], stone = rock(), posts: [number, number, number][] = []
-  for (let i = 0; i < 420; i++) { const q = r() * 6.283, d = 14 + Math.sqrt(r()) * 250, x = Math.sin(q) * d, z = -120 - Math.cos(q) * d * 0.9, k = 0.25 + r() ** 5 * 5.5; if (Math.hypot(x, z) < 11 || (Math.abs(x) < 3 && z > -60 && z < 0) || Hill.top(x - hill.at.x, z - hill.at.z) > 1) continue; L.push(at(x, land(x, z) + k * 0.12, z, r() * 6, [k, k * (0.6 + r() * 0.7), k])); if (k > 0.7) posts.push([x, z, k * 0.92]) }
+  for (let i = 0; i < 420; i++) { const q = r() * 6.283, d = 14 + Math.sqrt(r()) * 250, x = Math.sin(q) * d, z = -120 - Math.cos(q) * d * 0.9, k = 0.25 + r() ** 5 * 5.5; if (Math.hypot(x, z) < 11 || Math.hypot(x - GORGE.x, z - GORGE.z) < GORGE.R + 7 || (Math.abs(x) < 3 && z > -60 && z < 0) || Hill.top(x - hill.at.x, z - hill.at.z) > 1) continue; L.push(at(x, land(x, z) + k * 0.12, z, r() * 6, [k, k * (0.6 + r() * 0.7), k])); if (k > 0.7) posts.push([x, z, k * 0.92]) }
   s.add(many(stone, scanned('dark_rock_02', { tint: '#8d9096', cover: 0.6, coverCol: '#a7b2c0', macro: 0.6 }), L))
   const far = PLACES.map(([n, x, z, h, f]) => new Far(n, x, z, land(x, z) - 3, h, f)), biter = new Far('biter', 35, -320, -52, 204, true), jaw = new Far('jaw', 35, -320, -52, 204, true); for (const f of [...far, biter, jaw]) s.add(f.g)
   const haze = mist(Array.from({ length: 22 }, () => [(r() - 0.5) * 380, 1 + r() * 5, -40 - r() * 330, 60 + r() * 80, 7 + r() * 12] as [number, number, number, number, number]), '#52627c', 0.3), dust = new Drift(420, { color: '#ffd9a0', size: 0.016, box: [9, 4, 9], fall: 0.03, sway: 0.18, bright: 1 }).points, ash = new Drift(1100, { color: '#c4cfdd', size: 0.03, box: [40, 18, 40], fall: 0.4, sway: 0.6, bright: 0.8 }).points; haze.visible = ash.visible = false; s.add(haze, dust, ash)

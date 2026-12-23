@@ -7,8 +7,9 @@ import { Walls } from './walls.js'
 import { Carving, HookWall, type Cut } from './wall.js'
 import ROLL from '../shared/credits.json'
 import * as sets from './sets.js'
-import { buildHome, inside, rock, type Home, type Thing } from './home.js'
+import { buildHome, GORGE, inside, rock, type Home, type Thing } from './home.js'
 import { Hill, Wave } from './dragon.js'
+import { Chest, Gold, gorge, onBridge } from './greed.js'
 import { LINES } from './lines.js'
 import { KEEPERS, OTHER, PASSAGE, STONES, VESPER, WRITINGS, type Keeper } from '../shared/keepers.js'
 import * as oracle from './oracle.js'
@@ -148,7 +149,7 @@ let auto: { x: number; z: number } | null = null
 // ---------------------------------------------------------------- waiting on the game clock
 const waits: { f: () => boolean; r: (ok: boolean) => void; t: number }[] = []
 const until = (f: () => boolean, max = Infinity) => new Promise<boolean>((r) => waits.push({ f, r, t: max }))
-/** ?test&at=hill goes straight to the hill, to look at it again and again. */ let rushing = TEST && Q.get('at') === 'hill'
+/** ?test&at=hill goes straight to the hill, to look at it again and again. */ let rushing = TEST && Q.has('at')
 const QUICK = TEST && !Q.has('hands'), secs = (s: number) => { let t = 0; const e = world.time + (rushing ? 0.01 : QUICK ? s * 0.25 : s); return until(() => (t = world.time) >= e) }
 
 /** A pause in a scene. Any key ends it. The big moments use secs() instead, and cannot be hurried. */
@@ -1038,16 +1039,32 @@ async function opening() {
   // outside. Her voice is in the other lamp
   await ui.fade(true, 700); fovTo = 0; fovUp = 0; H.sit.group.visible = false; hero.root.visible = hero.world.visible = halo.g.visible = true; hero.lamp = 0; fovTo = fovUp = 4; warp(-1.15, -2.7, Math.PI * 0.97); shot([0.92, 0.34, 1.35], [-0.5, 1.12, -4], 9, [0.86, 0.42, 1.0], [-0.42, 1.5, -5], 3); camera(0, true); await secs(0.5); void ui.fade(false, 1200); await secs(1.6); sting('hook', 0.5, 1); void ui.say('Hey? Are you coming?', 3600, 'Neri'); await secs(1.2); $('name').classList.add('on'); await secs(4.2); $('name').classList.remove('on')
   fovTo = 0; cam.shot = null; solemn = false; orbit.yaw = cam.yaw = 0.2; you.locked = false; setGoal('Take the lamp', () => [{ x: H.lamp.position.x, y: 0.7, z: H.lamp.position.z, label: '' }]); await until(() => { if (rushing) return true; const d = Math.hypot(you.x - H.lamp.position.x, you.z - H.lamp.position.z); if (d < 2.6) at3(new V(H.lamp.position.x, 0.62, H.lamp.position.z), '{hold}take the lamp'); return d < 2.6 && input.tapped('hold') })
-  H.lamp.visible = false; hero.lamp = 1; sound.play('light'); sparks.burst(hero.lantern!.position, 30, 0.8, 0.1, 0.5); setGoal(''); if (rushing) { rushing = false; extra = null; H.hill.up = 1; H.hill.lit = 1; for (const f of H.far) { f.up = f.to = f.lit = 1 } warp(-4, -84) } return H
+  H.lamp.visible = false; hero.lamp = 1; sound.play('light'); sparks.burst(hero.lantern!.position, 30, 0.8, 0.1, 0.5); setGoal(''); if (rushing) { rushing = false; extra = null; H.hill.up = 1; H.hill.lit = 1; for (const f of H.far) { f.up = f.to = f.lit = 1 } if (Q.get('at') === 'greed') warp(GORGE.x + GORGE.ux * 52, GORGE.z + GORGE.uz * 52); else warp(-4, -84) } return H
 }
 /** Down on the step, or up again. */
 function rising2(f: Figure, to: number) { const was = tick; let on = true; tick = (dt) => { was(dt); if (!on) return; f.kneel = damp(f.kneel, to || 1e-4, 2.6, dt); if (Math.abs(f.kneel - to) < 0.01) { f.kneel = to || 1e-4; on = false } } }
 /** The last light goes out of everything at once. */
 function between2(k: number) { const o = world.film.mOut.uniforms; o.ex.value = 0.98 * k; world.sun.intensity = 2.6 * k }
-let hillState = () => ({}) as Record<string, number | boolean>
-/** The valley, open from the start. For now only Sloth can be played: never stop, five small steps, and the bell beside its ear. */
+let goldAt: () => [number, number] | null = () => null
+let hillState: () => Record<string, unknown> = () => ({})
+/** One of the seven. It lives in its own place, it can be beaten in any order, and it falls once. */
+interface Beast { name: string; tick: (dt: number) => void; won: () => boolean; fall: () => Promise<void>; done: boolean }
+const neri = (t: string, ms = 3200) => void ui.say(t, ms, 'Neri')
+/** The valley, open from the start. The sky is the progress bar: every head that falls gives one hour back. */
 async function valley(H: Home) {
-  part = null; const hx = H.hill.at.x, hz = H.hill.at.z, L = (x: number, z: number): [number, number] => [hx + x, hz + z], say = (t: string, ms = 3200) => void ui.say(t, ms, 'Neri'), own = (t: string, ms = 3400) => void ui.say(t, ms, 'You')
+  part = null; let hours = 0, k = 1; const beasts = [await sloth7(H, () => { k = 0; hours++ }), await greed7(H, () => { k = 0; hours++ })], base = tick; let busy = false
+  tick = (dt) => { base(dt); for (const b of beasts) b.tick(dt); if (k < 1) { k = Math.min(1, k + dt / 5); H.hour(hours - 1, smooth(0, 1, k)) } }
+  // what happened, and what to do, in her words. She keeps talking while you walk
+  const x0 = you.x, z0 = you.z; void (async () => { for (const [t, ms] of [['There you are! It swallowed me. I am okay.', 3400], ['It smells terrible in here.', 2400], ['It ate the sun too. Look, seven pieces. We need them back.', 4600], ['Start with the hill. It is the nearest.', 3200]] as const) { if (busy || Math.hypot(you.x - x0, you.z - z0) > 92) return; await ui.say(t, ms, 'Neri'); await secs(0.7) } })()
+  for (;;) {
+    await until(() => beasts.some((b) => !b.done && b.won())); const b = beasts.find((q) => !q.done && q.won())!; b.done = busy = true; await b.fall(); busy = false
+    const left = beasts.filter((q) => !q.done).length; if (!left) break; await secs(1.2); neri(hours === 1 ? 'Six more. Go to any light you like. The gold one is close.' : 'There is still the hill. Go back there.', 4200)
+  }
+  await secs(5); await card('', 'This is as far as the grey version goes', [`${['No', 'One', 'Two', 'Three'][hours]} of seven heads can be beaten so far. The others are still being built.`, 'Five minutes: you pressed it ' + (first.fives === 1 ? 'once.' : `${first.fives} times.`)], 60000); you.locked = false; await until(() => false)
+}
+/** Sloth: the hill. Never stop, five small steps, and the bell beside its ear. */
+async function sloth7(H: Home, hour: () => void): Promise<Beast> {
+  const hx = H.hill.at.x, hz = H.hill.at.z, L = (x: number, z: number): [number, number] => [hx + x, hz + z], say = (t: string, ms = 3200) => void ui.say(t, ms, 'Neri'), own = (t: string, ms = 3400) => void ui.say(t, ms, 'You')
   for (const [x, z, r] of H.hill.trunks) solid(hx + x, hz + z, r); houses.push({ x: hx + 1.6, z: hz + 5, w: 4.4, d: 4.4 }, { x: hx + 7, z: hz + 2, w: 7, d: 13 }); H.hill.breath = 0.3
   const steps = given.steps.length === 5 ? given.steps : oracle.NOTHING.steps, at5 = [[20, 78], [24, 52], [-8, 40], [-20, 22], [-4, 13.4]] as const, st = steps.map((t, i) => { const q = mkStone(t, ...L(at5[i][0], at5[i][1])); q.hp = 2; solid(q.x, q.z, 1.2, () => wide(q)); return q })
   // people who sat down. Each of them behind a rock, out of the wind, beside a fire
@@ -1056,23 +1073,21 @@ async function valley(H: Home) {
   const fires = nook.map((n, i) => { const g = new THREE.Group(), f = flame(0.9, 6), x = n.x - n.uz * 0.7, z = n.z + n.ux * 0.7; f.position.y = 0.4; g.add(f); if (i % 2) { const l = new THREE.PointLight('#ff9a48', 60, 20, 1.6); l.position.y = 1.1; g.add(l) } g.position.set(x, Hill.top(x, z), z); H.hill.g.add(g); return g })
   const WORDS = ['I only sat down for five minutes.', 'It is warm, if you do not move.', 'Wake me up later.', 'I was nearly at the top.', 'It is a nice hill. It is so quiet.'], heard = new Set<number>(), CHEER = ['One! I heard that.', 'Two. You sound closer.', 'Three. Do not stop now.', 'Four. I bet your nose is running.', 'Five! There is a bell up there. Ring it!']
   let drowse = 0, broke = 0, rings = 0, pull = 0, asleep = false, warned = false, foot = false, gust = 4.6, breath = 0, slide = 0, tumbles = 0, leaps = 0, shelters = 0, awake = false, told = 0
-  let sung = -99; const frost = $('frost'), onHill = () => Hill.top(you.x - hx, you.z - hz) > 3.2, base = tick
-  // what happened, and what to do, in her words. She keeps talking while you walk
-  void (async () => { for (const [t, ms] of [['There you are! It swallowed me. I am okay.', 3400], ['It smells terrible in here.', 2400], ['It ate the sun too. Look, seven pieces. We need them back.', 4600], ['Start with the hill. It is the nearest.', 3200]] as const) { if (foot) return; await ui.say(t, ms, 'Neri'); await secs(0.7) } })()
-  const wave = new Wave(H.hill); let front = 0, spray = 0
+  let sung = -99; const frost = $('frost'), onHill = () => Hill.top(you.x - hx, you.z - hz) > 3.2
+  const wave = new Wave(H.hill); let front = 0, spray = 0, after2: null | ((dt: number) => void) = null
   /** Is there something big between you and the top? A rock, a stone that still stands, the church. */
   const lee = () => { const x = you.x - hx, z = you.z - hz, d = Math.hypot(x, z) || 1, ux = x / d, uz = z / d; if (d < 13) return true; const hid = (a: number, b: number, r: number) => { const k = a * ux + b * uz, off = Math.abs(a * uz - b * ux); return k < d && d - k < r + 3.4 && off < r + 0.25 }; return nook.some((n) => hid(n.rx, n.rz, 1.9)) || st.some((q) => wide(q) && hid(q.x - hx, q.z - hz, 1.6)) }
   hillState = () => ({ R: wave.R, on: wave.on, breath, gust, drowse, broke, tumbles, leaps, shelters, lee: lee(), d: Math.hypot(you.x - hx, you.z - hz), y: you.y })
   /** You stopped. The snow is warm, and one of the small steps grows back. */
   const nap = async () => { asleep = true; you.locked = true; hero.bow = 1; own('Just five minutes.', 2600); await secs(1.6); await ui.fade(true, 1100, true); const q = st.filter((n) => n.dead).pop(); if (q) { q.dead = false; q.hp = 2; q.hit = 0; q.up = 0; q.to = 1; broke-- } const [x, z] = L(14, 96); warp(x, z); hero.bow = 0; drowse = 0; frost.style.opacity = '0'; await secs(0.9); void ui.fade(false, 1200, true); say('Wake up! You stopped.', 3200); wave.on = false; breath = 0; gust = 4; you.locked = false; asleep = false; music({ unlit: 0.36 }, { fade: 2 }) }
-  tick = (dt) => {
-    base(dt); kn.tick(dt); const v = Math.hypot(you.vx, you.vz), here = onHill() && !awake; let near: Stone | null = null
+  const go = (dt: number) => {
+    kn.tick(dt); after2?.(dt); if (Math.hypot(you.x - hx, you.z - hz) > 135 && !wave.on) return; const v = Math.hypot(you.vx, you.vz), here = onHill() && !awake; let near: Stone | null = null
     for (const q of st) if (stand(q, dt)) near = q
     if (near && !you.locked) { const n = near as Stone; at3(new V(n.x + 1.9, groundY(n.x, n.z) + 2.5, n.z + 0.4), '{hit}click to break it'); if (input.tapped('strike') && !hero.striking) { if (v > 6.4) n.hp = 1; chip(n, () => { broke++; drowse = 0; say(`“${n.text}.” ${CHEER[Math.min(4, broke - 1)]}`, 4200); H.hill.breath = 0.3 + broke * 0.06 }) } }
     if (!foot && here) { foot = true; say('Brr. I know this hill. Whatever you do, do not stop.', 4200); music({ unlit: 0.36 }, { fade: 4 }) }
     // standing still is warm
     if (here && !you.locked) { const still = v < 0.9 && !hero.striking; drowse = still ? Math.min(1, drowse + dt / (nook.some((n) => Math.hypot(you.x - hx - n.x, you.z - hz - n.z) < 3) ? 4.2 : 7)) : Math.max(0, drowse - dt / 1.3); if (drowse > 0.28 && told === 0) { told = 1; if (world.time - sung > 14) { sung = world.time; own('Sit down. You earned it.') } } if (drowse < 0.05) told = 0; if (drowse > 0.6 && !warned) { warned = true; say('Hey! Keep walking!', 2200) } if (drowse < 0.1) warned = false; if (drowse >= 1 && !asleep) void nap() }
-    frost.style.opacity = String(asleep ? 1 : drowse ** 1.4 * 0.95); hero.cover(here ? drowse : 0); 
+    if (!awake) { frost.style.opacity = String(asleep ? 1 : drowse ** 1.4 * 0.95); hero.cover(here ? drowse : 0) }
     // it breathes in, and then it breathes out: a wave of snow. Hide behind something, or jump. Behind the rocks it is warm
     H.hill.breath = damp(H.hill.breath, breath > 0 ? 1.1 : 0.3 + broke * 0.05, 2, dt)
     if (here && (!wave.on || wave.R > Math.hypot(you.x - hx, you.z - hz) + 9) && breath <= 0) { gust -= dt; if (gust < 0) { breath = tumbles + leaps + shelters ? 1.7 : 3; sound.play('rise'); if (!(tumbles + leaps + shelters)) say('It is breathing in. Hide behind a rock! Or jump!', 3600) } }
@@ -1082,19 +1097,79 @@ async function valley(H: Home) {
       if (front < d && wave.R >= d && here && d > 13) { if (you.y > 0.3) { leaps++; drowse = Math.max(0, drowse - 0.35); sound.play('swing'); if (leaps === 1) say('Ha! Right over it!', 2200) } else if (lee()) { shelters++; drowse = Math.min(0.95, drowse + 0.1); if (shelters === 1) say('Good. Now come out of there. It is too warm.', 3200); else if (world.time - sung > 14) { sung = world.time; own('Stay here. It is warm behind the rock.') } } else if (!you.locked) { tumbles++; slide = 1.15; you.stun = 1.35; drowse = Math.min(0.9, drowse + 0.22); hero.bow = 0.9; world.shake = 1; sound.play('hurt'); sound.effort('hurt'); bits.burst(hero.pos.clone().setY(hero.pos.y + 0.8), 24, 0.12, 4); if (tumbles === 1) after(1.5, () => say('Are you okay? Jump next time! Or hide!', 3000)) } }
       front = wave.R }
     if (slide > 0) { slide -= dt; const dx = you.x - hx, dz = you.z - hz, d = Math.hypot(dx, dz) || 1, k = 11.5 * Math.min(1, slide / 0.7); you.vx = (dx / d) * k; you.vz = (dz / d) * k; if (Math.random() < dt * 50) dust.burst(hero.pos.clone(), 3, 1.4, 0.5, 0.3); if (slide <= 0) hero.bow = 0 }
-    wind.set(1.6 + (breath > 0 ? -3 : 0) + (wave.on ? 3 : 0), 0, 1.2 + (breath > 0 ? -4 : 0) + (wave.on ? 5 : 0))
+    if (here || wave.on) wind.set(1.6 + (breath > 0 ? -3 : 0) + (wave.on ? 3 : 0), 0, 1.2 + (breath > 0 ? -4 : 0) + (wave.on ? 5 : 0))
     spots.forEach(([x, z], i) => { if (!heard.has(i) && Math.hypot(you.x - hx - x, you.z - hz - z) < 4.2) { heard.add(i); void ui.say(WORDS[i], 2800) } }); for (const f of fires) if (f.children[1]) (f.children[1] as THREE.PointLight).intensity = 55 + 10 * Math.sin(world.time * 9 + f.position.x)
     // the bell
     if (!awake && broke < 5 && !you.locked && Math.hypot(you.x - hx - 1.6, you.z - hz - 9.3) < 3) { at3(new V(hx + 1.6, groundY(hx + 1.6, hz + 9.3) + 2.2, hz + 9.3), 'The rope is frozen'); if (world.time - sung > 9) { sung = world.time; say(broke === 4 ? 'One stone is still standing. Look for its light.' : `${['Five', 'Four', 'Three', 'Two'][broke]} stones are still standing. Look for their light.`, 3800) } }
     if (!awake && broke >= 5 && !you.locked) { const [x, z] = L(1.6, 9.3), d = Math.hypot(you.x - x, you.z - z); if (d < 3) { at3(new V(x, groundY(x, z) + 2.2, z), pull > 0 ? 'Keep pulling' : '{hold}hold to pull the rope'); if (input.held.has('hold')) { drowse = 0; pull += dt; poseHold = 0.95; if (pull > 0.75) { pull = -0.5; rings++; H.hill.swing = 1; sound.play('bell'); world.shake = 0.35 + rings * 0.3; if (rings === 1) say('Again!', 1500); if (rings === 2) sound.play('rise') } } else { pull = Math.max(0, pull - dt * 2); poseHold = 0 } } else poseHold = 0 }
   }
-  await until(() => rings >= 3); awake = true; wave.on = false; wave.m.visible = false; breath = 0; slide = 0; poseHold = 0; you.locked = true; setGoal(''); ui.hush(); shatter.hide(); drowse = 0; hush(1.5); solemn = true
+  const fall = async () => {
+  awake = true; frost.style.opacity = '0'; hero.cover(0); wave.on = false; wave.m.visible = false; breath = 0; slide = 0; poseHold = 0; you.locked = true; setGoal(''); ui.hush(); shatter.hide(); drowse = 0; hush(1.5); solemn = true
   // it wakes up. That is what beats it
   shot([hx + 34, 9, hz + 176], [hx + 2, 24, hz + 30], 8, [hx + 26, 8, hz + 160], [hx + 2, 25, hz + 30], 9); camera(0, true); H.hill.breath = 0; await secs(1.5); H.hill.open = 0.95; world.shake = 0.9; sound.play('thunder'); sting('hook', 0.8, 0.7); await secs(2.4); own('Five more minutes.', 3000); await secs(2.6); void ui.say('No.', 1800, 'Neri'); await secs(1.6)
-  H.hill.lit = 0; H.hill.to = 0.4; world.shake = 1.2; sound.play('break'); let snow = 0.95; const t0 = world.time, old = tick; let sky = false; tick = (dt) => { old(dt); const t = world.time - t0; snow = damp(snow, 0.12, 0.8, dt); H.hill.snow(snow); if (t < 4) { world.shake = Math.max(world.shake, 0.5); for (let i = 0; i < 3; i++) dust.burst(new V(hx + rand(-70, 70), H.hill.y(hx, hz) - rand(6, 30), hz + rand(20, 80)), 3, 6, 4, 0.8) } if (sky) H.hour(0, smooth(0, 5, t - 3.4)) }
-  await secs(2.2); H.hill.open = 0; H.shards.throw(new V(hx + 9, 14, hz + 82), () => new V(hx + 60, 330, hz - 260), 2.6, 40, 5, () => { sky = true; sound.play('light'); sting('hook', 0.6, 1.1) }); await secs(3.4); shot([hx + 26, 8, hz + 160], [hx + 2, 25, hz + 30], 6, [hx + 24, 12, hz + 170], [hx + 6, 70, hz - 60], 2); kn.spots.forEach((_, i) => kn.stand(i, true)); await secs(3.2); say('It is not so dark in here now. That was one hour.', 4200); await secs(4.4)
-  solemn = false; const [x, z] = L(3, 12); warp(x, z, 0); cam.shot = null; orbit.yaw = cam.yaw = Math.PI; camera(0, true); you.locked = false; H.hill.breath = 0; await secs(6)
-  await card('', 'This is as far as the grey version goes', ['Six heads are still standing. You can walk to them and look.', 'Five minutes: you pressed it ' + (first.fives === 1 ? 'once.' : `${first.fives} times.`)], 60000); you.locked = false; await until(() => false)
+  H.hill.lit = 0; H.hill.to = 0.4; world.shake = 1.2; sound.play('break'); let snow = 0.95; const t0 = world.time; after2 = (dt) => { const t = world.time - t0; if (t > 14) after2 = null; snow = damp(snow, 0.12, 0.8, dt); H.hill.snow(snow); if (t < 4) { world.shake = Math.max(world.shake, 0.5); for (let i = 0; i < 3; i++) dust.burst(new V(hx + rand(-70, 70), H.hill.y(hx, hz) - rand(6, 30), hz + rand(20, 80)), 3, 6, 4, 0.8) } }
+  await secs(2.2); H.hill.open = 0; H.shards.throw(new V(hx + 9, 14, hz + 82), () => new V(hx + 60, 330, hz - 260), 2.6, 40, 5, () => { hour(); sound.play('light'); sting('hook', 0.6, 1.1) }); await secs(3.4); shot([hx + 26, 8, hz + 160], [hx + 2, 25, hz + 30], 6, [hx + 24, 12, hz + 170], [hx + 6, 70, hz - 60], 2); kn.spots.forEach((_, i) => kn.stand(i, true)); await secs(3.2); say('It is not so dark in here now. That was one hour.', 4200); await secs(4.4)
+  solemn = false; const [x, z] = L(3, 12); warp(x, z, 0); cam.shot = null; orbit.yaw = cam.yaw = Math.PI; camera(0, true); you.locked = false; H.hill.breath = 0
+  }
+  return { name: 'Sloth', tick: go, won: () => rings >= 3, fall, done: false }
+}
+
+/** Greed: gold sticks to you and makes you slow. It bites, and while its mouth lies open you throw everything in. It cannot stop swallowing. */
+async function greed7(H: Home, hour: () => void): Promise<Beast> {
+  const { x: cx, z: cz, P, R, y: gy, ux, uz } = GORGE, S = (a: number, b: number): [number, number] => [cx + ux * a + uz * b, cz + uz * a - ux * b], NEED = 40, BITE = 3.2
+  world.scene.add(gorge()); const [bx, bz] = S(-P - 12, 0), chest = new Chest(new V(bx, -44, bz)); world.scene.add(chest.g); const gold = new Gold(150, () => gy); world.scene.add(gold.m)
+  const card7 = H.far.find((f) => f.name === 'Greed')!, ring = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffb040').multiplyScalar(1.6), transparent: true, opacity: 0, depthWrite: false })), blot = new THREE.Mesh(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0, depthWrite: false })); ring.position.y = gy + 0.06; blot.position.y = gy + 0.04; ring.renderOrder = blot.renderOrder = 2; ring.userData.moves = blot.userData.moves = true; world.scene.add(blot, ring)
+  let mode: 'sleep' | 'rise' | 'idle' | 'wind' | 'strike' | 'rest' | 'lift' | 'spit' | 'gone' = 'sleep', t = 0, held = 0, fed = 0, onWay = 0, slide = 0, sx = 0, sz = 0, tx = 0, tz = 0, bites = 0, swings = 0, falls = 0, seen = false, over = false, fell = false, spits = 0, chime = 0, sung = -99
+  const at0 = new V(), from = new V(), aim = new V(), told = new Set<string>(), once = (k: string, f: () => void) => { if (!told.has(k)) { told.add(k); f() } }, body = [0.12, 0.45, 0.8].map(() => { const q = { x: 0, z: 0, r: 2.7, on: () => mode === 'rest' }; posts.push(q); return q })
+  chest.at.set(bx, -30, bz); chest.g.visible = false
+  /** Gold lies on the way in and all over the rock. */
+  const scatter = (n: number) => { for (let i = 0; i < n; i++) { const a = rand(0, 6.283), d = Math.sqrt(Math.random()) * (P - 2.5); gold.lay(cx + Math.sin(a) * d, cz + Math.cos(a) * d) } }
+  for (let i = 0; i < 9; i++) gold.lay(...S(P + 3 + i * 2.1, 0.7 * Math.sin(i * 1.9))); scatter(16)
+  const old = bound; bound = (x, z, ox, oz) => { const d = Math.hypot(x - cx, z - cz); if (d > R + 1.4 || d < P - 0.5 || onBridge(x, z) || slide > 0) return old ? old(x, z, ox, oz) : [x, z]; const o = Math.hypot(ox - cx, oz - cz); if (onBridge(ox, oz)) { const a = (x - cx) * ux + (z - cz) * uz, b = (x - cx) * uz - (z - cz) * ux; return S(a, clamp(b, -1.5, 1.5)) } const q = o > (P + R) / 2 ? R + 1.45 : P - 0.55; return [cx + ((x - cx) / d) * q, cz + ((z - cz) / d) * q] }
+  const face = (x: number, z: number) => Math.atan2(x - chest.at.x, z - chest.at.z), turn = (a: number, b: number, k: number, dt: number) => a + turnBy(b - a) * (1 - Math.exp(-k * dt)), to = (m: typeof mode, s: number) => { mode = m; t = s; from.copy(chest.at) }
+  /** It got you. Everything you carry flies out of your arms, and you fly too. */
+  const bitten = () => { bites++; const n = held; held = 0; for (let i = 0; i < n; i++) { const a = rand(0, 6.283), d = Math.sqrt(Math.random()) * (P - 3); gold.spill(hero.pos.clone().setY(gy + 1.2), cx + Math.sin(a) * d, cz + Math.cos(a) * d, 0.9, 4) } const dx = you.x - tx, dz = you.z - tz, d = Math.hypot(dx, dz) || 1; sx = d < 0.4 ? ux : dx / d; sz = d < 0.4 ? uz : dz / d; slide = 0.85; you.stun = 1.2; hero.bow = 0.9; world.shake = 1.4; sound.play('hurt'); sound.effort('hurt'); ui.flash('hurt'); if (bites === 1) after(1.4, () => neri('Ow! Watch the ring on the ground, and get out of it!', 3400)) }
+  /** Over the edge. The wind carries you up again, on the side you came from. */
+  const lost = async () => { fell = true; you.locked = true; falls++; sound.play('fade'); await ui.fade(true, 260, false); held = 0; const [x, z] = S(R + 6, 0); warp(x, z); hero.bow = 0; slide = 0; you.stun = 0; to('idle', 2.5); await secs(0.7); void ui.fade(false, 700); neri(falls === 1 ? 'I heard you fall! Are you okay? Not so close to the edge.' : 'Again? Stay in the middle!', 3200); you.locked = false; fell = false }
+  const go = (dt: number) => {
+    const d = Math.hypot(you.x - cx, you.z - cz); gold.tick(dt, world.time); if (over) { if (chest.g.visible) chest.tick(world.time); return }
+    if (d < 78 && !seen) { seen = true; card7.to = 0; card7.speed = 1.6; card7.lit = 0; sound.play('rise'); world.shake = Math.max(world.shake, 0.4); neri('Coins. Can you hear them?', 2600) } else if (d > 125 && seen && mode === 'sleep') { seen = false; card7.to = 1; card7.lit = 1 }
+    if (d > 130) { if (held) { held = 0; ui.meter('', null) } return }
+    chime -= dt; if (d < 70 && chime < 0) { chime = rand(0.3, 1.6); sound.play('coin', Math.floor(rand(0, 9))) }
+    // gold sticks to you
+    const rock7 = d < P; for (const q of gold.c) if (q.s === 'ground' && !q.safe && Math.hypot(q.p.x - you.x, q.p.z - you.z) < 1.7 && you.stun <= 0 && !you.locked) { onWay++; gold.lift(q, () => hero.pos.clone().setY(hero.pos.y + 1.1), 0.17, 0.4, () => { onWay--; held++; sound.play('coin', held) }) }
+    if (held) { ui.meter('Gold', held / 40, held === 1 ? 'You carry 1 coin' : `You carry ${held} coins`); once('take', () => void ui.say('Take it. It is yours.', 2800, 'You')); if (held > 13) once('slow', () => neri('Why are you walking like grandpa? It is the gold!', 3400)) } else ui.meter('', null)
+    you.heavy = damp(you.heavy, clamp(held / 36), 5, dt); if (slide <= 0 && !fell && d < R + 3) hero.bow = you.heavy * 0.42
+    if (d < R + 9) once('edge', () => neri('One bridge. Do not look down.', 2600))
+    // the head
+    const F = clamp(fed / NEED), lat = clamp((you.x - cx) * uz - (you.z - cz) * ux, -9, 9), [ix, iz] = S(-P - 3.5, lat * 0.75), high = 9.5 - 5.6 * F; t -= dt; chest.full = damp(chest.full, F, 2, dt); let open = 0.16, k = 3
+    if (mode === 'sleep') { if (d < P + 6) { chest.g.visible = true; to('rise', 2.4); sound.play('thunder'); sting('hook', 0.7, 0.8); world.shake = 1; music({ unlit: 0.5 }, { fade: 2 }) } else return }
+    const p = chest.at
+    if (mode === 'rise') { const q = smooth(0, 1, 1 - t / 2.4); p.set(ix, -30 + (high + 30) * q, iz); chest.yaw = face(you.x, you.z); chest.pitch = damp(chest.pitch, 0.3, 3, dt); open = q > 0.8 ? 0.9 : 0.1; world.shake = Math.max(world.shake, 0.4); if (t <= 0) { to('idle', 1.2); sound.play('break') } }
+    else if (mode === 'idle' || mode === 'spit') { p.x = damp(p.x, ix, 2.4 - F, dt); p.z = damp(p.z, iz, 2.4 - F, dt); p.y = damp(p.y, high + Math.sin(world.time * 1.1) * 0.5, 2.6 - 1.2 * F, dt); chest.yaw = turn(chest.yaw, face(you.x, you.z), 3, dt); chest.pitch = damp(chest.pitch, Math.atan2(p.y - 1, Math.hypot(p.x - you.x, p.z - you.z)) * 0.8, 3, dt)
+      if (mode === 'spit') { open = 0.75; if (spits > 0 && t < spits * 0.09) { spits--; const a = rand(0, 6.283), q = Math.sqrt(Math.random()) * (P - 2.5); gold.spill(chest.mouth(), cx + Math.sin(a) * q, cz + Math.cos(a) * q, 0.9, 5); sound.play('drop', spits) } if (t < -0.6) to('idle', 0.7) }
+      else if (t < 0 && rock7 && !you.locked) { if (gold.count('ground') + held < 12) { spits = 14; to('spit', 1.5); once('lure', () => void ui.say('There is more. There is always more.', 3000, 'You')) } else { to('wind', swings ? 1.15 - 0.2 * F : 1.7); swings++; sound.play('warn'); once('bite', () => neri('It is going to bite! Run!', 2400)) } } }
+    else if (mode === 'wind') { const q = 1 - t / 1.15, ah = Math.hypot(you.x - p.x, you.z - p.z); open = 1; k = 6; if (t > 0.44) { tx = you.x + you.vx * 0.06; tz = you.z + you.vz * 0.06; const e = Math.hypot(tx - cx, tz - cz); if (e > P - 1) { tx = cx + ((tx - cx) / e) * (P - 1); tz = cz + ((tz - cz) / e) * (P - 1) } } at0.set(ix, 0, iz).lerp(aim.set(tx, 0, tz), 0.24); p.x = damp(p.x, at0.x, 4, dt); p.z = damp(p.z, at0.z, 4, dt); p.y = damp(p.y, high + 3.2, 4, dt); chest.yaw = turn(chest.yaw, face(tx, tz), 7, dt); chest.pitch = damp(chest.pitch, 0.55, 5, dt); void ah; const s = BITE * (1.5 - 0.5 * clamp(q)); ring.position.x = blot.position.x = tx; ring.position.z = blot.position.z = tz; ring.scale.setScalar(s); blot.scale.setScalar(BITE); (ring.material as THREE.MeshBasicMaterial).opacity = 0.35 + 0.65 * clamp(q); (blot.material as THREE.MeshBasicMaterial).opacity = 0.42 * clamp(q); if (t <= 0) { const w = chest.yaw; aim.set(tx - Math.sin(w) * Chest.L * 0.55, gy + 2.95, tz - Math.cos(w) * Chest.L * 0.55); to('strike', 0.24) } }
+    else if (mode === 'strike') { const q = clamp(1 - t / 0.24); p.lerpVectors(from, aim, q * q); chest.pitch = damp(chest.pitch, 0.04, 16, dt); open = 1; k = 20; if (t <= 0) { p.copy(aim); chest.pitch = 0.04; to('rest', 2.6 + F * 0.9); world.shake = 1.1 + F * 0.4; sound.play('stone'); sound.play('break'); dust.burst(new V(tx, gy + 0.3, tz), 60, 4.5, 0.8); body.forEach((b, i) => { const w = [0.12, 0.45, 0.8][i] * Chest.L; b.x = p.x + Math.sin(chest.yaw) * w; b.z = p.z + Math.cos(chest.yaw) * w }); if (Math.hypot(you.x - tx, you.z - tz) < BITE && !you.locked) bitten(); else once('open', () => neri('Its mouth is open! Throw your gold in!', 3400)) } }
+    else if (mode === 'rest') { open = 1; k = 8; const m = chest.mouth(aim), e = Math.hypot(you.x - m.x, you.z - m.z); if (e < 8 && !you.locked && you.stun <= 0) { if (held) { at3(m.clone().setY(gy + 3.4), '{hit}click to throw it in'); if (input.tapped('strike') && !hero.striking) { const n = held; held = 0; hero.strike(); hero.yawTo = Math.atan2(m.x - you.x, m.z - you.z); sound.play('swing'); t = Math.max(t, 0.9 + n * 0.02); for (let i = 0; i < n; i++) { onWay++; gold.fly(hero.pos.clone().add(new V(rand(-0.4, 0.4), 1.2 + rand(0, 0.5), rand(-0.4, 0.4))), () => chest.mouth().add(new V(0, -0.6, 0)), 0.38 + i * 0.028, 1.4, () => { onWay--; fed++; sound.play('coin', fed); if (fed === NEED >> 1) neri('Look! It can hardly lift its head!', 3000) }) } once('more', () => after(1.6, () => void ui.say('More.', 1800, 'You'))) } } else if (input.tapped('strike') && !hero.striking) { hero.strike(); sound.play('guard'); if (world.time - sung > 8) { sung = world.time; neri('Do not hit it. Feed it!', 2200) } } }
+      if (t <= 0 && onWay <= 0) to('lift', 0.9 + F * 0.9) }
+    else if (mode === 'lift') { p.x = damp(p.x, ix, 3 - F * 1.4, dt); p.z = damp(p.z, iz, 3 - F * 1.4, dt); p.y = damp(p.y, high, 3 - F * 1.6, dt); chest.pitch = damp(chest.pitch, 0.35, 2, dt); open = 0.3; if (t <= 0) to('idle', rand(0.7, 1.5)) }
+    if (mode !== 'wind') { const r = ring.material as THREE.MeshBasicMaterial, b = blot.material as THREE.MeshBasicMaterial; r.opacity = damp(r.opacity, 0, 12, dt); b.opacity = damp(b.opacity, 0, 6, dt) }
+    chest.open = damp(chest.open, open, k, dt); chest.tick(world.time)
+    if (slide > 0) { slide -= dt; const q = 14 * Math.min(1, slide / 0.5); you.vx = sx * q; you.vz = sz * q; if (slide <= 0) hero.bow = 0; if (d > P + 0.2 && !onBridge(you.x, you.z) && !fell) void lost() }
+  }
+  hillState = ((h) => () => ({ ...h(), g: [mode, +t.toFixed(2), held, fed, bites, falls, gold.count('ground'), +you.x.toFixed(1), +you.z.toFixed(1), +tx.toFixed(1), +tz.toFixed(1)].join(' ') }))(hillState)
+  goldAt = () => { let b: [number, number] | null = null, e = 99; for (const q of gold.c) if (q.s === 'ground') { const d = Math.hypot(q.p.x - you.x, q.p.z - you.z); if (d < e) { e = d; b = [q.p.x, q.p.z] } } return b }
+  const fall = async () => {
+    over = true; you.locked = true; held = 0; ui.meter('', null); you.heavy = 0; hero.bow = 0; hush(1.5); solemn = true; ui.hush(); bound = old; const p = chest.at, m = chest.mouth()
+    const [ax, az] = S(-P - 1.5, 0), home = new V(ax, gy + 2.6, az), s0 = p.clone(); let e = 0; const [qx, qz] = S(P - 1, 9), [lx, lz] = S(-P, 0); shot([qx, 4.6, qz], [lx, 3, lz], 3, undefined, undefined, 4); camera(0, true)
+    const pull = tick; let phase = 0; tick = (dt) => { pull(dt); e += dt; if (phase === 0) { p.lerpVectors(s0, home, smooth(0, 1.4, e)); chest.pitch = damp(chest.pitch, 0.1, 3, dt); chest.yaw = turn(chest.yaw, Math.atan2(ux, uz), 3, dt); chest.open = damp(chest.open, 0.7 + 0.3 * Math.sin(e * 9), 8, dt); chest.full = damp(chest.full, 1.5, 1.2, dt) } else if (phase === 1) { const q = Math.max(0, e); p.y = home.y - 0.9 * q * q * 9; p.x = home.x - ux * q * 2.4; p.z = home.z - uz * q * 2.4; chest.pitch = -q * 0.5; world.shake = Math.max(world.shake, 0.8 * (1 - q / 3)) } }
+    // everything that lies around rolls into it. It cannot stop
+    for (const q of gold.c) if (q.s === 'ground') gold.lift(q, () => chest.mouth(), rand(0.9, 2.4), rand(0.3, 1.4), () => sound.play('coin', Math.floor(rand(0, 12)))); void m
+    await secs(1.2); void ui.say('More. More. More.', 2600, 'You'); await secs(2.2); sound.play('crack'); world.shake = 0.8; await secs(0.8); e = 0; phase = 1; sound.play('break'); sound.play('thunder'); H.shards.throw(chest.mouth(), () => new V(cx + 60, 330, cz - 60), 2.8, 40, 4, () => { hour(); sound.play('light'); sting('hook', 0.6, 1.1) }); await secs(2.4); phase = 2; chest.g.visible = false; sound.play('plate'); world.shake = 1; await secs(1.2)
+    neri('It had everything, and it was still hungry.', 3800); await secs(4.2); tick = pull; cam.shot = null; solemn = false; you.locked = false
+  }
+  return { name: 'Greed', tick: go, won: () => fed >= NEED && onWay <= 0, fall, done: false }
 }
 
 // ================================================================ start
@@ -1163,5 +1238,5 @@ async function dragon(begin: HTMLButtonElement) {
 }
 /** The end has been seen. There is nothing left to come back to. */
 function over() { forget(); leaving = true; playing = false; document.body.classList.remove('playing') }
-if (TEST) Object.assign(window, { G: { first, wall: () => wall, dark: () => dark, goal: () => goal, orbit, folk, warp, world, hill: () => hillState(), you, hero: () => hero, input, step, cam, ledger, weight } })
+if (TEST) Object.assign(window, { G: { first, wall: () => wall, dark: () => dark, goal: () => goal, orbit, folk, warp, world, hill: () => hillState(), gold: () => goldAt(), you, hero: () => hero, input, step, cam, ledger, weight } })
 main().catch((e) => { console.error(e); $('begin').textContent = 'The lamp will not light. Please reload.' })
