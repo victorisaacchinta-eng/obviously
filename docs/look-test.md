@@ -34,7 +34,7 @@ Checked on the page of each model on 23 December 2026.
 - **Arachne** in all versions with 47,129 triangles: built on a mesh that is licensed non-commercial. The big original by the same sculptor is CC BY, so we use that one and nothing else.
 - **icy dragon**, **fire dragon**: no word about where they come from.
 - **Boar Head photogrammetry**: standard licence today, not free any more.
-- **Mimic Treasure Chest Monster Creature**, **Hooded Shadow Assassin**, **The Hooded Wanderer** and similar: made by an AI generator, or they look like it.
+- **The Hooded Wanderer**: made with an AI generator, as its own page says. We want models by artists.
 - **Bomarzo**: no scan with a free licence found.
 
 ## How a model gets ready (`tools/look`)
