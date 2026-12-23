@@ -148,7 +148,8 @@ let auto: { x: number; z: number } | null = null
 // ---------------------------------------------------------------- waiting on the game clock
 const waits: { f: () => boolean; r: (ok: boolean) => void; t: number }[] = []
 const until = (f: () => boolean, max = Infinity) => new Promise<boolean>((r) => waits.push({ f, r, t: max }))
-const QUICK = TEST && !Q.has('hands'), secs = (s: number) => { let t = 0; const e = world.time + (QUICK ? s * 0.25 : s); return until(() => (t = world.time) >= e) }
+/** ?test&at=hill goes straight to the hill, to look at it again and again. */ let rushing = TEST && Q.get('at') === 'hill'
+const QUICK = TEST && !Q.has('hands'), secs = (s: number) => { let t = 0; const e = world.time + (rushing ? 0.01 : QUICK ? s * 0.25 : s); return until(() => (t = world.time) >= e) }
 
 /** A pause in a scene. Any key ends it. The big moments use secs() instead, and cannot be hurried. */
 let hurried = 0; const beat = (s: number) => { const n = hurried; return until(() => hurried > n, QUICK ? s * 0.25 : s) }
@@ -373,7 +374,7 @@ async function shore(set: Awaited<ReturnType<typeof sets.buildShore>>) {
     const gy = groundY(s.x, s.z), k = s.big, front = Math.sign(you.z - s.z) || 1; hush(2); shot([s.x - 1.9, gy + 1.5, s.z + 5.0 * front], [s.x + 0.15, gy + 2.5 * k, s.z], 8, [s.x - 1.4, gy + 1.75, s.z + 4.3 * front], [s.x + 0.1, gy + 2.7 * k, s.z], 4)
     void ui.say('Everything people leave for later turns to stone here. This one is yours.', 5200, '', 'n60'); await beat(3.4)
     const o = { kicker: 'This stone is yours', question: 'What is one thing you keep putting off?', help: 'Say it, and it is written here. The whole game is about this one thing.', options: THINGS.map((t) => t.say), own: 'Something else', skip: null, button: 'Write it in the stone', placeholder: 'For example: my maths homework' }
-    let a = await ask(o); if (a.i === -1 && !isThing(a.text)) a = await ask({ ...o, help: 'Name one real thing, in a few words. For example: “my maths homework”.', open: true })
+    let a = rushing ? { i: 0, text: PUTOFF[0].say } : await ask(o); if (a.i === -1 && !isThing(a.text)) a = await ask({ ...o, help: 'Name one real thing, in a few words. For example: “my maths homework”.', open: true })
     const t = THINGS[a.i], mine = a.text.replace(/^(i (keep|kept|always) (putting|put) off|i put off)\s+/i, '').replace(/[.!]+$/, '').trim(), plain: oracle.Stones = t ? { ...oracle.NOTHING, name: t.name, steps: t.steps } : { ...oracle.NOTHING, name: isThing(mine) ? yours(mine) : oracle.NOTHING.name }
     given = plain; stonesReady = care(() => oracle.stones(t ? t.say : plain.name === oracle.NOTHING.name ? null : mine, plain), plain).then((q) => { given = t ? { ...q, name: t.name, steps: t.steps } : plain.name[0] !== '“' && plain.name.split(' ').length < 7 && plain.name !== oracle.NOTHING.name ? { ...q, name: plain.name } : q }) // their own words, when they already fit the sentence
     recarve(s, capital(t ? t.name : isThing(mine) ? mine : 'The thing you put off').slice(0, 60)); s.shake = 0.8; world.shake = 0.8; sound.play('rise'); sting('hook', 0.5, 0.9); await beat(2.6)
@@ -985,7 +986,7 @@ const first = { fives: 0, thing: 'book' as Thing, tried: 0 }
 const lies = (t: string): Thing => /stud|homework|read|book|math|exam|school|assign/i.test(t) ? 'book' : /run|walk|gym|sport|exercis|train|yoga|outside|dog|clean|swim|dance|bike|cycl|move/i.test(t) ? 'shoes' : /writ|call|text|mail|letter|message|reply|apolog|sorry|talk|tell|speak|mom|mum|dad|friend|thank/i.test(t) ? 'letter' : 'book'
 const PUTOFF: { say: string; thing: Thing }[] = [{ say: 'Studying', thing: 'book' }, { say: 'Writing to someone', thing: 'letter' }, { say: 'Going for a run', thing: 'shoes' }]
 /** The one button of the first minute. True when it was pressed before the time ran out. */
-async function five(max: number) { const b = $('five'); let hit = false; b.onclick = () => { hit = true }; input.flush(); ui.show('five', true); const ok = await until(() => hit || input.tapped('hold') || input.tapped('jump') || input.tapped('strike'), max); ui.show('five', false); if (ok) sound.play('click'); return ok }
+async function five(max: number) { if (rushing) return first.fives < 1; const b = $('five'); let hit = false; b.onclick = () => { hit = true }; input.flush(); ui.show('five', true); const ok = await until(() => hit || input.tapped('hold') || input.tapped('jump') || input.tapped('strike'), max); ui.show('five', false); if (ok) sound.play('click'); return ok }
 async function opening() {
   await enter('home', (x, z) => (inside(x, z) ? 0 : -0.3), { minX: -245, maxX: 245, minZ: -440, maxZ: 6.6 }); const H = await buildHome(world); groundY = H.y; for (const [x, z, k] of H.posts) solid(x, z, k)
   const neri = await other({ cloak: '#7a3b26', kid: true, scale: 0.68, lamp: 'lit', pose: 'kneel' }, H.lamp.position.x - 1.22, -1.02, Math.PI * 0.94); neri.kneel = 1e-4; neri.hold = 0.95; hero.root.visible = hero.world.visible = halo.g.visible = false; warp(-0.4, -3.2, Math.PI)
@@ -1035,8 +1036,8 @@ async function opening() {
   await secs(5.0)
   // outside. Her voice is in the other lamp
   await ui.fade(true, 700); fovTo = 0; fovUp = 0; H.sit.group.visible = false; hero.root.visible = hero.world.visible = halo.g.visible = true; hero.lamp = 0; fovTo = fovUp = 4; warp(-1.15, -2.7, Math.PI * 0.97); shot([0.92, 0.34, 1.35], [-0.5, 1.12, -4], 9, [0.86, 0.42, 1.0], [-0.42, 1.5, -5], 3); camera(0, true); await secs(0.5); void ui.fade(false, 1200); await secs(1.6); sting('hook', 0.5, 1); void ui.say('Hey? Are you coming?', 3600, 'Neri'); await secs(1.2); $('name').classList.add('on'); await secs(4.2); $('name').classList.remove('on')
-  fovTo = 0; cam.shot = null; solemn = false; orbit.yaw = cam.yaw = 0.2; you.locked = false; setGoal('Take the lamp', () => [{ x: H.lamp.position.x, y: 0.7, z: H.lamp.position.z, label: '' }]); await until(() => { const d = Math.hypot(you.x - H.lamp.position.x, you.z - H.lamp.position.z); if (d < 2.6) at3(new V(H.lamp.position.x, 0.62, H.lamp.position.z), '{hold}take the lamp'); return d < 2.6 && input.tapped('hold') })
-  H.lamp.visible = false; hero.lamp = 1; sound.play('light'); sparks.burst(hero.lantern!.position, 30, 0.8, 0.1, 0.5); setGoal(''); return H
+  fovTo = 0; cam.shot = null; solemn = false; orbit.yaw = cam.yaw = 0.2; you.locked = false; setGoal('Take the lamp', () => [{ x: H.lamp.position.x, y: 0.7, z: H.lamp.position.z, label: '' }]); await until(() => { if (rushing) return true; const d = Math.hypot(you.x - H.lamp.position.x, you.z - H.lamp.position.z); if (d < 2.6) at3(new V(H.lamp.position.x, 0.62, H.lamp.position.z), '{hold}take the lamp'); return d < 2.6 && input.tapped('hold') })
+  H.lamp.visible = false; hero.lamp = 1; sound.play('light'); sparks.burst(hero.lantern!.position, 30, 0.8, 0.1, 0.5); setGoal(''); if (rushing) { rushing = false; extra = null; H.hill.up = 1; H.hill.lit = 1; for (const f of H.far) { f.up = f.to = f.lit = 1 } warp(-4, -84) } return H
 }
 /** Down on the step, or up again. */
 function rising2(f: Figure, to: number) { const was = tick; let on = true; tick = (dt) => { was(dt); if (!on) return; f.kneel = damp(f.kneel, to || 1e-4, 2.6, dt); if (Math.abs(f.kneel - to) < 0.01) { f.kneel = to || 1e-4; on = false } } }
