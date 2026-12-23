@@ -321,30 +321,26 @@ let wall!: HookWall, dark!: THREE.Scene // the wall with the eight hooks, in a s
 /** Stands far enough back that all eight hooks fit, whatever the shape of the window. */
 const whole = () => Math.max(7.7, 5.7 / (0.4245 * world.cam.aspect) + 0.6)
 let opened = false
-/** Opening credits. The names are already in the stone. The first light finds them. Any key ends all of it at once. */
+/** The opening. The title is already in the stone, and the light finds it. No names here: they stand at the end. Any key ends all of it at once. */
 async function prologue() {
   const W = wall, calm = world.reduced, t0 = world.time, was = tick; let over = false, k = 0; opened = true
   const K = (e: Event) => { const q = e as KeyboardEvent; if (paused || q.repeat || q.code === 'Escape' || (e.target as HTMLElement)?.closest?.('#menu, #mute')) return; over = true }, to = async (t: number) => { await until(() => over || world.time - t0 >= t); return over }
-  you.locked = true; hero.offYaw = 0; world.stage = dark; W.morning(0); W.flare(0.12); W.lamps.forEach((q, i) => { q.on = q.to = 0; q.g.visible = i < 7 }); tick = (dt) => { was(dt); W.tick(dt, world.time, calm) }; const studio = $('studio'), drift = <T>(v: T) => (calm ? undefined : v)
+  you.locked = true; hero.offYaw = 0; world.stage = dark; W.morning(0); W.flare(0.12); W.lamps.forEach((q, i) => { q.on = q.to = 0; q.g.visible = i < 7 }); tick = (dt) => { was(dt); W.tick(dt, world.time, calm) }; const drift = <T>(v: T) => (calm ? undefined : v)
   addEventListener('keydown', K); addEventListener('pointerdown', K)
   await (async () => {
-    // black water, and a name that turns round
-    shot([-1.2, 0.8, 9.4], [-1.05, 0.3, 0], 4, drift([-1.15, 0.78, 8.7]), drift([-1.05, 0.34, 0]), 9); camera(0, true); sound.gust(1.6); void ui.fade(false, 500); studio.className = 'on'
-    if (await to(1.3)) return; studio.classList.add('turned'); if (await to(2.75)) return; studio.className = ''
     // seven lamps, one after another. The light goes over the letters
-    void ui.say('Long ago the city had eight keepers, one for each night of the lamp.', 5000); shot([-2.35, 1.3, 5.3], [-2.0, 1.22, 0], 6.2, drift([-0.35, 1.3, 5.0]), drift([-0.2, 1.22, 0]), 9); camera(0, true)
-    if (calm) W.lamps.forEach((q, i) => { q.on = q.to = i < 7 ? 1 : 0 }); for (k = 0; k < 7; k++) { if (await to(3.1 + k * 0.52)) return; W.lamps[k].to = 1; if (!calm) sound.play('wick') }
-    if (await to(9.1)) return
+    void ui.say('Long ago the city had eight keepers, one for each night of the lamp.', 5000); shot([-2.35, 1.3, 5.3], [-2.0, 1.22, 0], 6.8, drift([-0.35, 1.3, 5.0]), drift([-0.2, 1.22, 0]), 9); camera(0, true); sound.gust(1.6); void ui.fade(false, 500)
+    if (calm) W.lamps.forEach((q, i) => { q.on = q.to = i < 7 ? 1 : 0 }); for (k = 0; k < 7; k++) { if (await to(0.2 + k * 0.5)) return; W.lamps[k].to = 1; if (!calm) sound.play('wick') }
+    if (await to(6.6)) return
     // the eighth hook
     void ui.say('One of them said: obviously, one night changes nothing.', 4600); shot([4.5, 1.4, 3.1], [3.2, 1.45, 0], 4.6, [5.2, 1.5, 1.62], [4.12, 1.66, 0.06], 9); W.flare(0.5); camera(0, true)
-    if (await to(14.3)) return; sound.still(1.0); if (await to(15.2)) return
+    if (await to(11.7)) return; sound.still(1.0); if (await to(12.4)) return
     const d = whole(); shot([0.35, 1.75, d + 0.25], [0.35, 2.3, 0], 4, drift([0.35, 1.75, d]), undefined, 9); camera(0, true); sting('hook', 0.95, 1)
-    for (k = 0; k < 20; k++) { W.flare(0.5 + (k / 19) * 3.7); if (await to(15.2 + (calm ? 0 : k * 0.035))) return }
-    if (await to(17.5)) return; void ui.say('The sun has not moved since. You carry the last light.', 4800)
-    for (k = 6; k >= 0; k--) { if (await to(17.7 + (6 - k) * 0.16)) return; W.lamps[k].to = 0; W.flare(4 * (k / 7)); if (!calm) sound.play('puff') } if (await to(19.1)) return
-    world.stage = null; shot([1.3, 1.05, -0.1], [-0.1, 1.42, 3], 3.4, [0.95, 1.3, 0.7], [-0.05, 1.5, 3], 9); camera(0, true); await to(21.5)
+    for (k = 0; k < 20; k++) { W.flare(0.5 + (k / 19) * 3.7); if (await to(12.4 + (calm ? 0 : k * 0.035))) return }
+    if (await to(14.4)) return; void ui.say('The sun has not moved since. You carry the last light.', 4800)
+    for (k = 6; k >= 0; k--) { if (await to(14.6 + (6 - k) * 0.14)) return; W.lamps[k].to = 0; W.flare(4 * (k / 7)); if (!calm) sound.play('puff') } if (await to(15.8)) return
   })()
-  removeEventListener('keydown', K); removeEventListener('pointerdown', K); studio.className = ''; tick = was; world.stage = null; if (over) { ui.hush(); sound.voices.stop() } return over
+  removeEventListener('keydown', K); removeEventListener('pointerdown', K); tick = was; world.stage = null; if (over) { ui.hush(); sound.voices.stop() } return over
 }
 async function shore(set: Awaited<ReturnType<typeof sets.buildShore>>) {
   const again = story.first !== '' // picked up again after the stone
@@ -421,7 +417,7 @@ async function shore(set: Awaited<ReturnType<typeof sets.buildShore>>) {
     if (spoke === 0 && seen && you.z < -33 && !talking) { spoke = 1; void ui.say('These are the ones who said tomorrow.', 4200) } if (spoke === 1 && pl.count() > 0) { spoke = 2; void ui.say('It costs you nothing. That is why it is easy to forget.', 4200) }
     if (!gated && you.z < -77.5 && !you.locked && !(big && wide(big))) void atGate() }
   await ready(); music({ unlit: 0.42 }, { tone: 9000, fade: 6 })
-  if (again) { camera(0, true); void ui.fade(false, 900) } else if (opened || (await prologue())) { cam.shot = null; camera(0, true); void ui.fade(false, 600) } else { cam.shot = null; shot([2.4, 0.85, -4], [-0.6, 1.6, 3], 2.0, [1.4, 2.0, 8.4], [0, 2.0, -20], 6); await beat(1.5) } cam.shot = null; you.locked = false; road()
+  if (again) { camera(0, true); void ui.fade(false, 900) } else if (opened || (await prologue())) { cam.shot = null; camera(0, true); void ui.fade(false, 600) } else { shot([1.3, 1.05, -0.1], [-0.1, 1.42, 3], 1.6, [0.95, 1.3, 0.7], [-0.05, 1.5, 3], 9); camera(0, true); await beat(1.3) } cam.shot = null; you.locked = false; road()
   await until(() => through && you.z < -90.5); you.locked = true; setGoal(''); weight.road = set.kn.spots.length; weight.roadLit = pl.count(); sound.play('bell'); void walkTo(0, -97, 0.9); shot([1.3, 1.5, -86.4], [0, 3.2, -96], 0, undefined, undefined, 1.6); await stonesReadyOr(); await beat(1.6); ui.flash('light'); await ui.fade(true, 700)
 }
 /** His first fight with you. It teaches one thing: light stops his sword, and a sword does not. It cannot be lost. */
@@ -498,7 +494,7 @@ async function sloth() {
   await enter('sloth', sets.snowY, { minX: -14.6, maxX: 14.6, minZ: -101 }); await sets.buildSloth(world); warp(0, 3); wind.set(1.2, 0, 1.6)
   for (let i = 0; i <= 13; i++) for (const q of [-1, 1]) solid(q * 8.4, 8 - i * 10, 2.0)
   const kn = await sets.Kneelers.make([[-3.9, 0, -20, 1.5, 1], [12.4, 0, -26, -1.6, 1], [-12.6, 0, -54, 1.6, 1], [3.9, 0, -68, -1.5, 1]].map(([x, , z, r, k]) => [x, sets.snowY(x, z) - 0.05, z, r, k]), '#6f7680', 0.7); world.scene.add(kn.group)
-  await keeper('invara', 12.2, -47, -Math.PI / 2); await keeper('superba', -12.4, -79, Math.PI / 2); writing(WRITINGS.sloth[0], -15.2, 3.0, -31, Math.PI / 2, 3.4); writing(WRITINGS.sloth[1], 15.2, 3.0, -72, -Math.PI / 2, 3.4)
+  await keeper('invara', 12.2, -47, -Math.PI / 2); await keeper('superba', -12.4, -79, Math.PI / 2); writing(WRITINGS.sloth[0], -15.2, 3.0, -27, Math.PI / 2, 3.4); writing(WRITINGS.sloth[1], 15.2, 3.0, -77, -Math.PI / 2, 3.4)
   let warm = 1; const pl = pleaders(kn, { on: () => { warm = Math.min(1, warm + 0.12); void ui.say('He breathes on his hands, and stands a little straighter.', 3000) } }), steps = given.steps.length === 5 ? given.steps : ['Look at it', 'Open it', 'Do two minutes', 'Do the hard part', 'Tell someone']
   // five steps, anywhere in the hall, in any order
   const spots = [[0, -14], [11.8, -13], [-12, -36], [1.5, -52], [11.6, -66]] as const, st = steps.map((t, i) => mkStone(t, spots[i][0], spots[i][1])), late: Stone[] = []; let returned = false, broke = 0
@@ -564,7 +560,7 @@ async function greed() {
     if (you.locked) { /* it is over, and nothing more is said */ } else if (hole && !stranded) { stranded = true; hush(3.2); void ui.say('Wait. I cannot jump that far.', 3800, 'The child', 'c25'); lookBack = 2.8 } else if (hole && stranded && you.z < child.pos.z - 26 && called < 1) { called = 1; void ui.say('It is alright. You go. You looked busy.', 4400, 'The child', 'c26') } else if (!hole && stranded && child.pos.z - you.z < 4) { stranded = false; void ui.say('You came back.', 3400, 'The child', 'c24'); sound.play('light'); if (!returned) weight.helped++; returned = true }
     if (lookBack > 0) { lookBack -= dt; if (!cam.shot) shot([you.x + 0.7, 1.9, you.z - 1.6], [child.pos.x, 0.8, child.pos.z], 0, undefined, undefined, 6); if (lookBack <= 0) cam.shot = null }
     // letting go
-    if (you.guard > 0.6 && held > 0) { tMend -= dt; if (tMend < 0) { tMend = 0.055; held--; dropped++; sound.play('drop', dropped % 20); const p = hero.chest; for (let k = 0; k < 2; k++) sparks.burst(p, 3, 1.8, 0.2, -0.4); if (held === 0) { seg.forEach((s) => { if (s.t) { s.t = 0; if (s.gone && s.y < -12) s.y = -12; if (!s.gone) s.y = 0 } }); sound.play('light'); void ui.say('The road comes back.', 3000) } } }
+    if (you.guard > 0.6 && held > 0) { tMend -= dt; if (tMend < 0) { tMend = 0.055; held--; dropped++; sound.play('drop', dropped % 20); const p = hero.chest; for (let k = 0; k < 2; k++) sparks.burst(p, 3, 1.8, 0.2, -0.4); if (held === 0) { seg.forEach((s) => { if (s.t) { s.t = 0; if (s.gone && s.y < -12) s.y = -12; if (!s.gone) s.y = 0 } }); sound.play('light'); void ui.say('The road comes back.', 3000); if (ui.said.startsWith('Your gold')) ui.call('') } } }
     if (!told && held > 14 && !you.locked) { told = true; ui.call('Your gold is breaking the bridge. Hold {hold} to drop it.', 'loud'); unsay(6) }
     if (you.z < -96 && held > 0 && !you.locked) ui.call('Hold {hold} to drop the gold.', 'loud'), (ui.owner = 'gate'); else if (ui.owner === 'gate') { ui.owner = ''; ui.call('') }
   }
