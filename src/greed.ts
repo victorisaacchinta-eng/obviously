@@ -38,7 +38,7 @@ export class Chest {
   /** The middle of the open mouth, in the world. */
   mouth(o = new V()) { return this.head.localToWorld(o.set(0, -0.6, Chest.L * 0.55)) }
   tick(time: number) {
-    this.head.position.copy(this.at); this.head.rotation.set(this.pitch, this.yaw, Math.sin(time * 0.8) * 0.03, 'YXZ'); this.lid.rotation.x = -this.open * 1.15; this.head.updateMatrixWorld(true); this.heap.scale.y = 0.9 + this.full * 1.5
+    this.head.position.copy(this.at); this.head.rotation.set(this.pitch, this.yaw, Math.sin(time * 0.8) * 0.03, 'YXZ'); this.lid.rotation.x = -this.open * 1.15; this.head.updateMatrixWorld(true); this.heap.scale.y = 0.8 + Math.min(1, this.full) * 1.25; this.heap.position.y = -1.85 + Math.min(1, this.full) * 0.75
     ;((this.fire.material as THREE.ShaderMaterial).uniforms.k as { value: number }).value = 0.25 + this.open * 0.95; this.glow.intensity = 30 + 170 * this.open
     const back = new V(0, 0, -1).applyQuaternion(this.head.quaternion), P3 = this.at.clone().addScaledVector(back, -0.3).add(new V(0, -1.3, 0)), P0 = this.base, far = P0.distanceTo(P3), P1 = P0.clone().addScaledVector(up, far * 0.55), P2 = P3.clone().addScaledVector(back, far * 0.34).add(new V(0, far * 0.1 * (1 - this.full), 0)), p = new V(), q = new V(), t = new V(), side = new V()
     const pos = (k: number, o: THREE.Vector3) => { const a = 1 - k; return o.set(0, 0, 0).addScaledVector(P0, a * a * a).addScaledVector(P1, 3 * a * a * k).addScaledVector(P2, 3 * a * k * k).addScaledVector(P3, k * k * k) }

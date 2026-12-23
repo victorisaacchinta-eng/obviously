@@ -35,8 +35,10 @@ class Cloak {
     const wd = 1 + (this.wide - 1) * s; return new V(Math.sin(a) * rx * over * fold * wd, -0.075 * (1 - Math.cos((s * Math.PI) / 2)) - Math.max(0, t - 0.12) * 1.5 * this.len, Math.cos(a) * rz * over * fold * wd)
   }
   reset(m: THREE.Matrix4) { const v = new V(); for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) { v.copy(this.shape(r / (ROWS - 1), c / (COLS - 1))).applyMatrix4(m); this.p.set([v.x, v.y, v.z], (r * COLS + c) * 3) } this.q.set(this.p); this.ready = true }
+  private lastY = 0
   step(m: THREE.Matrix4, caps: Cap[], dt: number, floor: number, time: number) {
-    if (!this.ready) this.reset(m)
+    if (!this.ready) { this.reset(m); this.lastY = m.elements[13] }
+    { const up = (m.elements[13] - this.lastY) * 0.85; this.lastY = m.elements[13]; if (Math.abs(up) > 1e-4 && Math.abs(up) < 0.5) for (let j = 1; j < COLS * ROWS * 3; j += 3) { this.p[j] += up; this.q[j] += up } } // a jump carries the cloth with it, or it would fly over his head
     const p = this.p, q = this.q, n = COLS * ROWS, pinned = COLS * 3, F = this.form, e = m.elements, N = n * 3, P0 = pinned * 3; { const x = F[0], y = F[1], z = F[2]; if (Math.hypot(e[0] * x + e[4] * y + e[8] * z + e[12] - p[0], e[1] * x + e[5] * y + e[9] * z + e[13] - p[1], e[2] * x + e[6] * y + e[10] * z + e[14] - p[2]) > 0.6) this.reset(m) } // a jump, not a step: hang it again instead of dragging it through the air
     for (let i = 0; i < P0; i += 3) { const x = F[i], y = F[i + 1], z = F[i + 2]; p[i] = q[i] = e[0] * x + e[4] * y + e[8] * z + e[12]; p[i + 1] = q[i + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; p[i + 2] = q[i + 2] = e[2] * x + e[6] * y + e[10] * z + e[14] }
     const g = -9.5 * dt * dt, wx = this.wind.x * dt * dt, wz = this.wind.z * dt * dt, t1 = time * 2.1, t2 = time * 0.9
