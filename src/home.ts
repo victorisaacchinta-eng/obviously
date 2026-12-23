@@ -8,7 +8,7 @@ import { loadRocks, rockGeo, rockMat, Scatter, tones } from './scatter.js'
 import { GLOW, snowfield } from './snow.js'
 import { loadGiant } from './giant.js'
 import { lay, loadThings, type Spot } from './things.js'
-import { Far, Hill, loadHeads, loadMaw, Shade, Shards, Sun, type Head } from './dragon.js'
+import { Far, Hill, Eater, loadHeads, loadMaw, Shards, Sun, type Head } from './dragon.js'
 
 // The house, the evening, and the valley behind it. The whole first minute happens in one place, so nothing has to load.
 const V = THREE.Vector3
@@ -73,22 +73,21 @@ export async function buildHome(w: World) {
   const wood = new Forest(W, r, hill.you, { value: 0 }); s.add(wood.g)
   // somebody lived here before you: a fence that sinks into the snow, a cart that never got home, stumps, and an axe
   const LEFT: Spot[] = [['fence0', -7.5, -23.2, 1.66], ['fence1', -8.2, -29.8, 1.5, 1, 0.05], ['fence2', -9.3, -36.6, 1.62, 1, -0.06, 0, 0.3], ['fence1', 7.2, -46.5, 1.32, 1, 0.08, 0, 0.42], ['fence2', 8.9, -53, 1.4, 1, 0, 0.05, 0.6], ['cart', 4.4, -61, 2.25, 1, 0.03, -0.07, 0.12], ['stump0', 6.2, -30.4, 0.6], ['stump1', 10.4, -33.6, 2.2, 1.15], ['stump1', -6.4, -45.5, 4, 0.9], ['stump1', -9.8, -58, 1, 1.2]], left = lay(LEFT, (x, z) => land(x, z)); s.add(left); posts.push([4.4, -61, 1.5], [6.2, -30.4, 0.75], [10.4, -33.6, 0.8], [-6.4, -45.5, 0.7], [-9.8, -58, 0.85])
-  const far = PLACES.map(([n, x, z, h]) => new Far(n, x, z, land(x, z) - 3, h)), biter = new Shade('biter', 35, -320, -52, 204, true), jaw = new Shade('jaw', 35, -320, -52, 204, true); for (const f of [...far, biter, jaw]) s.add(f.g)
+  const far = PLACES.map(([n, x, z, h]) => new Far(n, x, z, land(x, z) - 3, h)), eater = new Eater(sun.m.position); for (const f of [...far, eater]) s.add(f.g); { const m = snowfield({ rock: 1, thin: 0.85 }); for (const f of far) f.root(land, m) }
   const haze = mist(Array.from({ length: 22 }, () => [(r() - 0.5) * 380, 1 + r() * 5, -40 - r() * 330, 60 + r() * 80, 7 + r() * 12] as [number, number, number, number, number]), '#52627c', 0.3), dust = new Drift(420, { color: '#ffd9a0', size: 0.016, box: [9, 4, 9], fall: 0.03, sway: 0.18, bright: 1 }).points, ash = new Drift(1100, { color: '#c4cfdd', size: 0.03, box: [40, 18, 40], fall: 0.4, sway: 0.6, bright: 0.8 }).points; haze.visible = ash.visible = false; s.add(haze, dust, ash)
   // your sword leans beside the door. You did not need it today
   const blade = new THREE.Mesh(kit.sword, scanned('metal_plate_02', { tint: '#b9b6b2', metal: 1, rough: 0.8, repeat: 1, macro: 0.9 })); kit.sword.computeBoundingBox(); { const b = kit.sword.boundingBox!, h = b.max.y - b.min.y; blade.position.set(DOOR.x - DOOR.w / 2 - 0.62, 0.02 - b.min.y * (1.32 / h), 0.34); blade.scale.setScalar(1.32 / h); blade.rotation.set(-0.2, 0.35, 0.05) } blade.castShadow = true; s.add(blade)
   let shown = true; let now = 1; const set = {
-    blade, hill, sun, shards, far, biter, jaw, room, sitter, lamp, fire, pl, pool, things, posts, haze, dust, ash, y, night: false, /** the lamp on the step: 1 burns, 0 is nearly out */ dim: 1,
+    blade, hill, sun, shards, far, eater, room, sitter, lamp, fire, pl, pool, things, posts, haze, dust, ash, y, night: false, /** the lamp on the step: 1 burns, 0 is nearly out */ dim: 1,
     /** 0 is a warm evening, 1 is the last red light. */
     dusk(k: number) { between(w, GOLD, RED, k); sun.u.col.value.set('#ffd890').lerp(B.set('#ff6a34'), k); sun.u.k.value = 1 - 0.35 * k },
     /** k runs from one hour to the next. */
     hour(n: number, k: number) { between(w, HOUR[n], HOUR[Math.min(HOUR.length - 1, n + 1)], k) },
-    async dark() { set.night = true; room.night(); GLOW.value = 0.5; hill.snow(0.95); sun.m.visible = dust.visible = false; haze.visible = ash.visible = pool.visible = true; await w.setMood(NIGHT); w.sky.u.stars.value = 1.1; for (const f of [biter, jaw]) { f.u.edge.value.set('#3a5078'); f.u.body.value.set('#04060b'); f.u.far.value = 0.3 } },
+    async dark() { set.night = true; room.night(); GLOW.value = 0.5; hill.snow(0.95); sun.m.visible = dust.visible = false; haze.visible = ash.visible = pool.visible = true; await w.setMood(NIGHT); w.sky.u.stars.value = 1.1; },
     /** At night the moon stands behind the hill, so the house throws its shadow away from you. When it is behind the camera, nobody needs it. */
     hideHouse(c: THREE.PerspectiveCamera) { let on = true; if (set.night && c.position.z < -1.6) { const e = c.matrixWorld.elements, p = c.position; on = -e[8] * ((e[8] < 0 ? 8 : -7) - p.x) - e[9] * ((e[9] < 0 ? 9 : -1) - p.y) - e[10] * ((e[10] < 0 ? 10 : -1.4) - p.z) > 0 } if (on === shown) return; shown = on; room.g.traverse((m) => { if ((m as THREE.Mesh).isMesh) { m.userData.lay ??= m.layers.mask; m.layers.mask = on ? (m.userData.lay as number) : 0 } }) },
-    tick(dt: number, time: number) { set.hideHouse(w.cam); if (w.level !== was) { was = w.level; g.setIndex(was > 1 ? coarse : fine) } hill.tick(dt); shards.tick(dt); room.tick(time); const d = [1, 1, 0.8, 0.62, 0.45, 0.35][w.level] ?? 0.35, f7 = [1, 0.85, 0.62, 0.45, 0.34, 0.26][w.level] ?? 0.26, e = w.cam.position; for (const q of rocks) { q.detail = d; q.tick(e.x, e.z) } hill.wood.tick(e.x - hill.at.x, e.z - hill.at.z, f7); wood.tick(e.x, e.z, f7); for (const f of [...far, biter, jaw]) f.tick(dt); now += (set.dim - now) * (1 - Math.exp(-(set.dim < now ? 22 : 3) * dt)); const q = (0.92 + 0.08 * Math.sin(time * 11) * Math.sin(time * 7.3)) * now; (fire.material as THREE.ShaderMaterial).uniforms.p.value = 7 * now; pl.intensity = lamp.visible ? 5 * q : 0; (pool.material as THREE.ShaderMaterial).uniforms.p.value = lamp.visible ? 0.55 * q : 0 },
+    tick(dt: number, time: number) { set.hideHouse(w.cam); if (w.level !== was) { was = w.level; g.setIndex(was > 1 ? coarse : fine) } hill.tick(dt); shards.tick(dt); room.tick(time); const d = [1, 1, 0.8, 0.62, 0.45, 0.35][w.level] ?? 0.35, f7 = [1, 0.85, 0.62, 0.45, 0.34, 0.26][w.level] ?? 0.26, e = w.cam.position; for (const q of rocks) { q.detail = d; q.tick(e.x, e.z) } hill.wood.tick(e.x - hill.at.x, e.z - hill.at.z, f7); wood.tick(e.x, e.z, f7); for (const f of far) f.tick(dt); eater.tick(dt); now += (set.dim - now) * (1 - Math.exp(-(set.dim < now ? 22 : 3) * dt)); const q = (0.92 + 0.08 * Math.sin(time * 11) * Math.sin(time * 7.3)) * now; (fire.material as THREE.ShaderMaterial).uniforms.p.value = 7 * now; pl.intensity = lamp.visible ? 5 * q : 0; (pool.material as THREE.ShaderMaterial).uniforms.p.value = lamp.visible ? 0.55 * q : 0 },
   }
-  for (const f of [biter, jaw]) { f.u.edge.value.set('#8a2614'); f.u.far.value = 0.1 }
   return set
 }
 export type Home = Awaited<ReturnType<typeof buildHome>>

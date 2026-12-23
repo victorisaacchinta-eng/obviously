@@ -1,7 +1,6 @@
 import * as THREE from 'three'
-import SHEET from './skyline.json'
 import { snowfield } from './snow.js'
-import { bend } from './neck.js'
+import { bend, Neck } from './neck.js'
 import { Eye } from './eye.js'
 import { Forest } from './trees.js'
 import { own, plain, type Own } from './own.js'
@@ -13,40 +12,8 @@ import { air, at, clamp, damp, FOG, many, model, seeded, smooth, tex, view, weat
 // The seventh is the hill behind the house.
 const V = THREE.Vector3
 export type Head = 'Greed' | 'Wrath' | 'Envy' | 'Pride' | 'Gluttony' | 'Lust'
-interface Cell { cell: number[]; unit: number; lights: Record<string, number[]>; x0: number }
-const CELL = SHEET as unknown as Record<string, Cell>
 /** The colour of the piece of sun in each throat. */
 export const LIGHT: Record<Head | 'Sloth', string> = { Sloth: '#cfe2ff', Greed: '#ffb03c', Wrath: '#ff3a26', Envy: '#5fe07a', Pride: '#b57cff', Gluttony: '#ff9a6a', Lust: '#ff5aa8' }
-
-const SWAY = /* glsl */ `
-uniform float time,up,ph,H,lean; uniform vec3 foot;
-// how far this height has moved to the side, in metres. t runs from 0 at the ground to 1 at the top
-float sway(float t){ return ((sin(time*.31+ph)*.035+sin(time*.117+ph*2.3)*.04)+lean)*t*t*H; }
-vec3 stand(vec2 q){ // q in metres, seen from the front
-  float t=q.y/H; vec2 d=normalize(cameraPosition.xz-foot.xz+1e-4); vec3 r=vec3(d.y,0.,-d.x);
-  return foot+r*(q.x+sway(t))+vec3(0.,q.y*(1.+.012*sin(time*.5+ph))-(1.-up)*H*1.06,0.); }`
-/** The mouth that takes the sun. It stands right in front of it, so nobody ever sees more than its edge. */
-export class Shade {
-  g = new THREE.Group(); up = 0; to = 0; lit = 0; burn = 0; speed = 0.7; /** how far it is moved up, as a part of its height */ lift = 0; private y0: number; readonly u: Record<string, THREE.IUniform>; private hu: Record<string, THREE.IUniform>; readonly throat = new V(); private c: Cell
-  constructor(public name: 'biter' | 'jaw', public x: number, public z: number, y: number, readonly h: number, readonly flip = false) {
-    this.y0 = y; const c = (this.c = CELL[name]), w = h * 0.8, col = new THREE.Color('#ffd9a0'), l = c.lights.throat ?? [0.5, 0.4, 0.05]
-    this.u = { ...air, sheet: { value: tex('skyline-sheet', false) }, up: { value: 0 }, ph: { value: (x * 7.3 + z * 3.1) % 6.28 }, H: { value: h }, lean: { value: 0 }, foot: { value: new V(x, y, z) }, cell: { value: new THREE.Vector2(c.cell[0] / 4, (1 - c.cell[1]) / 2) }, flip: { value: flip ? -1 : 1 }, throat: { value: new V(l[0], l[1], Math.max(0.05, l[2])) }, col: { value: col }, lit: { value: 0 }, edge: { value: new THREE.Color('#000') }, body: { value: new THREE.Color('#020306') }, far: { value: 0.35 } }
-    const g = new THREE.PlaneGeometry(w, h, 6, 18); g.translate(0, h / 2, 0)
-    const m = new THREE.ShaderMaterial({ transparent: true, side: THREE.DoubleSide, uniforms: this.u, vertexShader: `varying vec2 vU; varying vec3 vWP; ${SWAY} void main(){ vU=uv; vec3 p=stand(position.xy); vWP=p; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
-      fragmentShader: `varying vec2 vU; varying vec3 vWP; uniform sampler2D sheet; uniform vec2 cell; uniform float flip,lit,far; uniform vec3 throat,col,edge,body; ${FOG}
- float shape(vec2 u){ u.x=flip>0.?u.x:1.-u.x; u=clamp(u,.004,.996); return texture2D(sheet,cell+u*vec2(.25,.5)).r; }
- void main(){ float a=smoothstep(.32,.62,shape(vU)); if(a<.02) discard; vec2 q=vec2(flip>0.?vU.x:1.-vU.x,vU.y); vec2 d=(q-throat.xy)*vec2(.8,1.); float r=length(d)/throat.z;
-  float n=texture2D(tNoise,vU*vec2(1.3,1.7)+throat.xy).r; vec3 c=body*(.6+n); float rim=clamp(shape(vU)-shape(vU+vec2(0.,.007)),0.,1.); c+=edge*rim;
-  c+=col*lit*(exp(-r*r*.55)*2.6+exp(-r*.75)*.28)*(.86+.14*sin(time*1.7+cell.x*9.)); gl_FragColor=vec4(mix(c,breathe(c,vWP),far),a); }` })
-    const q = new THREE.Mesh(g, m); q.frustumCulled = false; q.renderOrder = 1; q.userData.moves = true; this.g.add(q)
-    // the light that gets out
-    this.hu = { ...this.u, k: { value: h * 0.3 } }; const hm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: this.hu, vertexShader: `varying vec2 vU; uniform float k,flip; uniform vec3 throat; ${SWAY} void main(){ vU=uv; vec2 q=vec2((throat.x-.5)*flip*H*.8,throat.y*H); vec4 v=viewMatrix*vec4(stand(q),1.); v.xy+=position.xy*k; float L=length(v.xyz); v.xyz*=max(.25,(L-k*1.15)/L); gl_Position=projectionMatrix*v; }`, fragmentShader: 'varying vec2 vU; uniform vec3 col; uniform float lit; void main(){ float r=length(vU-.5)*2.; gl_FragColor=vec4(col*lit*(pow(max(1.-r,0.),2.6)*.34),1.); }' })
-    const s = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), hm); s.frustumCulled = false; s.renderOrder = 2; s.userData.moves = true; if (c.lights.throat) this.g.add(s)
-  }
-  /** Where the throat is right now, in the world. */
-  where(eye: THREE.Vector3, time: number) { const f = this.u.foot.value as THREE.Vector3, d = Math.hypot(eye.x - f.x, eye.z - f.z) || 1, rx = (eye.z - f.z) / d, rz = -(eye.x - f.x) / d, t = this.c.lights.throat?.[1] ?? 0.4, h = this.h, ph = this.u.ph.value as number, sw = (Math.sin(time * 0.31 + ph) * 0.035 + Math.sin(time * 0.117 + ph * 2.3) * 0.04 + (this.u.lean.value as number)) * t * t * h, q = ((this.c.lights.throat?.[0] ?? 0.5) - 0.5) * (this.flip ? -1 : 1) * h * 0.8 + sw; return this.throat.set(f.x + rx * q, f.y + t * h - (1 - this.up) * h * 1.06, f.z + rz * q) }
-  tick(dt: number) { this.up = this.up < this.to ? Math.min(this.to, this.up + dt * this.speed * (0.12 + this.up * 0.9) * (1.12 - this.up)) : damp(this.up, this.to, 1.4, dt); this.burn = damp(this.burn, this.lit, 2.2, dt); this.u.up.value = this.up; (this.u.foot.value as THREE.Vector3).y = this.y0 + this.lift * this.h; this.u.lit.value = this.burn; this.g.visible = this.up > 0.004 }
-}
 
 /** One of the six other heads, far away: the real model with about 3,000 triangles, half in the mist. */
 let six: Record<string, THREE.Mesh> | null = null
@@ -54,7 +21,7 @@ export async function loadHeads() { if (six) return; const o: Record<string, THR
 const NECK: [string, number, number] = ['#8f8a80', 0.95, 0]
 /** turned away from you by this much, how far it sways, and its surface */
 const LOOK: Record<Head, { turn: number; sway: number; o: Own; wide?: number; heart?: number; at?: [number, number, number] }> = {
-  Greed: { turn: -1.0, sway: 1, at: [0, 0.725, 0.0], wide: 0.06, o: { sat: 0.45, val: 0.75, tint: '#c9c2b4', dirt: 0.8, regs: [['#ffffff', 1, 0], NECK] } }, Wrath: { turn: -0.6, sway: 1, at: [0, 0.725, 0.0], wide: 0.055, o: { sat: 0.55, val: 1.15, tint: '#d8d2c6', dirt: 0.85, regs: [['#ffffff', 1, 0], NECK] } }, Envy: { turn: 0.75, sway: 1, o: { sat: 0.7, val: 1.3, tint: '#a9c4c0', dirt: 0.6, roughMul: 0.6, regs: [['#ffffff', 1, 0], ['#5f7478', 0.6, 0]] } },
+  Greed: { turn: -1.0, sway: 1, at: [0, 0.725, 0.0], wide: 0.06, o: { sat: 0.95, val: 0.85, tint: '#d6b48e', dirt: 0.8, frost: 0.05, snow: 0.45, regs: [['#ffffff', 1, 0], NECK] } }, Wrath: { turn: -0.6, sway: 1, at: [0, 0.725, 0.0], wide: 0.055, o: { sat: 0.55, val: 1.15, tint: '#d8d2c6', dirt: 0.85, regs: [['#ffffff', 1, 0], NECK] } }, Envy: { turn: 0.75, sway: 1, o: { sat: 0.7, val: 1.3, tint: '#a9c4c0', dirt: 0.6, roughMul: 0.6, regs: [['#ffffff', 1, 0], ['#5f7478', 0.6, 0]] } },
   Pride: { turn: -0.8, sway: 0.8, o: { val: 1.15, tint: '#e4e2dc', dirt: 0.7, gold: 0, regs: [['#ffffff', 1, 0]] } }, Gluttony: { turn: 0.7, sway: 0.4, o: { sat: 0.55, val: 0.9, tint: '#cbb3a8', dirt: 0.7, regs: [['#ffffff', 0.7, 0]] } }, Lust: { turn: 0.5, sway: 0.3, heart: 0.15, at: [0, 0.6, 0.3], wide: 0.09, o: { val: 0.5, tint: '#9a93a8', dirt: 0.5, roughMul: 1.2, normal: 0.6, regs: [['#ffffff', 1, 0]] } } }
 export class Far {
   g = new THREE.Group(); up = 0; to = 0; lit = 0; burn = 0; speed = 0.7; readonly throat = new V(); readonly m: THREE.Mesh; private th: THREE.Vector3; private halo: THREE.Mesh; private t = 0; private ph: number
@@ -68,6 +35,12 @@ export class Far {
   }
   /** Where the throat is right now, in the world. */
   where(_eye?: THREE.Vector3, _time?: number) { const t = this.th.y, u = this.u; return this.throat.set(this.th.x + u.sw.value * t * t, t, this.th.z + u.nod.value * t * t).applyMatrix4(this.m.matrixWorld) }
+  /** Where the neck comes out of the ground the snow is thrown up and the rock has broken. y: the valley floor. */
+  root(y: (x: number, z: number) => number, m: THREE.Material) {
+    if (this.name === 'Gluttony' || this.name === 'Lust') return; const a = this.m.rotation.y, h = this.h, lx = 0.03 * h, lz = -0.405 * h, cx = this.x + lx * Math.cos(a) + lz * Math.sin(a), cz = this.z - lx * Math.sin(a) + lz * Math.cos(a), R = h * 0.135, N = 72, pos: number[] = [], idx: number[] = [], w = (q: number, s: number) => Math.sin(q * 7 + s) * 0.5 + Math.sin(q * 13 + s * 2) * 0.33 + Math.sin(q * 29 + s * 3) * 0.2, ring = [[0.55, -0.1], [0.92, 0.30], [1.08, 0.42], [1.22, 0.24], [1.5, 0.13], [1.95, 0.04], [2.5, -0.05]]
+    ring.forEach(([d, up], i) => { for (let k = 0; k <= N; k++) { const q = ((k % N) / N) * Math.PI * 2, e = d * R * (1 + 0.07 * w(q, i)), x = cx + Math.sin(q) * e, z = cz + Math.cos(q) * e, crag = i > 0 && i < 4 ? Math.abs(w(q * 1.7, i * 2 + this.x)) * 0.5 + 0.55 : 1; pos.push(x, y(x, z) + up * R * crag, z); if (i && k < N) { const A = (i - 1) * (N + 1) + k, B = A + N + 1; idx.push(A, B, A + 1, A + 1, B, B + 1) } } })
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2)); g.setIndex(idx); g.computeVertexNormals(); const q = new THREE.Mesh(g, m); q.userData.moves = true; q.frustumCulled = false; this.g.add(q)
+  }
   tick(dt: number) {
     this.t += dt; this.up = this.up < this.to ? Math.min(this.to, this.up + dt * this.speed * (0.12 + this.up * 0.9) * (1.12 - this.up)) : damp(this.up, this.to, 1.4, dt); this.burn = damp(this.burn, this.lit, 2.2, dt); const u = this.u, k = LOOK[this.name].sway, t = this.t; u.lit.value = this.burn; this.g.visible = this.up > 0.004; if (!this.g.visible && dt) return
     u.sw.value = k * (Math.sin(t * 0.21 + this.ph) * 0.03 + Math.sin(t * 0.083 + this.ph * 2.3) * 0.035); u.nod.value = k * Math.sin(t * 0.13 + this.ph * 1.7) * 0.03; this.m.position.set(this.x, this.y0 - (1 - this.up) * this.h * 1.06, this.z); u.footY.value = this.y0; this.m.updateWorldMatrix(true, false); u.thW.value.copy(this.where()); this.halo.position.copy(this.throat)
@@ -192,12 +165,31 @@ void main(){ float x=(vU.x-.5)*2., t=clamp(vU.y,0.,1.), y=t*sh.x; vec2 q=vec2(x*
 
 let jaws: THREE.Mesh | null = null
 export async function loadMaw() { if (!jaws) (await model('maw')).scene.traverse((m) => { if ((m as THREE.Mesh).isMesh) jaws = m as THREE.Mesh }) }
+/** The jaw of that mouth. a: how far the lower jaw has come up, in radians. */
+function jawed(o: Own, a: { value: number }, key: string) {
+  const src = jaws!, H = src.userData.hinge as [number, number, number], m = own(src.material as THREE.MeshStandardMaterial, o), q = new THREE.Mesh(src.geometry, m)
+  bend(q, m, { jawA: a }, 'uniform float jawA;', ` { float q_=_cav.a*jawA, c_=cos(q_), s_=sin(q_); vec2 h_=vec2(${H[1].toFixed(4)},${H[2].toFixed(4)}), d_=transformed.yz-h_; transformed.yz=h_+vec2(d_.x*c_+d_.y*s_,d_.y*c_-d_.x*s_); objectNormal.yz=vec2(objectNormal.y*c_+objectNormal.z*s_,objectNormal.z*c_-objectNormal.y*s_); }`, key); return { q, m, H }
+}
+/** The mouth that takes the sun: the same head, two hundred metres big. It comes up behind the hill, and the sun is between its teeth. */
+export class Eater {
+  g = new THREE.Group(); up = 0; to = 0; speed = 0.5; /** 1 open, 0 shut */ open = 1; private jaw = { value: 0 }; private neck: Neck; private head: THREE.Mesh; private static readonly S = 230
+  constructor(private sun: THREE.Vector3) {
+    const { q, m } = jawed({ sat: 0.4, val: 0.55, tint: '#a08078', dirt: 0.7, wear: 0.2, frost: 0, snow: 0.1, normal: 1.6, rim: 2.4, thin: 0.3, regs: [['#ffffff', 0.7, 0], ['#d8c0a0', 0.4, 0], ['#ffffff', 0.4, 0], ['#ffffff', 0.2, 0]] }, this.jaw, '|jaw'); this.head = q; q.scale.setScalar(Eater.S); q.rotation.order = 'YXZ'
+    { const was = m.onBeforeCompile; m.onBeforeCompile = (sh, w) => { was.call(m, sh, w); sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', ' if(ri==3) outgoingLight+=vec3(3.,1.1,.2); if(ri==2) outgoingLight+=vec3(.2,.7,.5);\n#include <opaque_fragment>') } }
+    this.neck = new Neck({ r0: 44, r1: 27, long: 60, rings: 64, round: 22, seed: 8, ruff: 0.5, look: { sat: 0.3, val: 0.4, tint: '#9a7a72', frost: 0, snow: 0, rim: 2, thin: 0.3 } }); this.g.add(q, this.neck.mesh); this.g.traverse((o) => { o.userData.moves = true; o.frustumCulled = false; o.castShadow = false }); this.g.visible = false; this.tick(0)
+  }
+  tick(dt: number) {
+    this.up = damp(this.up, this.to, this.speed * 2, dt); this.jaw.value = 0.62 * (1 - this.open); this.g.visible = this.up > 0.03 || this.to > 0; if (!this.g.visible && dt) return
+    const S = Eater.S, k = this.up, yaw = 0.88, q = this.head; q.rotation.set(0.5 - 0.35 * (1 - k), yaw, -0.08); q.updateMatrixWorld()
+    // the middle of the open mouth stands where the sun is, a little nearer to you
+    const mid = new V(0, -0.03, 0.30).multiplyScalar(S).applyEuler(q.rotation); q.position.copy(this.sun).multiplyScalar(1.0).sub(mid).add(new V(-95 * (1 - k), -230 * (1 - k), 0)); const P = this.neck.p, b = new V(0, 0.02, -0.24).multiplyScalar(S).applyEuler(q.rotation).add(q.position), back = new V(0, 0, -1).applyEuler(q.rotation); P[3].copy(b); P[2].copy(b).addScaledVector(back, 95).add(new V(0, 10, 0)); P[0].set(b.x - 120, -90, b.z - 60); P[1].set(b.x - 190, 90, b.z - 60); this.neck.back.set(0, 1, 0.2)
+  }
+}
 /** The mouth that comes to the door. For a moment the open door itself has teeth. */
 export class Maw {
   g = new THREE.Group(); neck: THREE.Mesh; /** 1 wide open, 0 shut */ open = 1; private static readonly SEG = 150; private static readonly R = 18; private jaw = { value: 0 }; private mats: THREE.Material[] = []; private head: THREE.Mesh
   constructor(road: THREE.Curve<THREE.Vector3>) {
-    const src = jaws!, H = src.userData.hinge as [number, number, number], S = 9.4, m = own(src.material as THREE.MeshStandardMaterial, { sat: 0.55, val: 1.5, tint: '#a8b4c0', dirt: 0.6, wear: 0.35, wearCol: '#8d9aa4', frost: 0.12, snow: 0.35, slip: 0.2, normal: 1.4, rim: 2.2, regs: [['#ffffff', 0.62, 0], ['#d8c8a8', 0.4, 0], ['#ffffff', 0.4, 0], ['#ffffff', 0.2, 0]] }), head = (this.head = new THREE.Mesh(src.geometry, m)); head.castShadow = head.receiveShadow = true
-    bend(head, m, { jawA: this.jaw }, 'uniform float jawA;', ` { float q_=_cav.a*jawA, c_=cos(q_), s_=sin(q_); vec2 h_=vec2(${H[1].toFixed(4)},${H[2].toFixed(4)}), d_=transformed.yz-h_; transformed.yz=h_+vec2(d_.x*c_+d_.y*s_,d_.y*c_-d_.x*s_); objectNormal.yz=vec2(objectNormal.y*c_+objectNormal.z*s_,objectNormal.z*c_-objectNormal.y*s_); }`, '|jaw')
+    const S = 9.4, { q: head, m, H } = jawed({ sat: 0.55, val: 1.5, tint: '#a8b4c0', dirt: 0.6, wear: 0.35, wearCol: '#8d9aa4', frost: 0.12, snow: 0.35, slip: 0.2, normal: 1.4, rim: 2.2, regs: [['#ffffff', 0.62, 0], ['#d8c8a8', 0.4, 0], ['#ffffff', 0.4, 0], ['#ffffff', 0.2, 0]] }, this.jaw, '|jaw'); this.head = head; head.castShadow = head.receiveShadow = true
     // its eyes and the lamp on its forehead burn by themselves, and the snow lights it from below
     { const was = m.onBeforeCompile; m.onBeforeCompile = (sh, q) => { was.call(m, sh, q); sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', ' if(ri==3) outgoingLight+=vec3(2.6,1.15,.28); if(ri==2) outgoingLight+=vec3(.10,.42,.34)*(.8+.2*sin(time*3.))*(.4+max(0.,wn.y+.6));\n#include <opaque_fragment>') } }
     head.scale.setScalar(S); head.position.set(0, 1.1 - H[1] * S - 1.55, -0.36 * S - 0.1); this.g.add(head)
