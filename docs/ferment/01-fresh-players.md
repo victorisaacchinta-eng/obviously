@@ -30,7 +30,7 @@ What the game means is in the first column. A mark after each answer: yes, half 
 | **The story in two sentences** | Right | Right | Right, but without the part that it is you. Half |
 | **Of six** | **5** | **6** | **4** |
 
-By our own line (below 4 the story does not arrive) it arrives. **But only for those who stay, and none of them would have stayed.** Arjun was also asked in the middle, at 3:32. There he had 3 of 6 and wrote about the child: "Do I care? Not really yet, the kid has no face."
+By our own line (below 4 the story does not arrive) it arrives. **But only for those who stay, and none of them would have stayed.** Arjun was also asked in the middle, at 3:32. There he had 3 of 6 and wrote about the child: "Do I care? Not really yet, the kid has said five sentences and has no face."
 
 ## Where they would have closed the tab
 
