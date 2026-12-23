@@ -50,13 +50,16 @@ export class UI {
     await this.rest(ms); if (my === this.token) el.classList.remove('on')
   }
   hush() { this.token++; $('line').classList.remove('on') }
-  hint(html: string) { const h = $('hint'); if (h.dataset.v === html) return; h.dataset.v = html; if (html) h.innerHTML = this.words(html); h.classList.toggle('on', html !== '') }
+  /** A small sound when something new is asked of you. Not more than one a second. */
+  tap: () => void = () => {}; private tapped = 0
+  private nudge(was: string | undefined, now: string) { if (!now || was || performance.now() - this.tapped < 1000) return; this.tapped = performance.now(); this.tap() }
+  hint(html: string) { const h = $('hint'); if (h.dataset.v === html) return; this.nudge(h.dataset.v, html); h.dataset.v = html; if (html) h.innerHTML = this.words(html); h.classList.toggle('on', html !== '') }
   /** The prompt nobody can miss: low and central, where the eyes are in a fight. 'stop' also dims the world. */
-  call(html: string, level: 'soft' | 'loud' | 'stop' = 'soft') { const c = $('call'); document.body.classList.toggle('stopped', level === 'stop' && html !== ''); if (c.dataset.v === html && c.dataset.l === level) return; c.dataset.v = html; c.dataset.l = level; if (html) this.show('realm', false); if (html) c.innerHTML = this.words(html); c.className = html ? `on ${level}` : '' }
+  call(html: string, level: 'soft' | 'loud' | 'stop' = 'soft') { const c = $('call'); document.body.classList.toggle('stopped', level === 'stop' && html !== ''); if (c.dataset.v === html && c.dataset.l === level) return; this.nudge(c.dataset.v, html); c.dataset.v = html; c.dataset.l = level; if (html) this.show('realm', false); if (html) c.innerHTML = this.words(html); c.className = html ? `on ${level}` : '' }
   /** What the big line says now. */
   get said() { return $('call').dataset.v ?? '' }
   /** Words that stand beside someone in the world, where the player is already looking. x and y are fractions of the screen. */
-  mark(html: string, x = 0.5, y = 0.5, hot = false, tiny = false) { const m = $('mark'); if (m.dataset.v !== html) { m.dataset.v = html; if (html) m.innerHTML = this.words(html) } m.className = html ? (hot ? 'on hot' : tiny ? 'on tiny' : 'on') : ''; if (html) { m.style.left = `${Math.max(0.16, Math.min(0.84, x)) * 100}%`; m.style.top = `${Math.max(0.24, Math.min(0.8, y)) * 100}%` } }
+  mark(html: string, x = 0.5, y = 0.5, hot = false, tiny = false) { const m = $('mark'); if (m.dataset.v !== html) { if (!tiny) this.nudge(m.dataset.v, html); m.dataset.v = html; if (html) m.innerHTML = this.words(html) } m.className = html ? (hot ? 'on hot' : tiny ? 'on tiny' : 'on') : ''; if (html) { m.style.left = `${Math.max(0.16, Math.min(0.84, x)) * 100}%`; m.style.top = `${Math.max(0.24, Math.min(0.8, y)) * 100}%` } }
   /** The one line that says what to do now. */
   goal(text: string) { const g = $('goal'); if (g.dataset.v === text) return; g.dataset.v = text; g.classList.toggle('on', text !== ''); if (!text) return; $('goaltext').textContent = text; g.classList.remove('new'); void g.offsetWidth; g.classList.add('new') }
   /** How far along the whole story is, always under the goal. */

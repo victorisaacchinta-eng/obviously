@@ -1,4 +1,5 @@
-// Impacts, bells and wind are generated here. The score and the voices are recorded, see score.ts.
+// What you hear besides the score and the voices. The sounds are recorded, see bank.ts. If that file does not arrive, the ones made in code below play instead.
+import { Bank } from './bank.js'
 import { Score, Voices } from './score.js'
 
 type Mood = 'shore' | 'sloth' | 'greed' | 'wrath' | 'self' | 'dawn'
@@ -11,6 +12,10 @@ const CHORDS: Record<Mood, number[][]> = {
   self: [[33, 45, 52, 57], [33, 45, 51, 57], [33, 44, 52, 56], [33, 45, 52, 60]],
   dawn: [[48, 55, 60, 64], [53, 57, 60, 65], [55, 59, 62, 67], [48, 55, 64, 72]],
 }
+type Floor = 'stone' | 'snow' | 'marble' | 'earth' | 'water' | 'hall'
+/** How long each place answers in seconds, and how loud. The open shore hardly answers at all. */
+const ROOM: Record<Floor, [number, number]> = { stone: [1.3, 0.16], snow: [4.4, 0.42], marble: [3.4, 0.36], earth: [1, 0.12], water: [5, 0.45], hall: [3.6, 0.36] }
+const BREEZE: Record<Mood, number> = { shore: 0.055, sloth: 0.1, greed: 0.025, wrath: 0.06, self: 0.012, dawn: 0.02 }
 const hz = (m: number) => 440 * 2 ** ((m - 69) / 12)
 
 export class Sound {
@@ -25,7 +30,7 @@ export class Sound {
   recorded = false
   private next = 0
   muted = false
-  score!: Score; voices!: Voices; private duck!: GainNode
+  score!: Score; voices!: Voices; private duck!: GainNode; private bank?: Bank
 
   start() {
     if (this.ctx) { void this.ctx.resume(); return }
@@ -43,7 +48,7 @@ export class Sound {
     }
     this.wet = c.createConvolver(); this.wet.buffer = ir
     const w = c.createGain(); w.gain.value = 0.55; this.wet.connect(w).connect(this.out)
-    this.duck = c.createGain(); this.duck.gain.value = 1; this.duck.connect(this.out); this.score = new Score(c, this.duck); this.voices = new Voices(c, this.out, this.wet)
+    this.duck = c.createGain(); this.duck.gain.value = 1; this.duck.connect(this.out); this.score = new Score(c, this.duck); this.voices = new Voices(c, this.out, this.wet); this.bank = new Bank(c, this.out); this.bank.place(...ROOM[this._floor])
     const n = c.createBufferSource(); n.buffer = this.noise; n.loop = true
     this.windTone = c.createBiquadFilter(); this.windTone.type = 'bandpass'; this.windTone.frequency.value = 420; this.windTone.Q.value = 0.8
     this.windGain = c.createGain(); this.windGain.gain.value = 0.05
@@ -65,8 +70,7 @@ export class Sound {
   setMood(m: Mood) {
     this.mood = m; this.step = 0
     if (!this.ctx) return
-    const wind = { shore: 0.055, sloth: 0.1, greed: 0.025, wrath: 0.06, self: 0.012, dawn: 0.02 }[m]
-    this.windGain.gain.setTargetAtTime(wind, this.ctx.currentTime, 2)
+    if (!this.bank?.has('wind')) this.windGain.gain.setTargetAtTime(BREEZE[m], this.ctx.currentTime, 2)
   }
   private tick() {
     const c = this.ctx!; if (this.recorded) return
@@ -106,7 +110,9 @@ export class Sound {
     o.connect(a); a.connect(this.out); a.connect(this.wet); o.start(t); o.stop(t + len + 0.05)
   }
   /** What is under his feet, and what the place sounds like behind the music. */
-  floor: 'stone' | 'snow' | 'marble' | 'earth' | 'water' | 'hall' = 'stone'; private rest = 3
+  private _floor: Floor = 'stone'; private rest = 3; private flare = 0; private blow = 0
+  get floor() { return this._floor }
+  set floor(f: Floor) { if (f !== this._floor) { this._floor = f; this.bank?.place(...ROOM[f]) } }
   private foot() {
     const r = Math.random()
     if (this.floor === 'snow') { this.burst(1100 + r * 500, 0.16, 0.045, 0.7); this.burst(420, 0.1, 0.035, 0.8) }
@@ -120,8 +126,13 @@ export class Sound {
     a.gain.setValueAtTime(0.0001, t); a.gain.linearRampToValueAtTime(g, t + len * 0.45); a.gain.linearRampToValueAtTime(0.0001, t + len); s.connect(b).connect(a); a.connect(this.out); a.connect(this.wet); s.start(t, Math.random()); s.stop(t + len)
   }
   /** Surf on the shore, sleepers in the snow, coins somewhere in the gold, embers in the field, drops over still water. */
-  ambient(dt: number) {
-    this.rest -= dt; if (this.rest > 0 || !this.ctx || this.ctx.state !== 'running') return; const r = Math.random
+  ambient(dt: number, lamp = 0) {
+    if (!this.ctx || this.ctx.state !== 'running') return; const r = Math.random, b = this.bank; this.rest -= dt; this.flare = Math.max(0, this.flare - dt / 5); this.blow = Math.max(0, this.blow - dt)
+    if (b?.has('wind')) { this.windGain.gain.value = 0; b.hold('wind', BREEZE[this.mood] / 0.07 + (this.blow > 0 ? 1.6 : 0), this.blow > 0 ? 0.5 : 1.6); b.hold('embers', lamp * (0.7 + 1.6 * this.flare)) } // the small flame he carries
+    if (this.rest > 0) return
+    if (b?.has('surf')) {
+      const [n, a, z] = { snow: ['amb_snow', 4, 6], marble: ['amb_gold', 2.5, 4.5], earth: ['amb_field', 0.5, 1.6], water: ['amb_water', 1.2, 3.4], hall: ['amb_hall', 6, 7], stone: ['surf', 3.4, 3] }[this._floor] as [string, number, number]; this.rest = a + r() * z; b.play(n, { far: n === 'surf' ? 0 : 2 + r() * 12, rate: 0.92 + r() * 0.16 }); return
+    }
     if (this.floor === 'snow') { this.rest = 2.6 + r() * 3.4; if (r() < 0.6) { this.swell(340 + r() * 120, 2.2, 0.03, 1.4) } else this.ring(74 + r() * 26, 0.7, 0.014, 'sawtooth') }
     else if (this.floor === 'marble') { this.rest = 1.6 + r() * 3.6; for (let i = 0, n = 2 + r() * 4; i < n; i++) this.ring(2300 + r() * 1900, 0.2, 0.0055, 'sine', i * (0.06 + r() * 0.06)) }
     else if (this.floor === 'earth') { this.rest = 0.1 + r() * 0.55; this.burst(1500 + r() * 2600, 0.03, 0.01 + r() * 0.02, 2) }
@@ -130,11 +141,13 @@ export class Sound {
     else { this.rest = 4 + r() * 3; this.swell(300 + r() * 160, 4.2, 0.045, 0.5) }
   }
   /** One long breath of wind. */
-  gust(s: number) { if (this.ctx?.state === 'running') this.swell(330, s * 1.6, 0.11, 0.7) }
+  gust(s: number) { if (this.ctx?.state !== 'running') return; if (this.bank?.has('wind')) this.blow = s; else this.swell(330, s * 1.6, 0.11, 0.7) }
   /** Everything stops. Not a pause in the music: silence. */
   still(s: number) { if (!this.ctx || this.muted) return; const g = this.out.gain, t = this.ctx.currentTime; g.cancelScheduledValues(t); g.setTargetAtTime(0.0001, t, 0.05); g.setTargetAtTime(0.8 * this.level, t + s, 0.12) }
-  play(name: 'step' | 'swing' | 'stone' | 'break' | 'later' | 'coin' | 'drop' | 'crack' | 'guard' | 'hurt' | 'split' | 'fade' | 'bell' | 'plate' | 'light' | 'jump' | 'thunder' | 'rise' | 'warn' | 'wick' | 'puff', n = 0) {
+  play(name: 'step' | 'swing' | 'stone' | 'break' | 'later' | 'coin' | 'drop' | 'crack' | 'guard' | 'hurt' | 'split' | 'fade' | 'bell' | 'plate' | 'light' | 'jump' | 'thunder' | 'rise' | 'warn' | 'wick' | 'puff' | 'nudge' | 'click' | 'talk', n = 0) {
     if (!this.ctx || this.ctx.state !== 'running') return
+    const key = name === 'step' ? `step_${this._floor === 'hall' ? 'stone' : this._floor}` : name; if (name === 'light') this.flare = 1
+    if (this.bank?.has(key)) { this.bank.play(key, { rate: name === 'coin' ? 2 ** ((n % 12) / 30) : name === 'drop' ? 1 - (n % 20) * 0.008 : 1 }); return }
     const t = this.ctx.currentTime
     switch (name) {
       case 'step': this.foot(); break

@@ -18,6 +18,9 @@ The licence does not cover these files. Each keeps its own terms:
   Voices made with Google Gemini, under Google's terms.
 - public/a
   Music made with Google Flow Music, under Google's terms.
+- public/s
+  Sounds cut and mixed from CC0 recordings on OpenGameArt. SOUNDS.md lists
+  every one.
 
 public/m/kit.glb is built by tools/kit.py and is covered by the licence.
 

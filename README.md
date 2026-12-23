@@ -165,6 +165,7 @@ Story, design and direction: Victor Isaac.
 | Stone, statues and props | Poly Haven | Scanned textures, skies and models. CC0. | [polyhaven.com](https://polyhaven.com) |
 | Architecture | Blender | Arches, piers and spires are built by Blender scripts written for this game. | [blender.org](https://www.blender.org) |
 | Lettering | Grenze, Grenze Gotisch | Designed by Renata Polastri and the Omnibus-Type team. SIL Open Font License 1.1. | [github.com/Omnibus-Type/Grenze](https://github.com/Omnibus-Type/Grenze)<br>[github.com/Omnibus-Type/Grenze-Gotisch](https://github.com/Omnibus-Type/Grenze-Gotisch) |
+| Sounds | rubberduck, qubodup, artisticdude, Kenney, StarNinjas, bart, themightyglider, PagDev, IgnasD, PWL, bonebrah, AntumDeluge | Recorded sounds from OpenGameArt, cut and layered for this game. SOUNDS.md in the code lists every one. All CC0. | [opengameart.org](https://opengameart.org) |
 
 **The questions lean on** Sigmund and Anna Freud, Carl Jung, Leon Festinger, Viktor Frankl, Carl Rogers, Stanley Milgram, Erich Fromm, Lee Ross, Fuschia Sirois and Timothy Pychyl. On what they wrote. None of them took part, and no line in the game is a quotation from them.
 
@@ -183,6 +184,7 @@ Copyright 2026 Victor Isaac. The code I wrote is under the [Apache License 2.0](
 | Textures, skies, statues and props | `public/t`, `public/sky`, most of `public/m` | [Poly Haven](https://polyhaven.com/license), CC0 |
 | Voices | `public/v` | Made with Google Gemini, under Google's terms |
 | Music | `public/a` | Made with Google Flow Music, under Google's terms |
+| Sounds | `public/s` | Cut and mixed from CC0 recordings on OpenGameArt. [SOUNDS.md](SOUNDS.md) lists every one |
 | Lettering | loaded from Google Fonts | Grenze and Grenze Gotisch, SIL Open Font License 1.1 |
 | Three.js | installed by npm | MIT |
 
@@ -200,6 +202,7 @@ Since then:
 - Opening credits, end credits and a Credits page.
 - The rest of the story: three short memories of that night, gold with a name, angry men with names, and a morning where the child gets an answer.
 - On a phone it shows a picture and the link, and downloads nothing else.
+- Real recorded sounds in place of the ones made in code. Every step, hit and lamp has a few versions, and every place has its own echo.
 
 ## Known limits
 

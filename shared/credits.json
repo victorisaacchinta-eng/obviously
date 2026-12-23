@@ -15,7 +15,7 @@
     { "role": "Architecture", "names": ["Blender"], "note": "Arches, piers and spires are built by Blender scripts written for this game.", "links": ["https://www.blender.org"] },
     { "role": "Lettering", "names": ["Grenze", "Grenze Gotisch"], "note": "Designed by Renata Polastri and the Omnibus-Type team.", "terms": "SIL Open Font License 1.1", "links": ["https://github.com/Omnibus-Type/Grenze", "https://github.com/Omnibus-Type/Grenze-Gotisch"] },
     { "role": "First players", "names": [], "hidden": true },
-    { "role": "Sounds", "names": [], "hidden": true }
+    { "role": "Sounds", "names": ["rubberduck", "qubodup", "artisticdude", "Kenney", "StarNinjas", "bart", "themightyglider", "PagDev", "IgnasD", "PWL", "bonebrah", "AntumDeluge"], "note": "Recorded sounds from OpenGameArt, cut and layered for this game. SOUNDS.md in the code lists every one.", "terms": "All CC0", "links": ["https://opengameart.org"] }
   ],
   "leans": {
     "role": "The questions lean on",
@@ -25,7 +25,7 @@
   "road": [
     { "side": "left", "z": -26, "big": true, "lines": [["role", "A game by"], ["name", "Victor Isaac"], ["role", "Story, design and direction"]] },
     { "side": "right", "z": -34, "lines": [["role", "Code, written with"], ["name", "Claude"], ["role", "as the coding partner"], ["role", "The Other thinks with"], ["name", "Claude and gpt-oss"]] },
-    { "side": "left", "z": -42, "lines": [["role", "Voices"], ["name", "Google Gemini"], ["role", "Music"], ["name", "Google Flow Music"]] },
+    { "side": "left", "z": -42, "lines": [["role", "Voices"], ["name", "Google Gemini"], ["role", "Music"], ["name", "Google Flow Music"], ["role", "Sounds"], ["small", "rubberduck, qubodup"], ["small", "artisticdude and others"]] },
     { "side": "right", "z": -49.5, "lines": [["role", "Movement"], ["name", "Mixamo"], ["role", "The armour"], ["name", "Hunyuan3D-2"], ["role", "after a picture by Gemini"]] },
     { "side": "left", "z": -57, "lines": [["role", "Stone, statues and props"], ["name", "Poly Haven"], ["role", "Lettering"], ["name", "Renata Polastri"], ["role", "and the Omnibus-Type team"]] },
     { "side": "right", "z": -64.5, "lines": [["role", "The questions lean on"], ["small", "Sigmund and Anna Freud"], ["small", "Carl Jung, Leon Festinger"], ["small", "Viktor Frankl, Carl Rogers"], ["small", "Stanley Milgram, Erich Fromm"], ["small", "Lee Ross, Fuschia Sirois"], ["small", "Timothy Pychyl"]] },
