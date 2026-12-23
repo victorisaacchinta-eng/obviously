@@ -18,7 +18,7 @@
 </head>
 <body>
 <canvas id="stage" aria-label="The Sevenfold, a third-person adventure"></canvas>
-<div id="vignette"></div><div id="flash"></div>
+<div id="vignette"></div><div id="frost"></div><div id="flash"></div>
 
 <div id="realm" class="layer"><h2 id="rname"></h2><p id="rline"></p></div>
 <p id="line" role="status" aria-live="polite"></p>
@@ -35,6 +35,8 @@
 </div>
 <p id="legend"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk</span><span><kbd>Shift</kbd> run</span><span><kbd>Mouse</kbd> look</span><span><kbd>Left click</kbd> hit</span><span><kbd>Right click</kbd> block</span><span><kbd>E</kbd> talk, help</span></p>
 <div id="bars" aria-hidden="true"><i></i><i></i></div>
+<button id="five" type="button"><kbd>E</kbd>Five minutes.</button>
+<h1 id="name" aria-hidden="true">The Sevenfold</h1>
 <section id="choose" class="layer" role="dialog" aria-label="A question"></section>
 <button id="mute" type="button" aria-label="Sound on or off">Sound on</button>
 <button id="menu" type="button"><kbd>Esc</kbd> Menu</button>
@@ -78,7 +80,8 @@
 <section id="title" class="layer on">
   <div class="mark">
     <h1>The Sevenfold</h1>
-    <p>The final boss is, obviously, you.</p>
+    <p class="old">The final boss is, obviously, you.</p>
+    <p class="new">It is evening. Put your headphones on.</p>
     <p class="rule">Everyone in this city kept saying “later”, and the sun stopped. You carry the last lamp. Beat three excuses, and bring the morning back.</p>
     <p id="where" hidden></p>
     <div id="phone" hidden><p><b>Play this one on a laptop.</b> It is a big 3D world that needs a keyboard and a mouse. Open obviously.live there, with headphones on.</p><button id="send2" type="button">Send myself the link</button> <a id="here" href="?touch" hidden>This is a computer. Start the game</a></div>

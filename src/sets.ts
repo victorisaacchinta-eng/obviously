@@ -6,10 +6,11 @@ import { view, air, at, bake, copyMat, crows, Drift, flame, FOG, kit, many, mist
 
 type M4 = THREE.Matrix4
 const V = THREE.Vector3
-export type Place = 'shore' | 'sloth' | 'greed' | 'wrath' | 'self' | 'dawn' | 'crossing' | 'void'
+export type Place = 'home' | 'shore' | 'sloth' | 'greed' | 'wrath' | 'self' | 'dawn' | 'crossing' | 'void'
 /** The same stone, with its top torn off. */
 function broken(m: THREE.MeshStandardMaterial, top: number, depth: number) { const k = copyMat(m); k.side = THREE.DoubleSide; return weather(k, { ...(m.userData.s as Surf), ruin: [top, depth] }) }
 export const MOODS: Record<Place, Mood> = {
+  home: { sky: 'dawn', turn: 0.145, skyTint: '#ffd6a0', skyGain: 1.2, sat: 1.0, horizon: 4.5, fog: '#b5794a', fogSun: '#ffcb80', density: 0.0021, fall: 0.012, base: 0, tight: 5, sun: '#ffbe74', sunPower: 6.5, sunDir: [0.078, 0.15, -1], env: 0.3, exposure: 1.0, lift: '#0a0504', gain: '#fff2e2', bloom: 0.2, rays: 0.55, contrast: 1.14, final: 1.05, shadow: 13 },
   shore: { sky: 'shore', turn: 0.28, skyTint: '#b3bcc9', skyGain: 0.95, sat: 0.9, horizon: 5, fog: '#5d6872', fogSun: '#a9a79e', density: 0.0046, fall: 0.016, base: 0, tight: 6, sun: '#e2dccf', sunPower: 1.9, sunDir: [0.3, 0.3, -1], env: 0.75, exposure: 1.0, lift: '#05080d', gain: '#fff8ec', bloom: 0.11, rays: 0.2, contrast: 1.16, final: 0.95 },
   sloth: { sky: 'sloth', turn: 0.1, skyTint: '#c3d4ea', skyGain: 1.5, sat: 0.7, horizon: 3, fog: '#5d7288', fogSun: '#b9cbdd', density: 0.011, fall: 0.012, base: 0, tight: 5, sun: '#dce9ff', sunPower: 4.2, sunDir: [-0.62, 0.95, -0.55], env: 0.42, exposure: 1.02, lift: '#050a14', gain: '#f4f9ff', bloom: 0.15, rays: 0.22, contrast: 1.13, final: 0.88 },
   greed: { sky: 'ember', turn: 0.02, skyTint: '#ffc36b', skyGain: 0.7, sat: 0.75, horizon: 2.5, fog: '#33261a', fogSun: '#c78f45', density: 0.0105, fall: 0.02, base: -14, tight: 5, sun: '#ffc26a', sunPower: 4.6, sunDir: [0.55, 0.62, -0.75], env: 0.42, exposure: 1.02, lift: '#03070c', gain: '#fff5e2', bloom: 0.17, rays: 0.3, contrast: 1.15, final: 1.02 },

@@ -1,0 +1,104 @@
+import * as THREE from 'three'
+import SHEET from './skyline.json'
+import { air, at, clamp, damp, FOG, many, scanned, seeded, smooth, tex, weather } from './engine.js'
+
+// The Sevenfold is one creature. From far away six of its heads are flat shapes that sway, drawn from one small picture.
+// The seventh is the hill behind the house.
+const V = THREE.Vector3
+export type Head = 'Greed' | 'Wrath' | 'Envy' | 'Pride' | 'Gluttony' | 'Lust'
+interface Cell { cell: number[]; unit: number; lights: Record<string, number[]>; x0: number }
+const CELL = SHEET as unknown as Record<string, Cell>
+/** The colour of the piece of sun in each throat. */
+export const LIGHT: Record<Head | 'Sloth', string> = { Sloth: '#cfe2ff', Greed: '#ffb03c', Wrath: '#ff3a26', Envy: '#5fe07a', Pride: '#b57cff', Gluttony: '#ff9a6a', Lust: '#ff5aa8' }
+
+const SWAY = /* glsl */ `
+uniform float time,up,ph,H,lean; uniform vec3 foot;
+// how far this height has moved to the side, in metres. t runs from 0 at the ground to 1 at the top
+float sway(float t){ return ((sin(time*.31+ph)*.035+sin(time*.117+ph*2.3)*.04)+lean)*t*t*H; }
+vec3 stand(vec2 q){ // q in metres, seen from the front
+  float t=q.y/H; vec2 d=normalize(cameraPosition.xz-foot.xz+1e-4); vec3 r=vec3(d.y,0.,-d.x);
+  return foot+r*(q.x+sway(t))+vec3(0.,q.y*(1.+.012*sin(time*.5+ph))-(1.-up)*H*1.06,0.); }`
+/** One head, far away. */
+export class Far {
+  g = new THREE.Group(); up = 0; to = 0; lit = 0; burn = 0; speed = 0.7; /** how far it is moved up, as a part of its height */ lift = 0; private y0: number; readonly u: Record<string, THREE.IUniform>; private hu: Record<string, THREE.IUniform>; readonly throat = new V(); private c: Cell
+  constructor(public name: Head | 'biter' | 'jaw', public x: number, public z: number, y: number, readonly h: number, readonly flip = false) {
+    this.y0 = y; const c = (this.c = CELL[name]), w = h * 0.8, col = new THREE.Color(LIGHT[name as Head] ?? '#ffd9a0'), l = c.lights.throat ?? [0.5, 0.4, 0.05]
+    this.u = { ...air, sheet: { value: tex('skyline-sheet', false) }, up: { value: 0 }, ph: { value: (x * 7.3 + z * 3.1) % 6.28 }, H: { value: h }, lean: { value: 0 }, foot: { value: new V(x, y, z) }, cell: { value: new THREE.Vector2(c.cell[0] / 4, (1 - c.cell[1]) / 2) }, flip: { value: flip ? -1 : 1 }, throat: { value: new V(l[0], l[1], Math.max(0.05, l[2])) }, col: { value: col }, lit: { value: 0 }, edge: { value: new THREE.Color('#000') }, body: { value: new THREE.Color('#020306') }, far: { value: 0.35 } }
+    const g = new THREE.PlaneGeometry(w, h, 6, 18); g.translate(0, h / 2, 0)
+    const m = new THREE.ShaderMaterial({ transparent: true, side: THREE.DoubleSide, uniforms: this.u, vertexShader: `varying vec2 vU; varying vec3 vWP; ${SWAY} void main(){ vU=uv; vec3 p=stand(position.xy); vWP=p; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
+      fragmentShader: `varying vec2 vU; varying vec3 vWP; uniform sampler2D sheet; uniform vec2 cell; uniform float flip,lit,far; uniform vec3 throat,col,edge,body; ${FOG}
+ float shape(vec2 u){ u.x=flip>0.?u.x:1.-u.x; u=clamp(u,.004,.996); return texture2D(sheet,cell+u*vec2(.25,.5)).r; }
+ void main(){ float a=smoothstep(.32,.62,shape(vU)); if(a<.02) discard; vec2 q=vec2(flip>0.?vU.x:1.-vU.x,vU.y); vec2 d=(q-throat.xy)*vec2(.8,1.); float r=length(d)/throat.z;
+  float n=texture2D(tNoise,vU*vec2(1.3,1.7)+throat.xy).r; vec3 c=body*(.6+n); float rim=clamp(shape(vU)-shape(vU+vec2(0.,.007)),0.,1.); c+=edge*rim;
+  c+=col*lit*(exp(-r*r*.55)*2.6+exp(-r*.75)*.28)*(.86+.14*sin(time*1.7+cell.x*9.)); gl_FragColor=vec4(mix(c,breathe(c,vWP),far),a); }` })
+    const q = new THREE.Mesh(g, m); q.frustumCulled = false; q.renderOrder = 1; q.userData.moves = true; this.g.add(q)
+    // the light that gets out
+    this.hu = { ...this.u, k: { value: h * 0.3 } }; const hm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: this.hu, vertexShader: `varying vec2 vU; uniform float k,flip; uniform vec3 throat; ${SWAY} void main(){ vU=uv; vec2 q=vec2((throat.x-.5)*flip*H*.8,throat.y*H); vec4 v=viewMatrix*vec4(stand(q),1.); v.xy+=position.xy*k; v.z+=2.; gl_Position=projectionMatrix*v; }`, fragmentShader: 'varying vec2 vU; uniform vec3 col; uniform float lit; void main(){ float r=length(vU-.5)*2.; gl_FragColor=vec4(col*lit*(pow(max(1.-r,0.),2.6)*.34),1.); }' })
+    const s = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), hm); s.frustumCulled = false; s.renderOrder = 2; s.userData.moves = true; if (c.lights.throat) this.g.add(s)
+  }
+  /** Where the throat is right now, in the world. */
+  where(eye: THREE.Vector3, time: number) { const f = this.u.foot.value as THREE.Vector3, d = Math.hypot(eye.x - f.x, eye.z - f.z) || 1, rx = (eye.z - f.z) / d, rz = -(eye.x - f.x) / d, t = this.c.lights.throat?.[1] ?? 0.4, h = this.h, ph = this.u.ph.value as number, sw = (Math.sin(time * 0.31 + ph) * 0.035 + Math.sin(time * 0.117 + ph * 2.3) * 0.04 + (this.u.lean.value as number)) * t * t * h, q = ((this.c.lights.throat?.[0] ?? 0.5) - 0.5) * (this.flip ? -1 : 1) * h * 0.8 + sw; return this.throat.set(f.x + rx * q, f.y + t * h - (1 - this.up) * h * 1.06, f.z + rz * q) }
+  tick(dt: number) { this.up = this.up < this.to ? Math.min(this.to, this.up + dt * this.speed * (0.12 + this.up * 0.9) * (1.12 - this.up)) : damp(this.up, this.to, 1.4, dt); this.burn = damp(this.burn, this.lit, 2.2, dt); this.u.up.value = this.up; (this.u.foot.value as THREE.Vector3).y = this.y0 + this.lift * this.h; this.u.lit.value = this.burn; this.g.visible = this.up > 0.004 }
+}
+
+/** The hill behind the house. It stands up a little every time somebody says "five minutes". */
+export class Hill {
+  g = new THREE.Group(); up = 0; to = 0; open = 0; lid = 0; look = new THREE.Vector2(); lit = 0; private burn = 0; readonly eyes: THREE.ShaderMaterial; readonly at = new V(-22, 0, -178); private mats: THREE.MeshStandardMaterial[] = []; /** where the trees stand, and how thick they are */ trunks: [number, number, number][] = []; /** it breathes: how far, in metres */ breath = 0; private t = 0
+  static readonly LOW = -31; static readonly HIGH = 0
+  /** The way up, from the foot to the bell. Nothing grows on it. */
+  static readonly PATH: [number, number][] = (() => { const K: [number, number][] = [[16, 92], [20, 78], [30, 64], [22, 50], [6, 44], [-14, 38], [-22, 26], [-14, 16], [-2, 13], [2, 9]], out: [number, number][] = []; for (let i = 0; i < K.length - 1; i++) for (let k = 0; k < 6; k++) out.push([K[i][0] + ((K[i + 1][0] - K[i][0]) * k) / 6, K[i][1] + ((K[i + 1][1] - K[i][1]) * k) / 6]); return out })()
+  /** Height above its own foot. The snout lies to the left. */
+  static top(x: number, z: number) { const u = x / 74, w = z / 58, back = 46 * Math.exp(-(u * u + w * w)), s = (x + 78) / 52, v = (z - 14) / 34, snout = 17 * Math.exp(-(s * s * s * s * 0.6 + v * v)); return back + snout * (1 - Math.exp(-(u * u + w * w)) * 0.7) + 1.6 * Math.sin(x * 0.11 + 1) * Math.sin(z * 0.13) * Math.min(1, (back + snout) / 12) - 1.5 }
+  constructor() {
+    const r = seeded(21), geo = new THREE.PlaneGeometry(300, 220, 110, 84); geo.rotateX(-Math.PI / 2); const p = geo.attributes.position, uv = geo.attributes.uv; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setY(i, Hill.top(x, z) - 6 * smooth(0.8, 1, Math.max(Math.abs(x) / 150, Math.abs(z) / 110))); uv.setXY(i, x / 9, z / 9) } geo.computeVertexNormals()
+    const m = scanned('worn_rock_natural_01', { tint: '#3a3a3d', macro: 0.9, cover: 0.12, coverCol: '#b9c4d2', air: 0.75 }); this.mats.push(m); const hill = new THREE.Mesh(geo, m); hill.userData.moves = true; this.g.add(hill)
+    // pines, thinner towards the snout
+    const cone = (y: number, h: number, w: number) => { const c = new THREE.ConeGeometry(w, h, 6, 1, true); c.translate(0, y + h / 2, 0); return c }, parts = [cone(0.12, 0.42, 0.22), cone(0.36, 0.36, 0.17), cone(0.58, 0.3, 0.115), cone(0.78, 0.22, 0.06)], pos: number[] = [], nor: number[] = []; for (const c of parts) { const q = c.toNonIndexed(); pos.push(...(q.attributes.position.array as unknown as number[])); nor.push(...(q.attributes.normal.array as unknown as number[])) }
+    const tree = new THREE.BufferGeometry(); tree.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); tree.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); tree.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2))
+    const green = weather(new THREE.MeshStandardMaterial({ color: '#0d1011', roughness: 1, side: THREE.DoubleSide }), { macro: 0.5, cover: 0.08, coverCol: '#c6d0dc', air: 0.75 }), L: THREE.Matrix4[] = []; this.mats.push(green)
+    for (let n = 0; L.length < 760 && n < 6000; n++) { const x = (r() - 0.5) * 230, z = (r() - 0.5) * 150, y = Hill.top(x, z); if (y < 5 || r() > smooth(5, 26, y) * (x < -52 ? 0.25 : 1)) continue; if (Math.hypot(x - 7, z - 2) < 13 || (z > 18 && Math.hypot((x + 26) / 34, (y - 17) / 13) < 1)) continue; const k = 5 + r() * r() * 9; if (Hill.PATH.some(([a, b]) => Math.hypot(x - a, z - b) < 5.5)) continue; this.trunks.push([x, z, 0.16 + k * 0.035]); L.push(at(x, y - 0.4, z, r() * 6, [k * (0.8 + r() * 0.4), k, k * (0.8 + r() * 0.4)], (r() - 0.5) * 0.08, (r() - 0.5) * 0.08)) }
+    const trees = many(tree, green, L, false); trees.userData.moves = true; trees.frustumCulled = false; this.g.add(trees)
+    // the church on its head: grey for now
+    const stone = weather(new THREE.MeshStandardMaterial({ color: '#23262b', roughness: 0.95 }), { macro: 0.6, cover: 0.08, coverCol: '#c6d0dc', air: 0.75 }), box = (w: number, h: number, d: number, x: number, y: number, z: number, ry = 0) => { const q = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), stone); q.position.set(x, y, z); q.rotation.y = ry; q.userData.moves = true; this.g.add(q); return q }, y0 = Hill.top(7, 2); this.mats.push(stone)
+    box(7, 7, 13, 7, y0 + 2.6, 2); const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 5.4, 5, 4, 1), stone); roof.scale.set(1, 1, 1.75); roof.rotation.y = Math.PI / 4; roof.position.set(7, y0 + 8.3, 2); roof.userData.moves = true; this.g.add(roof); box(4.4, 17, 4.4, 1.6, y0 + 7, 5); const spire = new THREE.Mesh(new THREE.ConeGeometry(3.1, 14, 4), stone); spire.rotation.y = Math.PI / 4; spire.position.set(1.6, y0 + 22.4, 5); spire.userData.moves = true; this.g.add(spire); box(0.35, 3.4, 0.35, 1.6, y0 + 30.4, 5); box(1.8, 0.35, 0.35, 1.6, y0 + 30.9, 5)
+    // the eye in the slope that looks at the house
+    this.eyes = new THREE.ShaderMaterial({ transparent: true, side: THREE.DoubleSide, uniforms: { ...air, open: { value: 0 }, look: { value: this.look }, k: { value: 1 } }, vertexShader: 'varying vec2 q; varying vec3 vWP; void main(){ q=position.xy; vec4 p=modelMatrix*vec4(position,1.); vWP=p.xyz; gl_Position=projectionMatrix*viewMatrix*p; }', fragmentShader: `varying vec2 q; varying vec3 vWP; uniform float open,k; uniform vec2 look; ${FOG}
+ void main(){ vec2 p=q/vec2(21.,11.); float x=clamp(abs(p.x),0.,1.), top=(1.-pow(x,1.9))*(p.x<0.?1.:.96), lid=mix(-.62,1.,open)*top+.02, low=-.66*(1.-pow(x,2.4)); float n=texture2D(tNoise,q*.06).r, m=texture2D(tNoise,q*.21).g;
+  float in_=smoothstep(0.,.05,lid-p.y-(n-.5)*.10)*smoothstep(0.,.05,p.y-low-(m-.5)*.08)*step(abs(p.x),1.);
+  vec2 e=(q-look*vec2(6.,2.5)-vec2(1.2,.6)); float r=length(e)/9.2, a=atan(e.y,e.x); float fib=texture2D(tNoise,vec2(a*1.1,r*.35)).r; float vein=smoothstep(.10,.0,abs(texture2D(tNoise,q*vec2(.05,.11)+vec2(0.,m*.06)).g-.5))*smoothstep(.9,1.5,r); vec3 white=mix(vec3(.30,.10,.03),vec3(.62,.36,.13),smoothstep(1.75,.8,r))*(.5+.6*m)*(1.-vein*.55); vec3 iris=mix(vec3(1.7,.92,.22),vec3(.95,.24,.04),smoothstep(.15,1.,r))*(.55+.85*fib);
+  vec3 c=mix(iris,white,smoothstep(.94,1.04,r)); c*=1.-.8*smoothstep(.12,.0,abs(r-1.)); float s=abs(e.x)/(1.25*sqrt(max(0.,1.-pow(e.y/8.1,2.)))+.001); c*=smoothstep(.82,1.12,s+step(8.1,abs(e.y))*9.);
+  c+=vec3(1.4,1.2,.9)*smoothstep(1.4,.5,length(e-vec2(-3.2,4.0))); c*=mix(.35,1.,smoothstep(.0,.42,lid-p.y)); // the lid throws a shadow on it
+  float edge=smoothstep(.20,.0,abs(p.y-lid))*step(abs(p.x),1.02)*open; if(in_<.01) discard; gl_FragColor=vec4(mix(c*k,breathe(c*k,vWP),.35),in_); }` })
+    const e = new THREE.Mesh(new THREE.PlaneGeometry(46, 26), this.eyes); e.userData.moves = true; e.position.set(9, 11.5, 78); e.rotation.set(-0.3, 0, -0.05); e.scale.setScalar(0.92); e.renderOrder = 1; this.g.add(e); this.eye = e
+    this.g.position.copy(this.at); this.tick(0)
+  }
+  eye: THREE.Mesh
+  /** Snow: a little in the evening, much more once it is awake and breathing cold. */
+  snow(k: number) { for (const m of this.mats) (m.userData.u.sCover as { value: number }).value = k }
+  /** The ground here, when it stands as high as it does now. */
+  y(x: number, z: number) { return Hill.top(x - this.at.x, z - this.at.z) + this.g.position.y }
+  tick(dt: number) { this.up = damp(this.up, this.to, 0.9, dt); this.lid = this.lid < this.open ? Math.min(this.open, this.lid + dt * (this.lid < 0.12 ? 0.09 : 0.75)) : damp(this.lid, this.open, 3, dt); this.burn = damp(this.burn, this.lit, 2, dt); this.t += dt; this.g.position.y = Hill.LOW + (Hill.HIGH - Hill.LOW) * this.up + Math.sin(this.t * 0.85) * this.breath; this.eyes.uniforms.open.value = this.lid; this.eye.visible = this.lid > 0.01 }
+}
+
+/** The sun you can look at. One bite takes half of it. */
+export class Sun {
+  m: THREE.Mesh; u: Record<string, THREE.IUniform>
+  constructor(r = 19) {
+    this.u = { ...air, bite: { value: 0 }, k: { value: 1 }, col: { value: new THREE.Color('#ffd890') }, R: { value: r } }
+    this.m = new THREE.Mesh(new THREE.PlaneGeometry(r * 9, r * 9), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: this.u, vertexShader: 'varying vec2 q; uniform float R; void main(){ q=position.xy/R; vec4 v=viewMatrix*modelMatrix*vec4(0.,0.,0.,1.); v.xy+=position.xy; gl_Position=projectionMatrix*v; }', fragmentShader: `varying vec2 q; uniform float bite,k,time; uniform vec3 col; uniform sampler2D tNoise;
+ void main(){ float r=length(q); // teeth marks: a bite is a bigger circle with a torn edge
+  float a=atan(q.y,q.x+1.5), tooth=abs(fract(a*4.6)-.5)*.34; float cut=bite>0.?smoothstep(.0,.05,length(q+vec2(2.15-bite*1.35,-.1))-1.02-tooth*smoothstep(0.,.6,bite)):1.;
+  float d=smoothstep(1.02,.985,r)*cut; float g=exp(-max(r-1.,0.)*1.35)*.34*smoothstep(4.5,1.5,r)*mix(1.,.55,bite); gl_FragColor=vec4((vec3(3.4,2.75,1.7)*d+col*g)*k,1.); }` }))
+    this.m.renderOrder = -1; this.m.frustumCulled = false
+  }
+  /** Degrees to the right of straight ahead, and above the horizon. */
+  put(az: number, el: number, dist = 620) { const a = (az * Math.PI) / 180, e = (el * Math.PI) / 180; this.m.position.set(Math.sin(a) * Math.cos(e) * dist, Math.sin(e) * dist + 1, -Math.cos(a) * Math.cos(e) * dist) }
+}
+/** A piece of the sun on its way into a throat. */
+export class Shards {
+  private m: THREE.InstancedMesh; private q: { a: THREE.Vector3; b: () => THREE.Vector3; t: number; d: number; up: number; end: () => void; s: number }[] = []; g = new THREE.Group(); private o = new THREE.Object3D(); private halo: THREE.InstancedMesh
+  constructor() { const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.6, 2.7, 1.5) }); this.m = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(1, 0), mat, 12); this.m.frustumCulled = false; this.m.userData.moves = true
+    this.halo = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'varying vec2 vU; void main(){ vU=uv; vec4 v=viewMatrix*instanceMatrix*vec4(0.,0.,0.,1.); v.xy+=position.xy*length(instanceMatrix[0].xyz)*5.; gl_Position=projectionMatrix*v; }', fragmentShader: 'varying vec2 vU; void main(){ float r=length(vU-.5)*2.; gl_FragColor=vec4(vec3(1.,.62,.25)*pow(max(1.-r,0.),2.4)*.8,1.); }' }), 12); this.halo.frustumCulled = false; this.halo.renderOrder = 4; this.g.add(this.m, this.halo); this.tick(0) }
+  throw(a: THREE.Vector3, b: () => THREE.Vector3, d: number, up: number, s: number, end: () => void) { this.q.push({ a: a.clone(), b, t: 0, d, up, end, s }) }
+  tick(dt: number) { for (const m of [this.m, this.halo]) m.count = Math.min(12, this.q.length); this.g.visible = this.q.length > 0; for (let i = this.q.length - 1; i >= 0; i--) { const s = this.q[i]; s.t += dt; if (s.t >= s.d) { this.q.splice(i, 1); s.end(); continue } const k = clamp(s.t / s.d), e = k * k * (3 - 2 * k); this.o.position.lerpVectors(s.a, s.b(), e); this.o.position.y += Math.sin(Math.PI * e) * s.up; this.o.rotation.set(s.t * 2.1 + i, s.t * 1.7, i); this.o.scale.setScalar(s.s * (1 - 0.45 * e)); this.o.updateMatrix(); if (i < 12) { this.m.setMatrixAt(i, this.o.matrix); this.halo.setMatrixAt(i, this.o.matrix) } } this.m.instanceMatrix.needsUpdate = this.halo.instanceMatrix.needsUpdate = true }
+}
