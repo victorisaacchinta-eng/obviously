@@ -125,14 +125,14 @@ def envy(c):
         x,y=[(226,-400),(208,-388),(186,-376),(164,-364),(140,-352),(114,-342),(86,-334),(58,-330),(30,-336)][i]; L=r.uniform(90,190); a=.55+i*.13; w0=r.uniform(12,19); k=r.uniform(-.25,.25)
         S1,N1,w1=ribbon([(x-20*math.cos(a),y-20*math.sin(a)),(x+L*.35*math.cos(a),y+L*.35*math.sin(a)),(x+L*.7*math.cos(a+k),y+L*.7*math.sin(a+k)),(x+L*math.cos(a+k*1.8),y+L*math.sin(a+k*1.8))],[w0,w0*.9,w0*.6,1.5]); fill(c,list(S1+N1*w1[:,None])+list((S1-N1*w1[:,None])[::-1]))
     # the hood: a point behind, and it is open in front
-    fill(c,cr([(100,-500),(150,-560),(186,-622),(214,-700),(176,-676),(140,-722),(76,-772),(4,-790),(-60,-772),(-96,-732),(-92,-706),(-40,-690),(10,-640),(20,-560),(40,-500)],True))
+    fill(c,cr([(104,-490),(150,-556),(176,-640),(206,-742),(262,-836),(330,-880),(236,-880),(150,-872),(70,-868),(0,-842),(-54,-792),(-80,-738),(-66,-722),(-20,-744),(20,-716),(40,-640),(30,-560),(40,-500)],True))
     # and what is in it is only a mouth: thin jaws, needles for teeth
     up=rough(cr([(60,-690),(0,-716),(-80,-716),(-170,-704),(-246,-700),(-300,-684),(-306,-672),(-250,-668),(-160,-660),(-70,-634),(0,-596),(50,-600)],True),1.4,2); fill(c,up)
     lo=rough(cr([(60,-560),(0,-566),(-60,-556),(-140,-528),(-214,-508),(-244,-494),(-236,-480),(-150,-482),(-50,-500),(30,-510),(80,-520)],True),1.4,6); fill(c,lo)
     for i in range(13): t=i/12; x=-292+t*250; y=-676+t*t*62; L=(62 if i%2==0 else 38)*(1-.42*t)*r.uniform(.85,1.1); poly(c,(x-5,y-6),(x-7-L*.10,y+L),(x+6,y-4))
     for i in range(11): t=i/10; x=-232+t*190; y=-496-t*60+18*t*t; L=(50 if i%2 else 32)*(1-.38*t)*r.uniform(.85,1.1); poly(c,(x-5,y+6),(x-8,y-L),(x+6,y+4))
     # your lamp, on a long thin bone, like the light of a deep sea fish
-    c.set_line_width(6); c.set_line_cap(cairo.LINE_CAP_ROUND); Q=cr([(-20,-782),(-80,-872),(-200,-900),(-318,-862),(-386,-780),(-396,-716)]); c.move_to(*Q[0]); [c.line_to(*q) for q in Q]; c.stroke(); x,y=-396,-714; c.set_line_width(4); c.arc(x,y+12,12,0,2*pi); c.stroke(); poly(c,(x-22,y+38),(x,y+20),(x+22,y+38)); c.rectangle(x-24,y+37,48,6); c.fill(); c.rectangle(x-22,y+92,44,8); c.fill()
+    c.set_line_width(6); c.set_line_cap(cairo.LINE_CAP_ROUND); Q=cr([(20,-850),(-50,-930),(-190,-950),(-320,-896),(-386,-796),(-396,-716)]); c.move_to(*Q[0]); [c.line_to(*q) for q in Q]; c.stroke(); x,y=-396,-714; c.set_line_width(4); c.arc(x,y+12,12,0,2*pi); c.stroke(); poly(c,(x-22,y+38),(x,y+20),(x+22,y+38)); c.rectangle(x-24,y+37,48,6); c.fill(); c.rectangle(x-22,y+92,44,8); c.fill()
     for k in(-20,-7,7,20): c.rectangle(x+k-1.8,y+40,3.6,54); c.fill()
     # your sword, held by nothing
     stuck(c,-196,-60,-pi/2+.1,300,1.5)

@@ -41,7 +41,7 @@ export const SIZES: Record<string, number> = {
  "/t/rough_linen_d.webp": 159664,
  "/t/rough_linen_n.webp": 234262,
  "/t/rough_linen_r.webp": 36710,
- "/t/skyline-sheet.webp": 81000,
+ "/t/skyline-sheet.webp": 81758,
  "/t/snow_02_d.webp": 41874,
  "/t/snow_02_n.webp": 291780,
  "/t/snow_02_r.webp": 2710,

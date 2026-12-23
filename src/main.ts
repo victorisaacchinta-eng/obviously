@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { Sound } from './audio.js'
 import { UI, freeze, life, pace, wait } from './ui.js'
-import { Prints, World, fetchRest, loading, type Quality, at, clamp, damp, flame, kit, loadKit, many, rand, scanned, shaft, smooth, weather } from './engine.js'
+import { air, Prints, World, fetchRest, loading, type Quality, at, clamp, damp, flame, kit, loadKit, many, rand, scanned, shaft, smooth, weather } from './engine.js'
 import { Figure } from './figure.js'
 import { Walls } from './walls.js'
 import { Carving, HookWall, type Cut } from './wall.js'
@@ -449,7 +449,7 @@ function duel(he: Figure, MID: number, R: number) {
     he.vel.set(vx, 0, vz); he.pos.set(ox, groundY(ox, oz), oz); he.floor = he.ground = he.pos.y; he.yawTo = Math.atan2(dx, dz) } }
 }
 const stonesReadyOr = () => { const my = life.n; return new Promise<void>((r) => { const go = () => { if (my === life.n) r() }; void stonesReady.then(go); void wait(9500).then(go) }) }
-let flicker = 0, stop = 0, punch = 0, slow = 0, fovUp = 0, fovTo = 0
+let flicker = 0, stop = 0, punch = 0, slow = 0, fovUp = 0, fovTo = 0, fovK = 1.1
 /** While this returns true the world all but stops, and only the player's hands are watched. */
 let brake: null | ((real: number) => boolean) = null
 /** Do something later, on the game's own clock. */
@@ -983,12 +983,12 @@ async function opening() {
   let k = 0, to = 0, lift = 0.95, seat = 0, went = 0, extra: null | ((dt: number) => void) = null, dusk = true
   H.dusk(0); H.sun.put(-1.4, 8.6); solemn = true
   tick = (dt) => {
-    H.tick(dt, world.time); if (dusk) { k = damp(k, to, 0.55, dt); H.dusk(k); H.sun.put(-1.4 + 16.4 * k, 8.6 + 1.9 * k * k); neri.hold = damp(neri.hold, lift, 4, dt) }
+    H.tick(dt, world.time); if (dusk) { k = damp(k, to, 0.55, dt); H.dusk(k); H.sun.put(-1.4 + 16.4 * k, 8.6 + 1.9 * k * k); world.sunDir.copy(H.sun.m.position).normalize(); air.fDir.value.copy(world.sunDir); neri.hold = damp(neri.hold, lift, 4, dt) }
     // you try to get up. You lean forward, and you sit down again
     if (seat === 1) { if (input.held.has('up') && went < 1) { went = Math.min(1, went + dt * 1.5); H.sit.lit[0] = 0.56; if (went >= 1) { first.tried++; H.sit.lit[0] = 0; ui.hint('In a moment.'); after(1.6, () => ui.hint('')) } } else if (!input.held.has('up')) { went = 0; H.sit.lit[0] = 0 } }
     extra?.(dt)
   }
-  fovUp = fovTo = -6; shot([0.42, 1.02, 5.85], [0.24, 1.2, 0], 0); camera(0, true); await ready({ minX: -5, maxX: 6, minZ: -4, maxZ: 8.2 }); ui.beaten(0)
+  fovK = 1.1; fovUp = fovTo = -6; shot([0.42, 1.02, 5.85], [0.24, 1.2, 0], 0); camera(0, true); await ready({ minX: -5, maxX: 6, minZ: -4, maxZ: 8.2 }); ui.beaten(0)
   music({ dawn: 0.34 }, { from: 0, fade: 3 }); void ui.fade(false, 1600)
   await secs(1.7); void ui.say('Come on! It is nearly dark.', 3000, 'Neri'); await secs(3.4); lift = 0.1; await secs(1.0)
   // what are you still doing?
@@ -1011,10 +1011,11 @@ async function opening() {
   extra = (dt) => { const L = H.hill.look; L.x = damp(L.x, 0.55, 1.4, dt); L.y = damp(L.y, -0.5, 1.4, dt) }; await secs(1.0)
   // out through the door, and up: seven necks
   fovTo = 9; shot([-0.25, 1.0, 3.4], [-0.62, 1.45, -4], 2.8, [-0.9, 1.6, -0.9], [-1.5, 4.1, -15], 3.6); for (const [i, f] of H.far.entries()) { f.speed = 1.15; after(0.2 + i * 0.3, () => { f.to = f.name === 'Gluttony' ? 0 : 1; world.shake = Math.max(world.shake, 0.55); sound.play(i % 2 ? 'stone' : 'rise') }) } await secs(3.1)
-  shot([-0.9, 1.6, -0.9], [-1.5, 4.1, -15], 2.4, [-1.0, 1.7, -1.3], [2.2, 3.9, -15], 3); H.biter.to = H.jaw.to = 1; H.biter.speed = H.jaw.speed = 1.5; await secs(2.5)
-  // it bites the sun, and the sun breaks into seven
-  const bite = world.time; let shut = false; extra = (dt) => { const t = world.time - bite, L = t < 0.55 ? -0.05 * Math.sin((t / 0.55) * Math.PI * 0.5) : -0.05; H.biter.u.lean.value = damp(H.biter.u.lean.value as number, L, 9, dt); H.jaw.u.lean.value = damp(H.jaw.u.lean.value as number, L, 9, dt); const snap = t > 0.3 ? 1 : -0.25; H.jaw.lift = damp(H.jaw.lift, snap * 0.085, 13, dt); H.biter.lift = damp(H.biter.lift, -snap * 0.05, 13, dt); H.sun.u.bite.value = damp(H.sun.u.bite.value as number, t > 0.35 ? 1 : 0, 14, dt); if (t > 0.4 && !shut) { shut = true; world.shake = 1.2; punch = 1; sound.play('break'); sound.play('thunder'); ui.flash('warm') } }
-  await secs(0.75); const from = H.sun.m.position.clone().multiplyScalar(0.52); for (const [i, f] of H.far.entries()) H.shards.throw(from, () => f.where(world.cam.position, world.time), 1.0 + i * 0.16, 26 + i * 5, 3.4, () => { f.lit = 1; sound.play('drop') }); H.shards.throw(from, () => H.hill.at.clone().setY(24), 1.1, 20, 3.4, () => { H.hill.lit = 1 }); await secs(1.05)
+  // closer: a black mouth comes up in front of the sun, and that is all there is to see
+  const from = H.sun.m.position.clone().multiplyScalar(0.53), aim = H.sun.m.position.clone().normalize().multiplyScalar(15).add(new V(-1.0, 1.7, -1.3)); H.biter.up = H.jaw.up = 0.42; H.biter.to = H.jaw.to = 1; H.biter.speed = H.jaw.speed = 1.25; H.biter.lift = -0.06; H.jaw.lift = -0.04; fovK = 2.6; fovTo = -23; shot([-0.9, 1.6, -0.9], [-1.5, 4.1, -15], 1.3, [-1.0, 1.7, -1.3], [aim.x - 0.25, aim.y - 0.1, aim.z], 5); sound.play('rise'); await secs(2.15)
+  // it bites, and the sun breaks into seven
+  const bite = world.time; let shut = false; extra = (dt) => { const t = world.time - bite, snap = t > 0.42 ? 1 : -0.22 * Math.sin(Math.min(1, t / 0.42) * Math.PI * 0.5); H.jaw.lift = damp(H.jaw.lift, -0.04 + snap * 0.085, 16, dt); H.biter.lift = damp(H.biter.lift, -0.06 - snap * 0.05, 16, dt); H.sun.u.bite.value = damp(H.sun.u.bite.value as number, t > 0.48 ? 1 : 0, 16, dt); if (t > 0.5 && !shut) { shut = true; world.shake = 1.3; punch = 1; sound.play('break'); sound.play('thunder'); ui.flash('warm') } }
+  await secs(1.35); fovK = 3; fovTo = 9; shot([-1.0, 1.7, -1.3], [aim.x, aim.y, aim.z], 0.9, [-1.0, 1.7, -1.3], [0.9, 4.0, -15], 6); for (const [i, f] of H.far.entries()) H.shards.throw(from, () => f.where(world.cam.position, world.time), 1.0 + i * 0.15, 26 + i * 5, 3.8, () => { f.lit = 1; sound.play('drop') }); H.shards.throw(from, () => H.hill.at.clone().setY(24), 1.1, 20, 3.8, () => { H.hill.lit = 1 }); await secs(1.7); fovK = 1.1
   // swallowed
   const gone = world.time; extra = () => { const t = Math.min(1, (world.time - gone) / 0.7); H.sun.u.bite.value = 1 + 0.55 * t; H.sun.u.k.value = 0.65 * (1 - t); between2(1 - t) }; await secs(0.75); extra = null; dusk = false; await H.dark(); sound.setMood('sloth'); music({ unlit: 0.3 }, { fade: 4 }); H.biter.to = H.jaw.to = 0; H.far[0].to = 1; H.hill.open = 0
   // one lamp goes up. The other one stays
@@ -1081,7 +1082,7 @@ function frame(now: number) {
   step(Math.min(raw, 0.05)); world.adapt(gap); if (box) perf(gap)
 }
 function step(real: number) {
-  sound.ambient(real, hero.lamp); bar(real); let dt = real; if (stop > 0) { stop -= real; dt = real * 0.06 } if (slow > 0) { slow -= real; dt *= 0.35 } if (brake) { if (brake(real)) dt = real * 0.05; else brake = null } punch = Math.max(0, punch - real * 4.5); const fov = (world.cam.aspect < 1 ? 60 : 46) - punch * punch * 5 * (world.reduced ? 0 : 1) + Math.min(1, Math.hypot(you.vx, you.vz) / 5) * 3 + (fovUp = damp(fovUp, fovTo, 1.1, real)); if (Math.abs(fov - world.cam.fov) > 0.02) { world.cam.fov = damp(world.cam.fov, fov, 14, real); world.cam.updateProjectionMatrix() } world.film.mOut.uniforms.warp.value = punch * 0.6
+  sound.ambient(real, hero.lamp); bar(real); let dt = real; if (stop > 0) { stop -= real; dt = real * 0.06 } if (slow > 0) { slow -= real; dt *= 0.35 } if (brake) { if (brake(real)) dt = real * 0.05; else brake = null } punch = Math.max(0, punch - real * 4.5); const fov = (world.cam.aspect < 1 ? 60 : 46) - punch * punch * 5 * (world.reduced ? 0 : 1) + Math.min(1, Math.hypot(you.vx, you.vz) / 5) * 3 + (fovUp = damp(fovUp, fovTo, fovK, real)); if (Math.abs(fov - world.cam.fov) > 0.02) { world.cam.fov = damp(world.cam.fov, fov, 14, real); world.cam.updateProjectionMatrix() } world.film.mOut.uniforms.warp.value = punch * 0.6
   if (auto && you.locked) { you.vx = damp(you.vx, auto.x, 6, dt); you.vz = damp(you.vz, auto.z, 6, dt); const keep = [you.vx, you.vz]; you.x += keep[0] * dt; you.z += keep[1] * dt; const g = groundY(you.x, you.z); hero.pos.set(you.x, g, you.z); hero.floor = hero.ground = g; hero.vel.set(keep[0], 0, keep[1]); if (Math.hypot(...(keep as [number, number])) > 0.3) hero.yawTo = Math.atan2(keep[0], keep[1]); hero.hold = damp(hero.hold, poseHold, 4, dt) } else move(dt)
   tick(dt); if (flicker > 0) { flicker = Math.max(0, flicker - dt * 2.6); world.film.mOut.uniforms.ex.value = sets.MOODS.shore.exposure * (1 + (flicker > 0.7 || (flicker > 0.3 && flicker < 0.5) ? 1.1 : 0.15) * flicker * (world.reduced ? 0.2 : 1)) }
   hero.update(dt, world.time, wind); for (const f of others) f.update(dt, world.time, wind); around(dt); shatter.tick(dt); bits.tick(dt); halo.tick(dt, world.time); glint.tick(dt); dust.tick(dt); sparks.tick(dt); camera(dt); guide(); world.follow(hero.pos); world.render(dt)
