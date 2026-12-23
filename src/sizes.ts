@@ -2,7 +2,7 @@
 /** Bytes of everything that is loaded before the title can be played. */
 export const FIRST = 10053233
 /** Only the first look at what comes next needs these. */
-export const NEXT: string[] = ["/m/church.glb","/m/eye.glb","/m/giant.glb","/m/heads.glb","/m/maw.glb","/m/mimic.glb","/m/neri.glb","/m/rocks.glb","/m/room.glb","/m/things.glb","/m/trees.glb","/m/you.glb","/t/brown_planks_09_d.webp","/t/brown_planks_09_n.webp","/t/brown_planks_09_r.webp","/t/castle_wall_slates_d.webp","/t/castle_wall_slates_n.webp","/t/castle_wall_slates_r.webp","/t/evening.webp","/t/medieval_wall_01_d.webp","/t/medieval_wall_01_n.webp","/t/medieval_wall_01_r.webp","/t/scales_d.webp","/t/scales_n.webp","/t/snow_field_aerial_d.webp","/t/snow_field_aerial_n.webp"]
+export const NEXT: string[] = ["/m/church.glb","/m/eye.glb","/m/giant.glb","/m/heads.glb","/m/maw.glb","/m/mimic.glb","/m/neri.glb","/m/rocks.glb","/m/room.glb","/m/skull.glb","/m/things.glb","/m/trees.glb","/m/you.glb","/t/brown_planks_09_d.webp","/t/brown_planks_09_n.webp","/t/brown_planks_09_r.webp","/t/castle_wall_slates_d.webp","/t/castle_wall_slates_n.webp","/t/castle_wall_slates_r.webp","/t/evening.webp","/t/medieval_wall_01_d.webp","/t/medieval_wall_01_n.webp","/t/medieval_wall_01_r.webp","/t/scales_d.webp","/t/scales_n.webp","/t/snow_field_aerial_d.webp","/t/snow_field_aerial_n.webp"]
 /** For places that nobody can reach yet: not loaded. */
 export const LATER: string[] = ["/t/skyline-sheet.webp"]
 export const SIZES: Record<string, number> = {
@@ -30,6 +30,7 @@ export const SIZES: Record<string, number> = {
  "/m/neri.glb": 1322624,
  "/m/rocks.glb": 591624,
  "/m/room.glb": 6576044,
+ "/m/skull.glb": 2505700,
  "/m/things.glb": 1205760,
  "/m/treasure_chest.glb": 741832,
  "/m/trees.glb": 1207792,

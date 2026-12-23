@@ -223,7 +223,7 @@ The game gets better with time, so I call it fermentation. Every update is a bat
 | 16 | 23 Dec, later that night | Two AI players got lost on the hill and stopped at three of five. One hit a rock that had no light in it. One said the mouth at the door looked like "a black ball with stuck-on teeth" | You see the next light from every stone, small sparks fly out of the lamp to show the way, and a real mouth comes to the door. The same mouth takes the sun |
 | 17 | 23 Dec, before midnight | Not from players. An AI reviewer named the cheapest things again: the far necks "look like stacked, jagged cardboard cones", the snow had "no drifts", the coins were "like UI markers" | The second head is in the first look: Greed, a chest with teeth on a bridge over a deep hole full of gold. Wind in the snow, light on the necks, coins that lie in the snow |
 
-The first look is [obviously.live/?next](https://obviously.live/?next). It stops when the second of the seven heads falls. The next batches build on it, one place at a time, and when a part is finished it goes live the same way.
+The first look is [obviously.live/?next](https://obviously.live/?next). It stops when the third of the seven heads falls. The next batches build on it, one place at a time, and when a part is finished it goes live the same way.
 
 ## Known limits
 

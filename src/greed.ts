@@ -63,10 +63,10 @@ export class Gold {
   spill(a: THREE.Vector3, x: number, z: number, d = 0.8, h = 3) { const q = this.free(); if (!q) return; const b = new V(x, this.floor(x, z) + 0.12, z); q.s = 'air'; q.a.copy(a); q.b = () => b; q.t = -Math.random() * 0.25; q.d = d; q.h = h; q.end = () => { q.s = 'ground'; q.p.copy(b); q.safe = 0.7 } }
   count(s: 'ground' | 'air') { let n = 0; for (const q of this.c) if (q.s === s) n++; return n }
   tick(dt: number, time: number) {
-    this.c.forEach((q, i) => {
+    let last = -1; this.c.forEach((q, i) => { if (q.s !== 'gone') last = i; if (i >= this.m.count && q.s === 'gone') return
       if (q.s === 'air') { q.t += dt; const k = clamp(q.t / q.d), b = q.b(); q.p.lerpVectors(q.a, b, k); q.p.y += Math.sin(Math.PI * k) * q.h; if (k >= 1) { const e = q.end; q.end = null; q.s = 'gone'; e?.() } }
       q.safe = Math.max(0, q.safe - dt); this.o.position.copy(q.p); if (q.s === 'air') this.o.rotation.set(q.t * 9 + i, q.t * 7, 0); else { const w = Math.sin(q.r * 7.3) * 0.5 + 0.5, a = 0.12 + w * w * 0.75; this.o.rotation.set(a * Math.cos(q.r * 5), q.r, a * Math.sin(q.r * 5)); this.o.position.y += w * w * 0.10 - 0.07 } this.o.scale.setScalar(q.s === 'gone' ? 0 : q.s === 'air' ? 1.5 : 2.0); this.o.updateMatrix(); this.m.setMatrixAt(i, this.o.matrix)
-    }); this.m.instanceMatrix.needsUpdate = true
+    }); this.m.count = last + 1; this.m.visible = last >= 0; this.m.instanceMatrix.needsUpdate = true
   }
 }
 
