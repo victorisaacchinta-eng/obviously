@@ -68,28 +68,40 @@ def sloth(c):
     for x,h in((-436,-60),(-425,-72)): pass
     return [(-118,-176,7,'lid'),(-60,-60,44,'throat')]
 def greed(c):
-    r=random.Random(11); P=[(330,40),(330,-110),(262,-250),(214,-380),(232,-500),(190,-600),(90,-640)]; S,N,w=neck(c,P,[104,88,70,58,54,54,50],2,3)
-    # a small head, far too small for what hangs from it
-    fill(c,rough(cr([(170,-590),(150,-664),(80,-706),(0,-704),(-70,-680),(-150,-664),(-240,-650),(-300,-640),(-330,-616),(-318,-600),(-250,-604),(-150,-606),(-40,-596),(60,-560)],True),2,4))
-    # the sack: it reaches the ground and it is full
-    sack=cr([(-300,-552),(-262,-500),(-214,-430),(-204,-340),(-262,-250),(-338,-160),(-352,-70),(-286,-8),(-150,12),(0,12),(110,-14),(160,-90),(140,-200),(110,-310),(130,-420),(170,-540),(60,-566),(-80,-556),(-200,-550)],True); fill(c,rough(sack,3,9))
-    for L in (sack,(S+N*w[:,None]),(S-N*w[:,None])[4:]):
-        for i in range(0,len(L),3): coin(c,*(L[i]+np.array([r.uniform(-4,4),r.uniform(-4,4)])),r.uniform(9,19),r.uniform(0,3),r.uniform(.72,1))
-    # it can not close its mouth any more: cups, crowns and candlesticks stand in it
-    for x,h in((-236,20),(-206,12),(-170,16)): c.rectangle(x-3,-556-h,6,h+6); c.fill(); poly(c,(x-13,-556-h-10),(x+13,-556-h-10),(x+7,-556-h+8),(x-7,-556-h+8))
-    for i in range(26): coin(c,-284+i*13,-552-r.uniform(0,10),r.uniform(7,13),r.uniform(0,3),r.uniform(.3,1))
-    def stack(x,y,a,n,R):
-        c.save(); c.translate(x,y); c.rotate(a)
-        for i in range(n): k=R*(1-.012*i); dx=r.uniform(-3.2,3.2); c.rectangle(-k+dx,-i*7.4-6,2*k,5.6); c.fill(); c.rectangle(-k*.9+dx,-i*7.4-7.6,k*1.8,8); c.fill()
-        c.restore()
-    side=1 if (S+N*w[:,None])[len(S)//2][0]>(S-N*w[:,None])[len(S)//2][0] else -1
-    for t,n,R in ((.10,9,21),(.21,14,20),(.32,19,19),(.43,12,18),(.55,17,18),(.67,21,17),(.79,14,16)):
-        i=int(t*len(S)); q=S[i]+N[i]*side*w[i]*.9; T=N[i]*side; stack(q[0],q[1],math.atan2(T[0],-T[1])*.8+.12,n,R)
-    for x,y,n,R in((104,-694,18,16),(52,-704,24,17),(0,-700,15,16),(-46,-686,9,14)): stack(x,y,.12*r.uniform(-1,1.3),n,R)
-    # a hole in the sack: it never stops leaking
-    for i in range(46): t=r.random()**.8; coin(c,-366-t*70+r.gauss(0,6+10*t),-130+t*t*140,r.uniform(5,10),r.uniform(0,3),r.uniform(.25,1))
-    fill(c,cr([(-540,10),(-506,-12),(-462,-26),(-420,-22),(-370,10)]))
-    return [(-6,-652,7,'eye'),(-90,-270,90,'throat')]
+    """a chest with teeth. It is open, and it is never full"""
+    r=random.Random(11); P=[(300,40),(318,-90),(286,-220),(236,-330),(214,-430),(196,-520)]; S,N,w=ribbon(P,[118,104,86,74,68,64])
+    # the neck is coins, one on the other, and none of them lies straight
+    d=[0]; [d.append(d[-1]+np.hypot(*(S[i+1]-S[i]))) for i in range(len(S)-1)]; q=0
+    while q<d[-1]:
+        i=min(len(S)-2,int(np.interp(q,d,range(len(S))))); T=S[i+1]-S[i]; a=math.atan2(T[1],T[0])+pi/2+r.uniform(-.09,.09); k=w[i]*r.uniform(.86,1.12)
+        c.save(); c.translate(S[i][0]+r.uniform(-7,7),S[i][1]); c.rotate(a); c.rectangle(-k,-9,2*k,15.5); c.fill(); c.rectangle(-k*.9,-12,k*1.8,24); c.fill(); c.restore(); q+=19.5
+    plates(c,S,N,w,-1 if (S-N*w[:,None])[len(S)//2][0]>(S+N*w[:,None])[len(S)//2][0] else 1,.06,.98,58,92,4,.55,.5)
+    hx,hy=214,-520
+    # the box: straight planks, iron corners, teeth along the edge
+    c.save(); c.translate(hx,hy); c.rotate(-.10); L=560; H=176; cut=lambda x,y,w,h:(c.set_operator(cairo.OPERATOR_CLEAR),c.rectangle(x,y,w,h),c.fill(),c.set_operator(cairo.OPERATOR_OVER))
+    fill(c,[(34,-18),(-L-4,-10),(-L-10,-4),(-L+14,H-6),(-L+22,H),(8,H-4),(60,60)])
+    cut(-L+44,58,L-100,5); cut(-L+50,116,L-120,5)
+    for x in (-L+10,-L*.60,-L*.26): c.rectangle(x-17,-24,34,H+34); c.fill(); cut(x-22,-4,5,H-2); cut(x+17,-4,5,H-2); poly(c,(x-17,H+8),(x+17,H+8),(x+9,H+34),(x-9,H+34))
+    poly(c,(-L-22,H-54),(-L+60,H-10),(-L+60,H+16),(-L-12,H+16))
+    for i,(x,h,b) in enumerate(((-L+8,104,22),(-L+66,62,16),(-L+116,90,18),(-L+174,50,14),(-L+226,78,16),(-L+284,46,13),(-L+334,64,14),(-L+390,38,12))): fill(c,[(x-b,2),(x-b*.5,-h*.55),(x-5+r.uniform(-5,5),-h),(x+b*.55,-h*.5),(x+b,2)])
+    # gold up to the edge
+    for i in range(60): x=-L+30+i*8.6; coin(c,x,-6-34*math.sin(pi*i/60)*r.uniform(.3,1),r.uniform(8,15),r.uniform(0,3),r.uniform(.3,1))
+    # it runs over in front, all the way down
+    c.restore()
+    fx,fy=hx-L*math.cos(.10)-6,hy+L*math.sin(.10)
+    for i in range(330): t=r.random()**.75; y=fy+20+t*(8-fy-20); coin(c,fx-10-34*t+r.gauss(0,9+30*t*t),y,r.uniform(6,13),r.uniform(0,3),r.uniform(.25,1))
+    fill(c,rough(cr([(fx-190,14),(fx-150,-10),(fx-92,-44),(fx-44,-72),(fx+4,-62),(fx+60,-26),(fx+120,12)]),2,8)); 
+    for i in range(60): t=r.uniform(-1,1); coin(c,fx-40+t*140,-66*(1-abs(t))**1.2+r.uniform(-6,10),r.uniform(7,13),r.uniform(0,3),r.uniform(.3,1))
+    # the lid: a barrel with iron bands, thrown wide open
+    c.save(); c.translate(hx+6,hy-6); c.rotate(.56); lid=[(26,4),(-L-14,4),(-L-20,-10),(-L-14,-84)]+[(-L*.5+(L*.5+10)*math.cos(pi+a),-84-104*math.sin(a)) for a in np.linspace(.0,pi,26)]+[(26,-60)]; fill(c,lid)
+    for y,x0 in ((-40,-L+30),(-92,-L+34),(-138,-L+110)): cut(x0,y,-2*x0-L-16 if y<-130 else -x0-190,5)
+    for x,h in ((-L+30,122),(-L*.60,186),(-L*.26,176)): c.rectangle(x-17,-h-12,34,h+26); c.fill(); cut(x-22,-h+4,5,h-14); cut(x+17,-h+4,5,h-14); poly(c,(x-17,-h-8),(x+17,-h-8),(x+4,-h-44),(x-8,-h-38))
+    for i,(x,h,b) in enumerate(((-L-2,140,24),(-L+60,86,17),(-L+112,124,20),(-L+170,68,15),(-L+224,108,18),(-L+282,60,14),(-L+334,88,16),(-L+388,48,12),(-L+434,58,12))): fill(c,[(x-b,-2),(x-b*.62,h*.5),(x-4+r.uniform(-7,7),h),(x+b*.5,h*.52),(x+b,-2)])
+    # the lock hangs from its lip, broken open
+    c.save(); c.translate(-L-22,-30); c.rotate(-.56); c.set_line_width(10); c.arc(-26,14,26,-pi*.95,.5); c.stroke(); c.rectangle(-64,20,62,58); c.fill(); c.restore()
+    # an eye, cut into the wood
+    c.set_operator(cairo.OPERATOR_CLEAR); fill(c,cr([(-206,-92),(-168,-116),(-118,-112),(-90,-92),(-126,-82),(-170,-80)],True,8)); c.set_operator(cairo.OPERATOR_OVER); poly(c,(-152,-118),(-143,-78),(-134,-118)); m=c.get_matrix(); e=m.transform_point(-148,-97); c.restore(); e=c.get_matrix().inverted().transform_point(*e) if hasattr(c.get_matrix(),'inverted') else (hx-60,hy-170)
+    return [(e[0],e[1],9,'eye'),(-20,-590,92,'throat')]
 def helm(c,s,r,n,ang=0):
     """a burnt helmet with a snout: nobody is in it"""
     c.save(); c.scale(s,s); c.rotate(ang)
@@ -99,24 +111,23 @@ def helm(c,s,r,n,ang=0):
     for i in range(8): x=-262+i*25; sword(c,x,20+(i%2)*3,pi/2+.12,r.uniform(34,58),.75,i%3==1)
     for i in range(6): x=-236+i*28; sword(c,x,104,-pi/2-.2,r.uniform(24,42),.7,i%2==0)
     c.save(); c.set_operator(cairo.OPERATOR_DEST_OUT); poly(c,(-78,-66),(-168,-34),(-166,-25),(-74,-50))
-    for i in range(7): c.arc(-120-i*20,-8+i*1.2,4.4,0,2*pi); c.fill()
     c.restore()
     for i in range(n): # everybody who came here left a sword in it
         a=-2.2+3.2*i/(n-1)+r.uniform(-.1,.1); x,y=16+96*math.cos(a),-44+112*math.sin(a); L=r.uniform(100,205); stuck(c,x,y,a+r.uniform(-.2,.2),L,1.15)
     c.restore()
 def wrath(c):
-    r=random.Random(5); P=[(330,40),(330,-90),(300,-210),(220,-316),(120,-386),(20,-420)]; S,N,w=neck(c,P,[92,84,70,60,56,60],4,3); n=len(S)
+    r=random.Random(5); P=[(330,40),(338,-90),(330,-220),(286,-350),(200,-450),(80,-500)]; S,N,w=neck(c,P,[92,84,70,60,56,60],4,3); n=len(S)
     side=-1 if (S+N*w[:,None])[n//2][1]>(S-N*w[:,None])[n//2][1] else 1
     for k in range(3):
         for i in range(int(n*.10)+k,n-6,3):
             t=i/n; T=S[min(i+1,n-1)]-S[max(i-1,0)]; T/=np.hypot(*T)+1e-6; q=S[i]+N[i]*side*w[i]*.72; v=N[i]*side*.8-T; a=math.atan2(v[1],v[0])+r.uniform(-.34,.3)+(k-1)*.2; L=r.uniform(70,130)*(.7+.9*math.sin(pi*min(1,.1+t*.9))); sword(c,q[0],q[1],a,L,1.05,r.random()<.18)
             if r.random()<.42: stuck(c,q[0],q[1],a+.05,L*.98,.9)
-    c.save(); c.translate(-30,-440); helm(c,1.0,r,15,.05); c.restore()
+    c.save(); c.translate(24,-524); helm(c,1.0,r,15,.05); c.restore()
     # the cut that became a second neck
-    P2=[(250,-250),(150,-216),(40,-196),(-60,-222)]; S2,N2,w2=neck(c,P2,[46,36,30,28],3,8)
+    P2=[(330,-120),(230,-70),(110,-56),(0,-104),(-90,-140)]; S2,N2,w2=neck(c,P2,[58,46,38,34,34],3,8)
     for i in range(4,len(S2)-6,4): q=S2[i]+N2[i]*(-1 if N2[i][1]>0 else 1)*w2[i]*.7; sword(c,q[0],q[1],-.75+r.uniform(-.3,.3),r.uniform(46,84),.8,r.random()<.3)
-    c.save(); c.translate(-86,-232); helm(c,.47,r,8,.1); c.restore()
-    return [(-150,-486,8,'eye'),(-120,-370,40,'throat')]
+    c.save(); c.translate(-130,-150); helm(c,.62,r,6,-.04); c.restore()
+    return [(-96,-570,8,'eye'),(-66,-454,40,'throat')]
 def envy(c):
     r=random.Random(8); P=[(170,20),(190,-60),(120,-150),(40,-240),(34,-350),(84,-450),(96,-540),(60,-610)]; S,N,w=neck(c,P,[70,50,38,33,31,30,34,44],0,3)
     # your cloak, blown back in long strips
