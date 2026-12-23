@@ -150,7 +150,7 @@ const GRIP = new THREE.Vector3(0.16, 0.1, 1).normalize()
 export class Figure {
   root = new THREE.Group(); world = new THREE.Group(); pos = this.root.position; vel = new V(); yaw = Math.PI; yawTo = Math.PI
   private mixer!: THREE.AnimationMixer; private acts: Record<string, THREE.AnimationAction> = {}; private bones = {} as Record<Bone, THREE.Object3D>; private cloak!: Cloak; private hood!: THREE.Group
-  private caps: Cap[] = []; private acc = 0; lantern: THREE.Group | null = null; light: THREE.PointLight | null = null; fire: THREE.Mesh | null = null; private lv = new V(); private lp = new V(); private lh = new V(); plates: THREE.Mesh[] = []; inner: THREE.Mesh | null = null
+  private caps: Cap[] = []; private acc = 0; lantern: THREE.Group | null = null; light: THREE.PointLight | null = null; fire: THREE.Mesh | null = null; private lv = new V(); private lp = new V(); private lh = new V(); plates: THREE.Mesh[] = []; iron: THREE.Mesh[] = []; private rage: THREE.Mesh[] = []; inner: THREE.Mesh | null = null
   hold = 0; swing = 0; lamp = 1; private swingT = 9; kneel = 0; bow = 0; frozen = false; floor = 0; ground = 0; vy = 0; mats: THREE.MeshStandardMaterial[] = []; private phase = 0; onStep?: () => void; private fall: { m: THREE.Mesh; v: THREE.Vector3; w: THREE.Vector3; t: number }[] = []; offYaw = 0; headTurn = 0
   /** How much further his lamp reaches than it did at the start. */
   power = 1
@@ -167,6 +167,8 @@ export class Figure {
     a.reset(); a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; a.time = o.back ? to : from; a.timeScale = o.back ? -sp : sp; a.play(); a.setEffectiveWeight(q.w); q.on = true; q.rate = 1 / Math.max(0.01, fade); q.back = !!o.back; q.end = o.hold ? (o.back ? -1 : 99) : o.back ? from + 0.18 * sp : to - 0.22 * sp
     return (to - from) / sp
   }
+  /** Take off the shouting face, and put on somebody else's. */
+  wear(o: Figure) { for (const q of this.rage) q.visible = false; for (const q of o.iron) { const c = q.clone(); c.visible = true; this.hood.add(c); this.rage.push(c) } }
   /** Let go of the current move and return to standing or walking. */
   /** He lets the sword go. */
   disarm() { if (this.blade) this.blade.visible = false; if (this.trail) this.trail.mesh.visible = false; this.blade = null }
@@ -204,7 +206,7 @@ export class Figure {
       const parts = await maskGeometry(), mm = (await prop('marble_bust_01', { macro: 0.25 })), mat = ((mm.children[0] as THREE.Mesh).material ?? null) as THREE.MeshStandardMaterial | null; let mt = mat; mm.traverse((o) => { if ((o as THREE.Mesh).isMesh) mt = (o as THREE.Mesh).material as THREE.MeshStandardMaterial })
       const k = copyMat(mt!); k.side = THREE.DoubleSide; k.roughness = 0.6; if (L.lamp === 'lit') k.color.multiplyScalar(0.5); weather(k, { macro: 0.4 })
       // The same face, cast in iron. Every keeper wears it in white. So do you, underneath.
-      if (L.armour) { const iron = copyMat(mt!); iron.side = THREE.DoubleSide; iron.color.set(L.mask ? '#a08f82' : '#4a4644'); iron.metalness = 0.88; iron.roughness = 0.62; iron.normalScale.setScalar(1.5); weather(iron, { macro: 0.8 }); for (const p of parts) { const q = new THREE.Mesh(p, iron); q.scale.setScalar(L.mask ? 0.965 : 1); q.position.set(0, L.mask ? -0.188 : -0.2, L.mask ? 0.026 : 0.03); q.castShadow = true; this.hood.add(q) } }
+      if (L.armour) { const iron = copyMat(mt!); iron.side = THREE.DoubleSide; iron.color.set(L.mask ? '#a08f82' : '#4a4644'); iron.metalness = 0.88; iron.roughness = 0.62; iron.normalScale.setScalar(1.5); weather(iron, { macro: 0.8 }); for (const p of parts) { const q = new THREE.Mesh(p, iron); q.scale.setScalar(L.mask ? 0.965 : 1); q.position.set(0, L.mask ? -0.188 : -0.2, L.mask ? 0.026 : 0.03); q.castShadow = true; this.hood.add(q); this.iron.push(q) } }
       if (L.mask) for (const p of parts) { const q = new THREE.Mesh(p, k); q.scale.setScalar(1.0); q.position.set(0, -0.2, 0.03); q.castShadow = true; this.hood.add(q); this.plates.push(q) }
       if (!L.armour) { this.inner = flame(0.34, 0, '#ff8c33'); this.inner.position.set(0, 0.17, 0.07); this.hood.add(this.inner) }
     }
@@ -226,7 +228,7 @@ export class Figure {
     const lit = (body: string) => new THREE.ShaderMaterial({ transparent: true, uniforms: { o: { value: 1 } }, vertexShader: 'varying vec3 q; void main(){ q=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: `varying vec3 q; uniform float o; void main(){ vec3 c; ${body} gl_FragColor=vec4(c,o); }` })
     // the eye is a coal: a dark rim, a bright ring, a pinhole. The mouth is dark, with a furnace somewhere behind the teeth
     const fire = lit('vec2 e=q.x<0.005?vec2(-.0288,.3895):vec2(.0384,.3825); float r=length((q.xy-e)/vec2(.0135,.0075)); c=mix(vec3(2.6,1.15,.32),vec3(.55,.08,.01),smoothstep(.35,1.,r)); c=mix(vec3(.12,.02,.0),c,smoothstep(.16,.32,length((q.xy-e)/vec2(.0085)))); '), pit = lit('float y=(q.y-.302)/.018; float t=step(.28,abs(fract(q.x*150.)-.5)*2.)*smoothstep(.62,.8,y)*(1.-smoothstep(.96,1.05,y)); c=mix(vec3(1.5,.32,.05),vec3(.05,.008,.0),smoothstep(-.1,.75,y)); c=mix(c,vec3(.55,.42,.3),t*.8); '); this.soft.push(fire, pit)
-    for (const [geo, m] of [[g.skin, skin], [g.eyes, fire], [g.mouth, pit]] as const) { const q = new THREE.Mesh(geo, m); q.position.set(0, -0.2, 0.03); q.castShadow = m === skin; this.hood.add(q) }
+    for (const [geo, m] of [[g.skin, skin], [g.eyes, fire], [g.mouth, pit]] as const) { const q = new THREE.Mesh(geo, m); q.position.set(0, -0.2, 0.03); q.castShadow = m === skin; this.hood.add(q); this.rage.push(q) }
     // a long tunic, belted, so nobody ever sees the rig
     const N = 36, P: THREE.Vector2[] = [[0.17, 0.3], [0.185, 0.16], [0.168, 0.06], [0.176, 0.02], [0.2, -0.08], [0.235, -0.26], [0.265, -0.44], [0.285, -0.56]].map(([a, b]) => new THREE.Vector2(a, b)), t = new THREE.LatheGeometry(P, N), p = t.attributes.position
     for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getX(i), p.getZ(i)), y = p.getY(i), k = 1 + (0.09 * Math.sin(a * 7) + 0.05 * Math.sin(a * 11 + 1)) * smooth(0.02, -0.4, y); p.setXYZ(i, p.getX(i) * k * 1.06, y + (y < -0.5 ? 0.05 * Math.sin(a * 13) + 0.04 * Math.sin(a * 5) : 0), p.getZ(i) * k * 0.86) } t.computeVertexNormals()

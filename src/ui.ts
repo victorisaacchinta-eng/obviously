@@ -75,8 +75,8 @@ export class UI {
   count(label: string, n: number | null) { const c = $('count'), was = Number(c.dataset.n ?? 0); c.classList.toggle('on', n !== null); if (n === null) { c.dataset.n = '0'; return } if (was === n && c.dataset.t === label) return; c.dataset.n = String(n); c.dataset.t = label; c.innerHTML = `<span>${label}</span>` + Array.from({ length: n }, (_, i) => `<i class="${i >= was && was > 0 ? 'new' : ''}"></i>`).join('') + `<b>${n}</b>` }
   meter(label: string, v: number | null, text = '') {
     const m = $('meter'); m.classList.toggle('on', v !== null); if (v === null) return
-    if (label !== this.meterLabel) { this.meterLabel = label; $('mlabel').textContent = label }
-    $('mfill').style.transform = `scaleX(${Math.max(0, Math.min(1, v))})`; $('mtext').textContent = text || NOTE[label] ? `${text ? `${text}. ` : ''}${NOTE[label] ?? ''}` : ''; m.classList.toggle('low', v < 0.28 && label !== 'Gold')
+    const key = label.split(':')[0]; if (label !== this.meterLabel) { this.meterLabel = label; $('mlabel').textContent = label }
+    $('mfill').style.transform = `scaleX(${Math.max(0, Math.min(1, v))})`; $('mtext').textContent = text || NOTE[key] ? `${text ? `${text}. ` : ''}${NOTE[key] ?? ''}` : ''; m.classList.toggle('low', v < 0.28 && key !== 'Gold')
   }
   async fade(on: boolean, ms = 900, white = false) { const f = $('fade'); f.style.background = white ? '#ffe9cb' : '#05070a'; f.style.transitionDuration = `${ms}ms`; f.classList.toggle('on', on); await wait(ms) }
   async title(name: string, line: string) {
