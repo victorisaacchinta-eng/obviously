@@ -936,7 +936,7 @@ async function lastPicture(all: boolean) {
 const SAVE = 'the-sevenfold'
 /** Everything a realm can change. Kept in this browser only, so a closed tab is not the end of the game. */
 const state = () => JSON.parse(JSON.stringify({ done: [...done], ledger, weight, told, met: [...met], seen: [...seenMarks], faced, story })) as { done: string[]; ledger: Row[]; weight: typeof weight; told: typeof told; met: string[]; seen: string[]; faced: number; story: typeof story }
-function put(s: ReturnType<typeof state>) { for (const [set, list] of [[done, s.done], [met, s.met], [seenMarks, s.seen]] as const) { set.clear(); for (const x of list) set.add(x) } ledger.splice(0, ledger.length, ...s.ledger); told.splice(0, told.length, ...s.told); Object.assign(weight, s.weight); faced = s.faced ?? 0; Object.assign(story, { first: 'broken', chose: '', lights: [], gate: false, road: [] }, s.story) }
+function put(s: ReturnType<typeof state>) { for (const [set, list] of [[done, s.done], [met, s.met], [seenMarks, s.seen]] as const) { set.clear(); for (const x of list) set.add(x) } ledger.splice(0, ledger.length, ...s.ledger); told.splice(0, told.length, ...s.told); Object.assign(weight, s.weight); faced = s.faced ?? 0; Object.assign(story, { first: 'broken', chose: '', lights: [], gate: false, road: [] }, s.story); ui.beaten(ledger.length) }
 type Where = 'shore' | Way | 'crossing' | 'dawn'
 type Saved = ReturnType<typeof state> & { v: number; at: number; given: oracle.Stones; where: Where }
 let where: Where = 'shore', keeps = false, lost = false
