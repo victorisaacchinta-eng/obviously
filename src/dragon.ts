@@ -157,3 +157,19 @@ export function beacon(color: string) {
   const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending, uniforms: { ...air, k: { value: 1 }, col: { value: new THREE.Color(color) } }, vertexShader: 'varying vec2 vU; varying float vD; void main(){ vU=uv; vec3 b=(modelMatrix*vec4(0.,0.,0.,1.)).xyz; vec2 to=cameraPosition.xz-b.xz; vD=length(to); to/=max(vD,.01); vec3 side=vec3(to.y,0.,-to.x); float w=1.0+vD*.016; vec3 p=b+side*position.x*w+vec3(0.,position.y,0.); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }', fragmentShader: 'varying vec2 vU; varying float vD; uniform float k,time; uniform vec3 col; void main(){ float x=abs(vU.x-.5)*2., e=pow(max(1.-x,0.),2.2), y=smoothstep(0.,.03,vU.y)*pow(1.-vU.y,1.5); gl_FragColor=vec4(col*e*y*k*(.8+.2*sin(time*1.6-vU.y*9.))*smoothstep(2.,9.,vD),1.); }' })
   const g = new THREE.PlaneGeometry(1, 58); g.translate(0, 29, 0); const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 5; o.userData.moves = true; return o
 }
+
+/** The mouth that comes to the door. For a moment the open door itself has teeth. */
+export class Maw {
+  g = new THREE.Group(); private high = new THREE.Group(); private low = new THREE.Group(); neck: THREE.Mesh; /** 1 wide open, 0 shut */ open = 1; private static readonly SEG = 140; private skin: THREE.MeshStandardMaterial
+  constructor(road: THREE.Curve<THREE.Vector3>) {
+    const r = seeded(31), skin = (this.skin = weather(new THREE.MeshStandardMaterial({ color: '#15171d', roughness: 0.72 }), { macro: 0.8, air: 0.7 })), bone = new THREE.MeshStandardMaterial({ color: '#a89f88', roughness: 0.45 }), eye = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff9a3c').multiplyScalar(2.6) })
+    const rough7 = (g: THREE.BufferGeometry) => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 + 0.06 * Math.sin(p.getX(i) * 5.1 + p.getZ(i) * 3.3) + 0.05 * Math.sin(p.getY(i) * 9.7 + p.getZ(i) * 4.1); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k) } g.computeVertexNormals(); return g }
+    const half = (up: number) => { const g = new THREE.SphereGeometry(1, 26, 12, 0, Math.PI * 2, 0, Math.PI / 2); rough7(g); g.scale(2.35, up > 0 ? 1.7 : 1.0, 4.6); if (up < 0) g.rotateZ(Math.PI); g.translate(0, 0, -2.9); const m = new THREE.Mesh(g, skin); m.castShadow = true; return m }
+    const teeth = (dir: number) => { for (let i = 0; i < 17; i++) { const a = (i / 16 - 0.5) * 2.5, big = i % 4 === 2 ? 1.5 : 1, h = (0.55 + r() * 0.35) * big, w = 0.13 * (0.8 + big * 0.35), t = new THREE.Mesh(new THREE.ConeGeometry(w, h, 6), bone); t.position.set(Math.sin(a) * 2.0, -dir * (h / 2 - 0.06), Math.cos(a) * 1.5); t.rotation.set(dir > 0 ? Math.PI : 0, 0, (r() - 0.5) * 0.18); t.castShadow = true; (dir > 0 ? this.high : this.low).add(t) } }
+    this.high.add(half(1)); this.low.add(half(-1)); teeth(1); teeth(-1); for (const q of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), eye); e.scale.set(1.5, 0.42, 0.8); e.position.set(q * 1.15, 1.28, 0.25); e.rotation.z = q * 0.35; this.high.add(e) }
+    this.neck = new THREE.Mesh(new THREE.TubeGeometry(road, Maw.SEG, 1.35, 10), skin); this.neck.frustumCulled = false; this.g.add(this.high, this.low); this.g.traverse((q) => { q.userData.moves = true; q.frustumCulled = false }); this.neck.userData.moves = true; this.set(1, 0)
+  }
+  /** How wide it is open, and how far along the road back to the hill it has gone. */
+  set(open: number, k: number) { this.open = open; this.high.position.y = 0.62 + 2.35 * open; this.low.position.y = 0.42 - 1.75 * open; this.high.rotation.x = -0.32 * open; this.low.rotation.x = 0.26 * open; const from = Math.min(Maw.SEG, Math.floor((k + 0.012) * Maw.SEG)); this.neck.geometry.setDrawRange(from * 60, (Maw.SEG - from) * 60) }
+  gone() { this.g.removeFromParent(); this.neck.removeFromParent(); this.neck.geometry.dispose(); this.skin.dispose() }
+}
