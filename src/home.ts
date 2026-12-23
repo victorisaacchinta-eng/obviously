@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { air, at, flame, many, mist, prop, scanned, seeded, smooth, weather, Drift, type Mood, type World } from './engine.js'
+import { air, at, flame, kit, many, mist, prop, scanned, seeded, smooth, weather, Drift, type Mood, type World } from './engine.js'
 import { Kneelers, MOODS, glowPool } from './sets.js'
 import { Far, Hill, Shards, Sun, type Head } from './dragon.js'
 
@@ -76,8 +76,10 @@ export async function buildHome(w: World) {
   s.add(many(stone, scanned('dark_rock_02', { tint: '#8d9096', cover: 0.6, coverCol: '#a7b2c0', macro: 0.6 }), L))
   const far = PLACES.map(([n, x, z, h, f]) => new Far(n, x, z, land(x, z) - 3, h, f)), biter = new Far('biter', 35, -320, -52, 204, true), jaw = new Far('jaw', 35, -320, -52, 204, true); for (const f of [...far, biter, jaw]) s.add(f.g)
   const haze = mist(Array.from({ length: 22 }, () => [(r() - 0.5) * 380, 1 + r() * 5, -40 - r() * 330, 60 + r() * 80, 7 + r() * 12] as [number, number, number, number, number]), '#52627c', 0.3), dust = new Drift(420, { color: '#ffd9a0', size: 0.016, box: [9, 4, 9], fall: 0.03, sway: 0.18, bright: 1 }).points, ash = new Drift(1100, { color: '#c4cfdd', size: 0.03, box: [40, 18, 40], fall: 0.4, sway: 0.6, bright: 0.8 }).points; haze.visible = ash.visible = false; s.add(haze, dust, ash)
+  // your sword leans beside the door. You did not need it today
+  const blade = new THREE.Mesh(kit.sword, scanned('metal_plate_02', { tint: '#b9b6b2', metal: 1, rough: 0.8, repeat: 1, macro: 0.9 })); kit.sword.computeBoundingBox(); { const b = kit.sword.boundingBox!, h = b.max.y - b.min.y; blade.position.set(DOOR.x - DOOR.w / 2 - 0.62, 0.02 - b.min.y * (1.32 / h), 0.34); blade.scale.setScalar(1.32 / h); blade.rotation.set(-0.2, 0.35, 0.05) } blade.castShadow = true; s.add(blade)
   let now = 1; const set = {
-    hill, sun, shards, far, biter, jaw, sit, lamp, fire, pl, pool, things, posts, haze, dust, ash, y, night: false, /** the lamp on the step: 1 burns, 0 is nearly out */ dim: 1,
+    blade, hill, sun, shards, far, biter, jaw, sit, lamp, fire, pl, pool, things, posts, haze, dust, ash, y, night: false, /** the lamp on the step: 1 burns, 0 is nearly out */ dim: 1,
     /** 0 is a warm evening, 1 is the last red light. */
     dusk(k: number) { between(w, GOLD, RED, k); sun.u.col.value.set('#ffd890').lerp(B.set('#ff6a34'), k); sun.u.k.value = 1 - 0.35 * k },
     /** k runs from one hour to the next. */

@@ -15,7 +15,7 @@ export class Chest {
   private discs: THREE.InstancedMesh; private spines: THREE.InstancedMesh; private jit: [number, number, number, number][] = []; private o = new THREE.Object3D(); private fire: THREE.Mesh
   static readonly N = 52; static readonly L = 8.6; static readonly W = 3.1
   constructor(public base: THREE.Vector3) {
-    const r = seeded(5), L = Chest.L, W = Chest.W, wood = weather(new THREE.MeshStandardMaterial({ color: '#2a1c13', roughness: 0.8 }), { macro: 0.7, air: 0.4 }), iron = weather(new THREE.MeshStandardMaterial({ color: '#4a4540', roughness: 0.42, metalness: 0.85 }), { macro: 0.5, air: 0.4 }), gold = new THREE.MeshStandardMaterial({ color: '#c2882e', roughness: 0.34, metalness: 0.95 }), bone = new THREE.MeshStandardMaterial({ color: '#8d7a5c', roughness: 0.6 })
+    const r = seeded(5), L = Chest.L, W = Chest.W, wood = weather(new THREE.MeshStandardMaterial({ color: '#6b4529', roughness: 0.75, emissive: '#1a0d05', emissiveIntensity: 1 }), { macro: 0.7, air: 0.4 }), iron = weather(new THREE.MeshStandardMaterial({ color: '#9a9186', roughness: 0.38, metalness: 0.8, emissive: '#0d0c0b' }), { macro: 0.5, air: 0.4 }), gold = new THREE.MeshStandardMaterial({ color: '#d2963a', roughness: 0.32, metalness: 0.9, emissive: '#4a2c08', emissiveIntensity: 0.55 }), bone = new THREE.MeshStandardMaterial({ color: '#8d7a5c', roughness: 0.6 })
     // the box. Its front is at +z, the hinge is at 0
     const planks = [box(W * 2, 2.7, 0.35, 0, -1.5, L - 0.1), box(0.35, 2.7, L, W - 0.17, -1.5, L / 2), box(0.35, 2.7, L, -W + 0.17, -1.5, L / 2), box(W * 2, 0.35, L, 0, -2.8, L / 2), box(W * 2, 2.9, 0.5, 0, -1.5, 0)], bands = [L - 0.35, L * 0.6, L * 0.24].flatMap((z) => [box(0.22, 3.1, 0.55, W + 0.05, -1.5, z), box(0.22, 3.1, 0.55, -W - 0.05, -1.5, z), box(W * 2 + 0.4, 0.22, 0.55, 0, -3.02, z)]); for (const q of [-1, 0, 1]) bands.push(box(0.5, 3.1, 0.22, q * (W - 0.4), -1.5, L + 0.12)); bands.push(box(1.3, 1.3, 0.3, 0, -0.9, L + 0.2))
     const low: THREE.BufferGeometry[] = [], high: THREE.BufferGeometry[] = []
@@ -64,7 +64,7 @@ export class Gold {
   tick(dt: number, time: number) {
     this.c.forEach((q, i) => {
       if (q.s === 'air') { q.t += dt; const k = clamp(q.t / q.d), b = q.b(); q.p.lerpVectors(q.a, b, k); q.p.y += Math.sin(Math.PI * k) * q.h; if (k >= 1) { const e = q.end; q.end = null; q.s = 'gone'; e?.() } }
-      q.safe = Math.max(0, q.safe - dt); this.o.position.copy(q.p); if (q.s === 'air') this.o.rotation.set(q.t * 9 + i, q.t * 7, 0); else { this.o.rotation.set(Math.PI / 2 * 0 + 0.12 * Math.sin(q.r), q.r, 0.1); this.o.position.y += 0.03 * Math.sin(time * 2 + i) } this.o.scale.setScalar(q.s === 'gone' ? 0 : 2.6); this.o.updateMatrix(); this.m.setMatrixAt(i, this.o.matrix)
+      q.safe = Math.max(0, q.safe - dt); this.o.position.copy(q.p); if (q.s === 'air') this.o.rotation.set(q.t * 9 + i, q.t * 7, 0); else { this.o.rotation.set(Math.PI / 2 * 0 + 0.12 * Math.sin(q.r), q.r, 0.1); this.o.position.y += 0.03 * Math.sin(time * 2 + i) } this.o.scale.setScalar(q.s === 'gone' ? 0 : q.s === 'air' ? 1.5 : 2.4); this.o.updateMatrix(); this.m.setMatrixAt(i, this.o.matrix)
     }); this.m.instanceMatrix.needsUpdate = true
   }
 }
