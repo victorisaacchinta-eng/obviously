@@ -374,7 +374,7 @@ async function shore(set: Awaited<ReturnType<typeof sets.buildShore>>) {
     const gy = groundY(s.x, s.z), k = s.big, front = Math.sign(you.z - s.z) || 1; hush(2); shot([s.x - 1.9, gy + 1.5, s.z + 5.0 * front], [s.x + 0.15, gy + 2.5 * k, s.z], 8, [s.x - 1.4, gy + 1.75, s.z + 4.3 * front], [s.x + 0.1, gy + 2.7 * k, s.z], 4)
     void ui.say('Everything people leave for later turns to stone here. This one is yours.', 5200, '', 'n60'); await beat(3.4)
     const o = { kicker: 'This stone is yours', question: 'What is one thing you keep putting off?', help: 'Say it, and it is written here. The whole game is about this one thing.', options: THINGS.map((t) => t.say), own: 'Something else', skip: null, button: 'Write it in the stone', placeholder: 'For example: my maths homework' }
-    let a = rushing ? { i: 0, text: PUTOFF[0].say } : await ask(o); if (a.i === -1 && !isThing(a.text)) a = await ask({ ...o, help: 'Name one real thing, in a few words. For example: “my maths homework”.', open: true })
+    let a = await ask(o); if (a.i === -1 && !isThing(a.text)) a = await ask({ ...o, help: 'Name one real thing, in a few words. For example: “my maths homework”.', open: true })
     const t = THINGS[a.i], mine = a.text.replace(/^(i (keep|kept|always) (putting|put) off|i put off)\s+/i, '').replace(/[.!]+$/, '').trim(), plain: oracle.Stones = t ? { ...oracle.NOTHING, name: t.name, steps: t.steps } : { ...oracle.NOTHING, name: isThing(mine) ? yours(mine) : oracle.NOTHING.name }
     given = plain; stonesReady = care(() => oracle.stones(t ? t.say : plain.name === oracle.NOTHING.name ? null : mine, plain), plain).then((q) => { given = t ? { ...q, name: t.name, steps: t.steps } : plain.name[0] !== '“' && plain.name.split(' ').length < 7 && plain.name !== oracle.NOTHING.name ? { ...q, name: plain.name } : q }) // their own words, when they already fit the sentence
     recarve(s, capital(t ? t.name : isThing(mine) ? mine : 'The thing you put off').slice(0, 60)); s.shake = 0.8; world.shake = 0.8; sound.play('rise'); sting('hook', 0.5, 0.9); await beat(2.6)
@@ -1005,7 +1005,7 @@ async function opening() {
   void ui.say('What are you still doing?', 2600, 'Neri'); await secs(2.4)
   const o = { kicker: '', question: 'What do you keep putting off?', help: '', options: PUTOFF.map((q) => q.say), own: 'Something else', skip: null, button: 'That is it', placeholder: 'For example: my maths homework' }
   shot([0.42, 1.02, 5.85], [0.24, 1.2, 0], 1.4, [0.42, 1.1, 5.95], [0.24, 0.72, 0], 4) // look down a little: the words lie on the dark floor
-  let a = await ask(o); if (a.i === -1 && !isThing(a.text)) a = await ask({ ...o, help: 'Name one real thing, in a few words.', open: true }); you.locked = true
+  let a = rushing ? { i: 0, text: PUTOFF[0].say } : await ask(o); if (a.i === -1 && !isThing(a.text)) a = await ask({ ...o, help: 'Name one real thing, in a few words.', open: true }); you.locked = true
   const said = a.i >= 0 ? PUTOFF[a.i].say : a.text.replace(/^(i (keep|kept|always) (putting|put) off|i put off)\s+/i, '').replace(/[.!]+$/, '').trim(); first.thing = a.i >= 0 ? PUTOFF[a.i].thing : lies(said); H.things[first.thing].visible = true; sound.play('nudge')
   given = { ...oracle.NOTHING, name: a.i >= 0 ? said.toLowerCase() : isThing(said) ? yours(said) : oracle.NOTHING.name }; stonesReady = care(() => oracle.stones(a.i >= 0 ? said : isThing(said) ? said : null, given), given).then((q) => { given = q })
   // five minutes
