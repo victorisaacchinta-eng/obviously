@@ -7,9 +7,10 @@ import { Walls } from './walls.js'
 import { Carving, HookWall, type Cut } from './wall.js'
 import ROLL from '../shared/credits.json'
 import * as sets from './sets.js'
-import { buildHome, GORGE, inside, rock, type Home, type Thing } from './home.js'
+import { buildHome, FIELD, GORGE, inside, rock, type Home, type Thing } from './home.js'
 import { beacon, Hill, Wave } from './dragon.js'
 import { Chest, Gold, gorge, onBridge } from './greed.js'
+import { field, Helm } from './wrath.js'
 import { LINES } from './lines.js'
 import { KEEPERS, OTHER, PASSAGE, STONES, VESPER, WRITINGS, type Keeper } from '../shared/keepers.js'
 import * as oracle from './oracle.js'
@@ -1042,12 +1043,13 @@ async function opening() {
   // outside. Her voice is in the other lamp
   await ui.fade(true, 700); fovTo = 0; fovUp = 0; H.sit.group.visible = false; hero.root.visible = hero.world.visible = halo.g.visible = true; hero.lamp = 0; fovTo = fovUp = 4; warp(-0.75, 1.5, Math.PI); hero.lantern!.visible = hero.root.visible = false; H.blade.visible = false; H.dim = 2.4; { const q = H.lamp.position; shot([q.x - 0.62, 0.2, q.z + 1.5], [q.x - 0.1, 0.16, q.z], 6.5, [q.x - 0.8, 0.55, q.z + 2.5], [q.x - 0.35, 0.75, q.z - 2], 9) } camera(0, true); await secs(0.5); void ui.fade(false, 1200); await secs(1.6); sting('hook', 0.5, 1); void ui.say('Hey? Are you coming?', 3600, 'Neri'); await secs(1.2); $('name').classList.add('on'); await secs(4.2); $('name').classList.remove('on'); hero.root.visible = true
   fovTo = 0; cam.shot = null; solemn = false; orbit.yaw = cam.yaw = 0; you.locked = false; setGoal('Take the lamp', () => [{ x: H.lamp.position.x, y: 0.7, z: H.lamp.position.z, label: '' }]); let far7 = 0; bound = (x, z) => { const a = x - H.lamp.position.x, b = z - H.lamp.position.z, d = Math.hypot(a, b); return d < 17 ? [x, z] : [H.lamp.position.x + (a / d) * 17, H.lamp.position.z + (b / d) * 17] }; await until(() => { if (rushing) return true; const d = Math.hypot(you.x - H.lamp.position.x, you.z - H.lamp.position.z); if (d > 7 && world.time > far7) { far7 = world.time + 7; void ui.say(far7 < 90 && d < 14 ? 'Hey! Take the lamp! I am in it!' : 'It is too dark without the lamp. Come back!', 2600, 'Neri') } if (d < 2.6) at3(new V(H.lamp.position.x, 0.62, H.lamp.position.z), '{hold}take the lamp'); return d < 2.6 && input.tapped('hold') })
-  bound = null; H.lamp.visible = false; hero.lantern!.visible = true; hero.lamp = 1; sound.play('light'); sparks.burst(hero.lantern!.position, 30, 0.8, 0.1, 0.5); setGoal(''); if (rushing) { rushing = false; extra = null; H.hill.up = 1; H.hill.lit = 1; for (const f of H.far) { f.up = f.to = f.lit = 1 } if (Q.get('at') === 'greed') warp(GORGE.x + GORGE.ux * 52, GORGE.z + GORGE.uz * 52); else warp(-4, -84) } return H
+  bound = null; H.lamp.visible = false; hero.lantern!.visible = true; hero.lamp = 1; sound.play('light'); sparks.burst(hero.lantern!.position, 30, 0.8, 0.1, 0.5); setGoal(''); if (rushing) { rushing = false; extra = null; H.hill.up = 1; H.hill.lit = 1; for (const f of H.far) { f.up = f.to = f.lit = 1 } if (Q.get('at') === 'wrath') warp(FIELD.x + FIELD.ux * 34, FIELD.z + FIELD.uz * 34); else if (Q.get('at') === 'greed') warp(GORGE.x + GORGE.ux * 52, GORGE.z + GORGE.uz * 52); else warp(-4, -84) } return H
 }
 /** Down on the step, or up again. */
 function rising2(f: Figure, to: number) { const was = tick; let on = true; tick = (dt) => { was(dt); if (!on) return; f.kneel = damp(f.kneel, to || 1e-4, 2.6, dt); if (Math.abs(f.kneel - to) < 0.01) { f.kneel = to || 1e-4; on = false } } }
 /** The last light goes out of everything at once. */
 function between2(k: number) { const o = world.film.mOut.uniforms; o.ex.value = 0.98 * k; world.sun.intensity = 2.6 * k }
+let goadAt = () => ''
 let goldAt: () => [number, number] | null = () => null
 let hillState: () => Record<string, unknown> = () => ({})
 /** One of the seven. It lives in its own place, it can be beaten in any order, and it falls once. */
@@ -1055,16 +1057,16 @@ interface Beast { name: string; tick: (dt: number) => void; won: () => boolean; 
 const neri = (t: string, ms = 3200) => void ui.say(t, ms, 'Neri')
 /** The valley, open from the start. The sky is the progress bar: every head that falls gives one hour back. */
 async function valley(H: Home) {
-  part = null; open7 = true; let hours = 0, k = 1; const beasts = [await sloth7(H, () => { k = 0; hours++ }), await greed7(H, () => { k = 0; hours++ })], base = tick; let busy = false
+  part = null; open7 = true; let hours = 0, k = 1; const beasts = [await sloth7(H, () => { k = 0; hours++ }), await greed7(H, () => { k = 0; hours++ }), await wrath7(H, () => { k = 0; hours++ })], base = tick; let busy = false
   tick = (dt) => { base(dt); for (const b of beasts) b.tick(dt); if (k < 1) { k = Math.min(1, k + dt / 5); H.hour(hours - 1, smooth(0, 1, k)) } }
   // what happened, and what to do, in her words. She keeps talking while you walk
   const x0 = you.x, z0 = you.z; void (async () => { for (const [t, ms] of [['There you are! It swallowed me. I am okay.', 3400], ['It smells terrible in here.', 2400], ['It ate the sun too. Look, seven pieces. We need them back.', 4600], ['Start with the hill. It is the nearest.', 3200]] as const) { if (busy || Math.hypot(you.x - x0, you.z - z0) > 92) return; await ui.say(t, ms, 'Neri'); await secs(0.7) } })()
   const nap7 = new Set<string>(), old7 = tick; tick = (dt) => { old7(dt); if (!busy) for (const f of H.far) if (!beasts.some((b) => b.name === f.name) && !nap7.has(f.name)) { const p = f.u.foot.value as THREE.Vector3; if (Math.hypot(you.x - p.x, you.z - p.z) < 95) { nap7.add(f.name); neri('This one is not awake yet. Go to another light.', 3600) } } }
   for (;;) {
     await until(() => beasts.some((b) => !b.done && b.won())); const b = beasts.find((q) => !q.done && q.won())!; b.done = busy = true; await b.fall(); busy = false
-    const left = beasts.filter((q) => !q.done).length; if (!left) break; await secs(1.2); neri(beasts[0].done ? 'Six more! Look, the gold light. It is close.' : 'Six more! Now the hill with the church.', 4200)
+    const left = beasts.filter((q) => !q.done).length; if (!left) break; await secs(1.2); neri(!beasts[0].done ? 'Now the hill with the church.' : !beasts[1].done ? 'Look, the gold light. It is close.' : 'Now the red one. Go!', 4200)
   }
-  await secs(5); await card('', 'This is as far as the grey version goes', [`${['No', 'One', 'Two', 'Three'][hours]} of seven heads can be beaten so far. The others are still being built.`, 'Five minutes: you pressed it ' + (first.fives === 1 ? 'once.' : `${first.fives} times.`)], 60000); you.locked = false; await until(() => false)
+  await secs(5); await card('', 'This is as far as the grey version goes', [`${['No', 'One', 'Two', 'Three'][hours]} of seven heads have fallen. The others are still being built.`, 'Five minutes: you pressed it ' + (first.fives === 1 ? 'once.' : `${first.fives} times.`)], 60000); you.locked = false; await until(() => false)
 }
 /** Sloth: the hill. Never stop, five small steps, and the bell beside its ear. */
 async function sloth7(H: Home, hour: () => void): Promise<Beast> {
@@ -1185,13 +1187,88 @@ async function greed7(H: Home, hour: () => void): Promise<Beast> {
     for (const q of gold.c) if (q.s === 'ground') gold.lift(q, () => chest.mouth(), rand(0.7, 3.2), rand(0.3, 1.6), () => sound.play('coin', Math.floor(rand(0, 12))))
     after(1.7, () => sound.play('rise')); after(2.65, () => { sound.play('stone'); world.shake = 0.9; dust.burst(home.clone().setY(gy + 0.3), 50, 4, 0.8) }); after(3.0, () => sound.play('rise')); after(3.85, () => { sound.play('stone'); world.shake = 1; dust.burst(home.clone().setY(gy + 0.3), 50, 4, 0.8) })
     await secs(1.0); void ui.say('More. More. More.', 2600, 'You'); await secs(3.3); e = 0; phase = 1; sound.play('crack'); await secs(1.15); sound.play('warn'); shot(V7(-P - 0.4, 4.6, 4.2), V7(-P - 7, 0, -8), 1.3, V7(-P - 1.2, 4.0, 4.0), V7(-P - 8, 0, -34), 8)
-    await until(() => hit, 6); await secs(0.25); const orb = new THREE.Group(), fire = flame(1.5, 12, '#ffc36a'), lit = new THREE.PointLight('#ffcf8a', 160, 70, 1.4), hx = H.hill.at.x, hz = H.hill.at.z; orb.add(fire, lit); world.scene.add(orb)
-    const way = new THREE.CatmullRomCurve3([new V(...V7(-P - 9, 0, -30)), new V(...V7(-P - 7, 1, -4)), new V(...V7(-P - 8, 4, 17)), new V(...V7(-P + 4, 26, 34)), new V(hx + 80, 74, hz + 10), new V(hx, 150, hz - 60)]), t0 = world.time, eye7 = V7(-P - 0.6, 3.6, 3.4); shot(eye7, V7(-P - 8, 0, -26), 0, undefined, undefined, 5); cam.shot!.l = orb.position
-    const run = tick; tick = (dt) => { run(dt); const q = clamp((world.time - t0) / 5.6), k = q * (0.45 + 0.55 * q); way.getPoint(clamp(k), orb.position); const d = orb.position.distanceTo(world.cam.position); fire.scale.setScalar(1 + d * 0.06); lit.intensity = 160 * Math.max(0.2, 1 - q); if (Math.random() < dt * 40) sparks.burst(orb.position, 1, 0.5, 0.1, 0.8) }
-    sound.play('fade'); await secs(2.9); hour(); sound.play('light'); sting('hook', 0.6, 1.1); await secs(2.8); tick = run; orb.removeFromParent(); shot([...world.cam.position.toArray()] as [number, number, number], [hx, 60, hz - 60], 5, V7(-P + 4, 3.4, 3.4), [hx, 34, hz - 20], 3)
+    await until(() => hit, 6); await secs(0.25); await sunUp(H, [new V(...V7(-P - 9, 0, -30)), new V(...V7(-P - 7, 1, -4)), new V(...V7(-P - 8, 4, 17)), new V(...V7(-P + 4, 26, 34))], V7(-P - 0.6, 3.6, 3.4), hour)
     neri('It had everything, and it was still hungry.', 3600); await secs(4.4); tick = pull; cam.shot = null; solemn = false; you.locked = false
   }
   return { name: 'Greed', tick: go, won: () => fed >= NEED && onWay <= 0, fall, done: false }
+}
+
+/** The piece of sun comes out, flies over the whole valley, and the sky gets lighter. The eye follows it. */
+async function sunUp(H: Home, way: THREE.Vector3[], eye: [number, number, number], hour: () => void) {
+  const orb = new THREE.Group(), fire = flame(1.5, 12, '#ffc36a'), lit = new THREE.PointLight('#ffcf8a', 160, 70, 1.4), hx = H.hill.at.x, hz = H.hill.at.z; orb.add(fire, lit); orb.position.copy(way[0]); world.scene.add(orb)
+  const path = new THREE.CatmullRomCurve3([...way, new V(hx + 80, 74, hz + 10), new V(hx, 150, hz - 60)]), t0 = world.time; shot(eye, [way[0].x, way[0].y, way[0].z], 0, undefined, undefined, 5); cam.shot!.l = orb.position
+  const run = tick; tick = (dt) => { run(dt); const q = clamp((world.time - t0) / 5.6), k = q * (0.45 + 0.55 * q); path.getPoint(clamp(k), orb.position); const d = orb.position.distanceTo(world.cam.position); fire.scale.setScalar(1 + d * 0.06); lit.intensity = 160 * Math.max(0.2, 1 - q); if (Math.random() < dt * 40) sparks.burst(orb.position, 1, 0.5, 0.1, 0.8) }
+  sound.play('fade'); await secs(2.9); hour(); sound.play('light'); sting('hook', 0.6, 1.1); await secs(2.8); tick = run; orb.removeFromParent(); shot([...world.cam.position.toArray()] as [number, number, number], [hx, 60, hz - 60], 5, [eye[0], eye[1], eye[2]], [hx, 34, hz - 20], 3)
+}
+/** Wrath: two burnt heads that lunge in a rhythm. Your lamp, lifted at the right moment, burns them out. Your sword only makes more of them. The last one you beat by doing nothing. */
+async function wrath7(H: Home, hour: () => void): Promise<Beast> {
+  const { x: cx, z: cz, R, ux, uz } = FIELD, S = (a: number, b: number): [number, number] => [cx + ux * a + uz * b, cz + uz * a - ux * b], [bx, bz] = S(-R - 1, 0), far7 = H.far.find((f) => f.name === 'Wrath')!; world.scene.add(field())
+  type Head7 = { h: Helm; m: 'under' | 'rise' | 'idle' | 'aim' | 'lunge' | 'back' | 'stun' | 'dead' | 'face'; t: number; burn: number; need: number; from: THREE.Vector3; to: THREE.Vector3; sign: THREE.Mesh; id: number }
+  const heads: Head7[] = [], names = [...BLAME].sort(() => Math.random() - 0.5), label = (t: string, w = 3.4) => { const m = carved(t, w, w * 0.3, 'rgba(0,0,0,0)', 'rgba(0,0,0,0)', 250); (m.material as THREE.Material).depthWrite = false; m.renderOrder = 6; m.visible = false; m.userData.moves = true; world.scene.add(m); return m }, me = label('Me', 3.2)
+  const add = (size: number, need: number, dx: number) => { const h = new Helm(new V(bx + uz * dx, -3, bz - ux * dx), size, heads.length + 1); h.at.set(bx, -9 * size, bz); h.g.visible = false; world.scene.add(h.g); const q: Head7 = { h, m: 'under', t: 0, burn: 0, need, from: new V(), to: new V(), sign: label(names[heads.length % names.length]), id: heads.length }; heads.push(q); return q }
+  add(1.5, 4, -1.6); add(1.1, 3, 1.8); const spare = [0.85, 0.8, 0.75].map((s, i) => { const q = add(s, 2, [0, -3.4, 3.4][i]); return q }); heads.length = 2
+  let on = false, seen = false, over = false, next = 2.4, turn = 0, life = 1, raised = -9, was = false, strain = 0, out = 0, good = 0, cuts = 0, struck = false, slide = 0, sx = 0, sz = 0, sung = -99, fell = 0, faceT = 0, faced = false, close7 = false, still7 = false, hits = 0
+  const told = new Set<string>(), once = (k: string, f: () => void) => { if (!told.has(k)) { told.add(k); f() } }, alive = () => heads.filter((q) => q.m !== 'dead'), to = (q: Head7, m: Head7['m'], t: number) => { q.m = m; q.t = t; q.from.copy(q.h.at) }, NUM = ['No', 'One', 'Two', 'Three', 'Four', 'Five']
+  const reach = (p: THREE.Vector3) => { const dx = p.x - bx, dz = p.z - bz, d = Math.hypot(dx, dz), M = R * 2 + 3; if (d > M) { p.x = bx + (dx / d) * M; p.z = bz + (dz / d) * M } return p }
+  /** It burns out. It falls, really, and it stays on the ground until the ash takes it. */
+  const dies = (q: Head7) => { to(q, 'dead', 0); q.sign.visible = false; sound.play('break'); after(0.9, () => { world.shake = 1.1; sound.play('stone'); dust.burst(q.h.at.clone().setY(0.3), 70, 5, 1) }) }
+  const parry = (q: Head7) => { good++; q.burn++; const at = hero.lantern!.position; hero.play('blocked', { fade: 0.04 }); sound.play('guard'); sound.play('light'); impact(0.12, 1.2); world.shake = 0.9; ui.flash('light'); sparks.burst(at, 90, 6, 0.6, 0.5); q.h.flare = 1; q.h.heat = 1 - 0.75 * (q.burn / q.need); q.h.swords = Math.round(13 * (1 - 0.8 * (q.burn / q.need))); bits.burst(q.h.at, 20, 0.2, 6); life = Math.min(1, life + 0.12); to(q, 'stun', 1.5)
+    if (q.burn >= q.need) { if (alive().length > 1) dies(q); else { to(q, 'face', 0); faced = true; faceT = 0 } } else if (good === 1) neri('Yes! Your light burns it!', 2400); else if (good === 2) void ui.say('Now hit it!', 2000, 'You') }
+  const hurt = (q: Head7, soft = false) => { hits++; if (!soft) life -= 0.25; const dx = you.x - q.h.at.x, dz = you.z - q.h.at.z, d = Math.hypot(dx, dz) || 1; sx = dx / d; sz = dz / d; slide = soft ? 0.22 : 0.5; hero.play(soft ? 'blocked' : 'hit', { speed: 1.2, fade: 0.05 }); sound.play(soft ? 'guard' : 'hurt'); if (!soft) { you.stun = 0.6; sound.effort('hurt'); ui.flash('hurt'); world.shake = 1.2 } else { strain += 0.55; world.shake = 0.6; if (world.time - sung > 6) { sung = world.time; neri('Too early! Lift it when it jumps!', 2400) } } to(q, 'back', 0.9); if (life <= 0 && !fell) void down() }
+  const down = async () => { fell = 1; you.locked = true; hero.play('fall', { from: 0.2, speed: 1.4, hold: true, fade: 0.15 }); await secs(1.2); await ui.fade(true, 700); const [x, z] = S(R - 2, 0); warp(x, z); hero.release(0.01); life = 1; strain = 0; for (const q of alive()) { to(q, 'idle', 1); q.burn = Math.max(0, q.burn - 1) } next = 3; await secs(0.6); void ui.fade(false, 800); neri('Get up! Watch its eyes. They flash before it jumps.', 3600); you.locked = false; fell = 0 }
+  const cut = (q: Head7) => { cuts++; q.h.flare = 0.6; impact(0.1, 1); world.shake = 1; sound.play('split'); sparks.burst(q.h.at, 60, 5, 0.4); bits.burst(q.h.at, 20, 0.16, 5); const n = spare.shift(); if (n) { heads.push(n); n.h.g.visible = true; n.h.at.copy(q.h.at); to(n, 'rise', 1.3) } ui.call(n ? `You cut it. Now there are ${NUM[alive().length].toLowerCase()}.` : 'You cut it, and it only gets angrier.', 'loud'); after(2.6, () => ui.call('')); if (!n) q.burn = Math.max(0, q.burn - 1); once('cut', () => after(1.2, () => neri('No! Do not cut it! Use the lamp!', 3000))); to(q, 'back', 0.8) }
+  const go = (dt: number) => {
+    const d = Math.hypot(you.x - cx, you.z - cz); if (over) { for (const q of heads) if (q.h.g.visible) pose(q, dt); return }
+    if (d < 92 && !seen) { seen = true; far7.to = 0; far7.speed = 1.6; far7.lit = 0; sound.play('rise'); neri('Careful. That one is angry.', 2800) } else if (d > 140 && seen && !on) { seen = false; far7.to = 1; far7.lit = 1 }
+    if (d > 140) return
+    if (!on) { if (d < R - 1) { on = true; for (const q of heads) { q.h.g.visible = true; to(q, 'rise', 1.8) } sound.play('thunder'); sting('hook', 0.8, 0.8); world.shake = 1; music({ unlit: 0.5 }, { fade: 2 }); after(1.6, () => void ui.say('It started this. Not you.', 2600, 'You')) } else return }
+    const near7 = d < R + 8; if (near7 !== close7) { close7 = near7; watch = near7 ? () => { const l = alive().filter((q) => q.m !== 'under'), a = l.find((q) => q.m === 'aim' || q.m === 'lunge') ?? l[0]; return a ? { x: a.h.at.x, z: a.h.at.z, slack: 0.38 } : null } : null; if (!near7) ui.meter('', null) } if (!faced) { cam.dist = damp(cam.dist, near7 ? 6.6 : EYE.dist, 1.8, dt); cam.high = damp(cam.high, near7 ? 2.7 : EYE.high, 1.8, dt); cam.aim = damp(cam.aim, near7 ? 2.3 : EYE.aim, 1.8, dt) }
+    if (near7 && !faced) ui.meter('Your strength', life)
+    // the lamp is strong for a moment, not for ever
+    const holding = input.held.has('hold') && !you.locked && out <= 0; if (holding && !was) raised = world.time; was = holding; strain = clamp(strain + (holding ? dt / 1.9 : -dt / 1.1), 0, 1.2); out = Math.max(0, out - dt); if (strain >= 1.1 && out <= 0) { out = 1.3; strain = 0.5; input.held.delete('hold'); sound.play('puff'); once('tired', () => neri('You cannot hold it up for ever. Only when it jumps!', 3200)) } hero.lamp = out > 0 ? 0.25 : 1 + (holding ? 0.5 * Math.max(0, 1 - (world.time - raised) / 0.6) : 0)
+    // the sword
+    if (!you.locked && !faced && input.tapped('strike') && !hero.striking) { hero.strike(); sound.play('swing'); after(0.19, () => { const q = alive().filter((o) => o.m === 'stun' || o.m === 'lunge' || o.m === 'back').sort((a, b) => a.h.at.distanceTo(hero.pos) - b.h.at.distanceTo(hero.pos))[0]; if (q && Math.hypot(q.h.at.x - you.x, q.h.at.z - you.z) < 5.4 && q.m !== 'back') cut(q) }) }
+    // who jumps next
+    const L = alive().filter((q) => q.m !== 'under'); next -= dt; if (!faced && !fell && near7 && next <= 0 && !you.locked && !L.some((q) => q.m === 'aim' || q.m === 'lunge' || q.m === 'rise')) { const c = L.filter((q) => q.m === 'idle'); if (c.length) { const q = c[turn++ % c.length], first = good === 0 && hits < 3; to(q, 'aim', first ? 1.7 : Math.max(0.62, 1.0 - good * 0.05)); sound.play('warn'); q.h.flare = 0.7; next = (first ? 1.9 : Math.max(0.3, 0.95 - good * 0.09)) + 0.3; once('how', () => neri('When it jumps, lift your lamp!', 2600)) } }
+    if (slide > 0) { slide -= dt; const k = 15 * Math.min(1, slide / 0.3); you.vx = sx * k; you.vz = sz * k }
+    L.forEach((q, i) => {
+      const h = q.h, base = Math.atan2(bx - you.x, bz - you.z), n = L.length, a = base + (n > 1 ? (i - (n - 1) / 2) * 0.72 : 0) + 0.16 * Math.sin(world.time * 0.7 + i * 2.4), dist = 7.6 + h.size, y = groundY(you.x, you.z); q.t -= dt; const home = reach(new V(you.x + Math.sin(a) * dist, y + 2.6 + h.size * 0.9 + 0.35 * Math.sin(world.time * 1.4 + i * 2), you.z + Math.cos(a) * dist)); let open = 0.18
+      if (q.m === 'rise') { h.at.lerp(home, 1 - Math.exp(-2.6 * dt)); open = 0.9; world.shake = Math.max(world.shake, 0.35); if (q.t <= 0) to(q, 'idle', 0) }
+      else if (q.m === 'idle') h.at.lerp(home, 1 - Math.exp(-3.2 * dt))
+      else if (q.m === 'aim') { home.y += 1.5; home.x += Math.sin(a) * 1.8; home.z += Math.cos(a) * 1.8; h.at.lerp(home, 1 - Math.exp(-6 * dt)); open = 1; if (q.t < 0.24) h.flare = 1; if (q.t < 0.42 && good < 2 && !struck) { struck = true; ui.call('{block} Lift it now!', 'loud'); after(0.8, () => { ui.call(''); struck = false }) } if (q.t <= 0) { to(q, 'lunge', 0.24); q.to.set(you.x + Math.sin(a) * (1.1 + 2.2 * h.size), y + 1.45, you.z + Math.cos(a) * (1.1 + 2.2 * h.size)); sound.play('swing') } }
+      else if (q.m === 'lunge') { const k = clamp(1 - q.t / 0.24); h.at.lerpVectors(q.from, q.to, k * k); open = 1 - k * 0.6; if (q.t <= 0) { const e = Math.hypot(h.at.x - you.x, h.at.z - you.z); if (e > 2.2 + 2.6 * h.size || fell) { to(q, 'back', 0.9); dust.burst(h.at.clone().setY(y + 0.2), 24, 3, 0.5) } else if (holding || (input.held.has('hold') && out <= 0)) { if (world.time - raised < 0.62) parry(q); else hurt(q, true) } else hurt(q) } }
+      else if (q.m === 'stun') { const p = new V(you.x + Math.sin(a) * (2.6 + 2 * h.size), y + 1.7 + 0.12 * Math.sin(world.time * 22), you.z + Math.cos(a) * (2.6 + 2 * h.size)); h.at.lerp(p, 1 - Math.exp(-7 * dt)); open = 0.7; h.pitch = damp(h.pitch, 0.5, 8, dt); if (q.t <= 0) to(q, 'back', 0.7) }
+      else if (q.m === 'back') { h.at.lerp(home, 1 - Math.exp(-3.6 * dt)); if (q.t <= 0) to(q, 'idle', 0) }
+      if (q.m !== 'stun' && q.m !== 'face') h.pitch = damp(h.pitch, Math.atan2(h.at.y - y - 1.4, dist) * 0.8 - (q.m === 'aim' ? 0.35 : 0), 7, dt); if (q.m !== 'face') { h.yaw += turnBy(Math.atan2(you.x - h.at.x, you.z - h.at.z) - h.yaw) * (1 - Math.exp(-7 * dt)); h.open = damp(h.open, open, q.m === 'lunge' ? 20 : 8, dt) }
+    })
+    for (const q of heads) if (q.h.g.visible) pose(q, dt)
+    if (Math.random() < dt * 9 && near7) { const a = rand(0, 6.283), e = rand(3, R); sparks.burst(new V(cx + Math.sin(a) * e, groundY(cx, cz) + 0.3, cz + Math.cos(a) * e), 1, 0.4, 0.5, 1.6) }
+  }
+  /** Names over their heads, and the ones that fall. */
+  const pose = (q: Head7, dt: number) => {
+    const h = q.h, s = q.m === 'face' ? me : q.sign; s.position.copy(h.at).add(new V(0, 2.9 * h.size + 0.5, 0)); s.quaternion.copy(world.cam.quaternion); s.visible = q.m !== 'dead' && q.m !== 'rise' && q.m !== 'under' && !over
+    if (q.m === 'dead') { q.t += dt; h.heat = damp(h.heat, 0, 2.2, dt); h.limp = damp(h.limp, 1, 2.6, dt); const g = groundY(h.at.x, h.at.z); if (q.t < 0.9) { h.at.y = Math.max(g + 0.9 * h.size, h.at.y - (2 + q.t * 9) * dt); h.pitch = damp(h.pitch, 0.35, 5, dt) } else if (q.t > 7) { h.at.y -= dt * 0.7; h.base.y -= dt * 0.7; if (Math.random() < dt * 14) dust.burst(new V(h.at.x + rand(-2, 2), g + 0.2, h.at.z + rand(-2, 2)), 2, 0.5, 0.6); if (q.t > 14) h.g.visible = false } h.open = damp(h.open, 0.9, 3, dt) } h.tick(dt, world.time)
+  }
+  goadAt = () => heads.filter((q) => q.h.g.visible).map((q) => `${q.m}:${q.t.toFixed(2)}:${q.burn}/${q.need}`).join(' ') + ` life ${life.toFixed(2)} strain ${strain.toFixed(2)} good ${good} cuts ${cuts} hits ${hits}`
+  /** Face to face. A big button says HIT IT. Whoever does not, wins. */
+  const face7 = async () => {
+    you.locked = true; faced = true; ui.meter('', null); watch = null; const q = alive()[0], h = q.h, a = Math.atan2(bx - you.x, bz - you.z), sn = Math.sin(a), cs = Math.cos(a), y = groundY(you.x, you.z); input.flush(); hush(1); ui.hush(); ui.call(''); hero.yawTo = a; poseHold = 0; const goal = new V(you.x + sn * (3.1 + 2.0 * h.size), y + 1.75, you.z + cs * (3.1 + 2.0 * h.size)), s0 = h.at.clone(); let e = 0, hit = false, go2 = true
+    shot([you.x + sn * 2.1 + cs * 5.6, y + 1.7, you.z + cs * 2.1 - sn * 5.6], [you.x + sn * 2.3, y + 1.75, you.z + cs * 2.3], 7, [you.x + sn * 2.0 + cs * 4.3, y + 1.6, you.z + cs * 2.0 - sn * 4.3], [you.x + sn * 2.1, y + 1.75, you.z + cs * 2.1], 5); const run = tick
+    tick = (dt) => { run(dt); if (!go2) return; e += dt; h.at.lerpVectors(s0, goal, smooth(0, 1.3, e)); h.at.x += Math.sin(world.time * 41) * 0.03 * Math.min(1, e / 4); h.pitch = damp(h.pitch, 0.02, 4, dt); h.yaw += turnBy(a + Math.PI - h.yaw) * (1 - Math.exp(-6 * dt)); h.open = damp(h.open, 0.35 + 0.65 * Math.abs(Math.sin(e * 2.6)), 9, dt); h.heat = damp(h.heat, 1.3, 2, dt); h.flare = Math.max(h.flare, 0.25 * smooth(1, 6, e)); if (e > 1.2) { world.shake = Math.max(world.shake, 0.25 + 0.5 * smooth(1.2, 6.5, e)); if (input.tapped('strike')) hit = true } }
+    await secs(1.4); ui.call('{hit} <b>HIT IT!</b>', 'loud'); sound.play('warn'); neri('Do nothing. Please. Just stand there.', 2200)
+    for (const [t, w] of [['It started this!', 1.7], ['They all deserve it!', 1.7], ['HIT IT!', 1.6]] as const) { if (await until(() => hit, w)) break; void ui.say(t, 1500, 'You'); sound.play('warn') } if (!hit) await until(() => hit, 1.5)
+    ui.call(''); go2 = false; tick = run; cam.shot = null
+    if (hit) { faced = false; q.burn = q.need - 1; you.locked = false; hero.strike(); sound.play('swing'); to(q, 'stun', 0.5); after(0.19, () => cut(q)); next = 2.6; after(3.2, () => neri('That is what it wants! Next time, do nothing.', 3600)); return }
+    still7 = true
+  }
+  const fall = async () => {
+    over = true; const q = alive()[0], h = q.h, a = h.yaw + Math.PI, sn = Math.sin(a), cs = Math.cos(a), y = groundY(h.at.x, h.at.z); solemn = true; ui.hush(); hush(3); h.flare = 0; const eye: [number, number, number] = [you.x + sn * 1.2 + cs * 7.5, y + 2.0, you.z + cs * 1.2 - sn * 7.5]; shot([you.x + sn * 2.0 + cs * 4.3, y + 1.6, you.z + cs * 2.0 - sn * 4.3], [you.x + sn * 2.1, y + 1.75, you.z + cs * 2.1], 5, eye, [h.at.x, y + 1.6, h.at.z], 3); camera(0)
+    // it waits for the blow. The blow does not come. Everything it carries falls out of it
+    let e = 0, n = h.swords = 13; const run = tick, y0 = h.at.y; tick = (dt) => { run(dt); e += dt; h.heat = damp(h.heat, 0.02, 0.75, dt); h.open = damp(h.open, 0.06, 1.6, dt); if (e > 1.4 && n > 0 && e > 1.4 + (13 - n) * 0.22) { n--; h.swords = n; sound.play('drop', n); sound.play('stone'); bits.burst(h.at.clone().add(new V(rand(-1, 1), 1, rand(-1, 1))), 5, 0.14, 2.4) } if (e > 2.2) { h.at.y = Math.max(y + 0.95 * h.size, y0 - (y0 - y - 0.95 * h.size) * smooth(2.2, 4.8, e)); h.pitch = damp(h.pitch, 0.42, 1.2, dt) } if (e > 4.6) h.limp = damp(h.limp, 1, 1.7, dt); if (e > 8) { h.at.y -= dt * 1.1; h.base.y -= dt * 1.1 } }
+    await secs(5.2); world.shake = 1.2; sound.play('thunder'); dust.burst(h.at.clone().setY(y + 0.3), 90, 5, 1); await secs(0.9); const p = h.at.clone(); p.y = y + 1.4; await sunUp(H, [p, p.clone().add(new V(0, 5, 0)), p.clone().add(new V(ux * 14, 20, uz * 14))], eye, hour); neri('You did nothing. That was the hardest one.', 3600); await secs(4.4); h.g.visible = false; tick = run; cam.shot = null; solemn = false; you.locked = false; cam.dist = EYE.dist; cam.high = EYE.high; cam.aim = EYE.aim
+  }
+  void (async () => { for (;;) { await until(() => heads.some((q) => q.m === 'face')); await face7(); if (still7) return; await until(() => !heads.some((q) => q.m === 'face')) } })()
+  return { name: 'Wrath', tick: go, won: () => still7, fall, done: false }
 }
 
 // ================================================================ start
@@ -1260,5 +1337,5 @@ async function dragon(begin: HTMLButtonElement) {
 }
 /** The end has been seen. There is nothing left to come back to. */
 function over() { forget(); leaving = true; playing = false; document.body.classList.remove('playing') }
-if (TEST) Object.assign(window, { G: { first, wall: () => wall, dark: () => dark, goal: () => goal, orbit, folk, warp, world, hill: () => hillState(), gold: () => goldAt(), you, hero: () => hero, input, step, cam, ledger, weight } })
+if (TEST) Object.assign(window, { G: { first, wall: () => wall, dark: () => dark, goal: () => goal, orbit, folk, warp, world, hill: () => hillState(), gold: () => goldAt(), goad: () => goadAt(), you, hero: () => hero, input, step, cam, ledger, weight } })
 main().catch((e) => { console.error(e); $('begin').textContent = 'The lamp will not light. Please reload.' })
