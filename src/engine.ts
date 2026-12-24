@@ -107,7 +107,14 @@ export async function fetchNext(f: (k: number) => void) {
 const SOON = ['/m/mimic.glb', '/m/brass_goblets.glb', '/m/skull.glb', '/m/kite_shield.glb', '/t/burned_ground_01_d.webp', '/t/burned_ground_01_n.webp', '/t/burned_ground_01_r.webp', '/t/ice_d.webp', '/m/marble.glb', '/t/marb_d.webp', '/t/marb_n.webp', '/t/crack.webp', '/t/cloud.webp', '/m/feast.glb', '/m/mouth.glb', '/t/flesh.webp', '/t/flesh_n.webp', '/m/house.glb', '/m/star.glb', '/t/velvet_n.webp', '/t/damask.webp', '/s/claps.m4a']
 const models = new Map<string, Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }>>(), texes = new Map<string, THREE.Texture>()
 export const kit: Record<string, THREE.BufferGeometry> = {}
-export function model(name: string) { let p = models.get(name); if (!p) models.set(name, (p = gl.loadAsync(fresh(`/m/${name}.glb`)) as never)); return p! }
+/** The new version only: no picture is bigger than this. On High nothing is made smaller. */
+export const most = { on: false, size: 4096, at(step: number) { if (this.on) this.size = step < 2 ? 4096 : step < 5 ? 1024 : 512 } }
+/** On a lighter step the pictures on the models are made smaller before they go to the graphics card. */
+async function smaller(g: THREE.Object3D, size: number) {
+  const all = new Set<THREE.Texture>(); g.traverse((o) => { for (const m of [(o as THREE.Mesh).material ?? []].flat()) for (const v of Object.values(m)) if ((v as THREE.Texture | null)?.isTexture) all.add(v as THREE.Texture) })
+  await Promise.all([...all].map(async (t) => { const b = t.image as ImageBitmap; if (!(b instanceof ImageBitmap) || Math.max(b.width, b.height) <= size) return; const k = size / Math.max(b.width, b.height); t.image = await createImageBitmap(b, { resizeWidth: Math.round(b.width * k), resizeHeight: Math.round(b.height * k), resizeQuality: 'high', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); b.close(); t.needsUpdate = true }))
+}
+export function model(name: string) { let p = models.get(name); if (!p) models.set(name, (p = gl.loadAsync(fresh(`/m/${name}.glb`)).then(async (g) => { const size = name === 'you' || name === 'neri' ? most.size * 2 : most.size; if (size < 2048) await smaller(g.scene, size); return g }) as never)); return p! }
 export async function loadKit() { const g = await model('kit'); g.scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) kit[o.name] = bake(o as THREE.Mesh) }) }
 /** Undo meshopt quantisation so geometry can be instanced and merged safely. */
 export function bake(o: THREE.Mesh) {
@@ -118,7 +125,7 @@ export function bake(o: THREE.Mesh) {
 let aniso = 8
 export function tex(file: string, srgb = false, repeat = 1) {
   const key = file + srgb + repeat; let t = texes.get(key)
-  if (!t) { t = tl.load(fresh(`/t/${file}.webp`)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat, repeat); t.anisotropy = aniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; texes.set(key, t) }
+  if (!t) { const size = most.size; t = tl.load(fresh(`/t/${file}.webp`), (q) => { const i = q.image as HTMLImageElement; if (i.width <= size) return; const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d')!; x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, size, size); (q as THREE.Texture).image = c; q.needsUpdate = true }); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat, repeat); t.anisotropy = aniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; texes.set(key, t) }
   return t
 }
 /** A scanned material: colour, normal, and packed occlusion / roughness / metal. */
@@ -407,7 +414,7 @@ export class World {
   card = ''; soft = false; told: string[] = []; level = 0; size = [0, 0]; quality: Quality = 'auto'; fps = 60; slowest = 0; private f = 0
   private acc = 0; private n = 0; private worst = 0; private settle = 2; private low = 0; private good = 0; private roof = 0; private trial = 0; private hold = 0; private tried: { from: number; fps: number } | null = null
   private to(n: number) {
-    n = Math.max(0, Math.min(STEPS.length - 1, n)); const q = STEPS[n], F = this.film, sh = this.sun.shadow; this.level = n; F.useAO = q.ao; F.msaa = q.msaa; F.useDof = q.dof; F.useRays = q.rays; view.near = q.near; view.cloth = n <= 1 ? [90, 7] : n <= 3 ? [60, 6] : [45, 5]
+    n = Math.max(0, Math.min(STEPS.length - 1, n)); const q = STEPS[n], F = this.film, sh = this.sun.shadow; this.level = n; most.at(n); F.useAO = q.ao; F.msaa = q.msaa; F.useDof = q.dof; F.useRays = q.rays; view.near = q.near; view.cloth = n <= 1 ? [90, 7] : n <= 3 ? [60, 6] : [45, 5]
     if (sh.mapSize.x !== q.shadow) { sh.mapSize.setScalar(q.shadow); sh.map?.dispose(); (sh as { map: unknown }).map = null } this.f = 0; this.resize(); this.thin(); this.settle = 2; this.low = this.good = 0
   }
   /** Fewer specks in the air and fewer coins in the pit on the lighter steps. Called again whenever a new place has been built. */
@@ -430,19 +437,31 @@ export class World {
     this.low = 0; if (fps < 57 || this.level <= this.roof) { this.good = 0; return }
     if (++this.good >= 15) { this.good = 0; if (this.cost(3) < 7) { this.to(this.level - 1); this.trial = 12 } }
   }
-  // ---- a new place is made ready in the background, so that the picture does not stop when you see it for the first time
-  private known = new WeakSet<THREE.Object3D>(); private toSend: THREE.Texture[] = []; private nextLook = 0; private busy = false
-  /** Called once for every picture. It looks for things that were added since the last time, prepares how they are drawn without waiting for it, and then sends their pictures to the graphics card, one at a time. */
+  // ---- the new version: a place is made ready in the background, so that the picture does not stop when you see it for the first time
+  private known = new WeakSet<THREE.Object3D>(); private toSend: THREE.Texture[] = []; private nextLook = 0; private nextSweep = 1; private busy = false; private kept: { o: THREE.Mesh; t: THREE.Texture[] }[] = []; private idle = new Map<THREE.Texture, number>()
+  /** Far away, but you will be there soon. */ soon: { x: number; z: number } | null = null
+  /** Called once for every picture. It looks for things that were added since the last time, and prepares how they are drawn without waiting for it. Their pictures go to the graphics card one at a time, shortly before you are there, and leave it again when the place is behind you. */
   warm(dt: number) {
-    const r = this.renderer, t = this.toSend.pop(); if (t) { if (t.version > 0) r.initTexture(t); return }
-    if (this.busy || this.stage || (this.nextLook -= dt) > 0) return; this.nextLook = 0.3; const fresh: THREE.Mesh[] = []
+    const r = this.renderer, has = r.properties as { get(o: unknown): { __version?: number; __webglTexture?: unknown; uniforms?: Record<string, { value: unknown }> } }, t = this.toSend.pop(); if (t) { if (t.version > 0) r.initTexture(t); return }
+    if (this.stage) return; if ((this.nextSweep -= dt) <= 0) { this.nextSweep = 1; this.sweep(has); return }
+    if (this.busy || (this.nextLook -= dt) > 0) return; this.nextLook = 0.25; const fresh: THREE.Mesh[] = []
     this.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.material && fresh.length < 40 && !this.known.has(o)) { this.known.add(o); fresh.push(m) } }); if (!fresh.length) return
     this.busy = true; this.lamps(0); const box = { traverse: (f: (o: THREE.Object3D) => void) => fresh.forEach(f), traverseVisible() {} } as unknown as THREE.Object3D
     void r.compileAsync(box, this.cam, this.scene).catch(() => {}).then(() => {
-      const has = r.properties as { get(o: unknown): { __version?: number; uniforms?: Record<string, { value: unknown }> } }, all = new Set<THREE.Texture>()
-      for (const o of fresh) for (const m of [o.material].flat()) for (const v of [...Object.values(m), ...Object.values(has.get(m).uniforms ?? {}).map((u) => u?.value)]) { const x = v as THREE.Texture; if (x && x.isTexture && !x.isRenderTargetTexture && x.image && has.get(x).__version !== x.version) all.add(x) }
-      this.toSend = [...all]; this.busy = false
+      for (const o of fresh) { const t = new Set<THREE.Texture>(); for (const m of [o.material].flat()) for (const v of [...Object.values(m), ...Object.values(has.get(m).uniforms ?? {}).map((u) => u?.value)]) { const x = v as THREE.Texture; if (x && x.isTexture && !x.isRenderTargetTexture) t.add(x) } if (t.size) this.kept.push({ o, t: [...t] }) }
+      this.busy = false
     })
+  }
+  private at = new THREE.Vector3()
+  private near(o: THREE.Mesh) {
+    let p: THREE.Object3D | null = o, on = true, place: { x: number; z: number } | null = null; while (p) { if (!p.visible) on = false; place = p.userData.place ?? place; if (!p.parent && p !== this.scene) return false; p = p.parent } if (on) return true
+    if (place) return Math.hypot(place.x - view.eye.x, place.z - view.eye.z) < 105 || (!!this.soon && Math.hypot(place.x - this.soon.x, place.z - this.soon.z) < 105); if (o.userData.moves || (o as unknown as THREE.SkinnedMesh).isSkinnedMesh) return true
+    const g = o as unknown as THREE.InstancedMesh; if (g.isInstancedMesh ? !g.boundingSphere : !o.geometry.boundingSphere) { if (g.isInstancedMesh) g.computeBoundingSphere(); else o.geometry.computeBoundingSphere() }
+    const s = (g.isInstancedMesh ? g.boundingSphere : o.geometry.boundingSphere)!, c = this.at.copy(s.center).applyMatrix4(o.matrixWorld), R = 120 + s.radius; return Math.hypot(c.x - view.eye.x, c.z - view.eye.z) < R || (!!this.soon && Math.hypot(c.x - this.soon.x, c.z - this.soon.z) < R)
+  }
+  private sweep(has: { get(o: unknown): { __version?: number; __webglTexture?: unknown } }) {
+    const all = new Set<THREE.Texture>(), want = new Set<THREE.Texture>(); for (const { o, t } of this.kept) { const n = this.near(o); for (const x of t) { all.add(x); if (n) want.add(x) } }
+    for (const x of all) { const up = has.get(x).__webglTexture !== undefined; if (want.has(x)) { this.idle.delete(x); if (!up && x.image && x.version > 0) this.toSend.push(x) } else if (up) { const n = (this.idle.get(x) ?? 0) + 1; if (n > 12) { x.dispose(); this.idle.delete(x) } else this.idle.set(x, n) } }
   }
   render(dt: number) { this.time += dt; view.eye.copy(this.cam.position); air.time.value = this.time; this.film.mOut.uniforms.time.value = this.time % 97; if (this.stage) { this.film.render(this.stage, this.cam, this.sunDir); return } this.lamps(dt); this.renderer.shadowMap.needsUpdate = this.f++ % STEPS[this.level].every === 0; this.film.render(this.scene, this.cam, this.sunDir) }
 }
