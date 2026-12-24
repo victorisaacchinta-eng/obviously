@@ -46,7 +46,7 @@ for (const [k, show] of [['mouse', (v: number) => `${v.toFixed(1)}×`], ['volume
 const LEVEL = ['High', 'High, fewer pixels', 'Medium', 'Medium, lighter', 'Low, richer', 'Low', 'Lowest']
 /** Graphics: the player decides, or the game does. The picture behind the menu changes at once, so the choice can be seen. */
 function graphics() { ($('gfxnow') as HTMLElement).textContent = taste.graphics === 'auto' ? `Now: ${LEVEL[world.level]}` : taste.graphics === 'low' ? 'Same light, fewer details' : '' }
-{ const e = document.getElementById('s-gfx') as HTMLSelectElement; e.value = taste.graphics; world.choose(taste.graphics); e.onchange = () => { taste.graphics = e.value as Quality; world.choose(taste.graphics); liked(); graphics(); stale = true } }
+{ const e = document.getElementById('s-gfx') as HTMLSelectElement; e.value = taste.graphics; most.on = document.body.classList.contains('dragon'); most.at(0); world.choose(taste.graphics); e.onchange = () => { taste.graphics = e.value as Quality; world.choose(taste.graphics); liked(); graphics(); stale = true } }
 
 // ---------------------------------------------------------------- the player
 let hero!: Figure
@@ -1977,7 +1977,7 @@ async function main() {
   await play(self); keep('dawn'); await play(dawn); over()
 }
 async function dragon(begin: HTMLButtonElement) {
-  most.on = true; most.at(world.level); document.body.classList.add('dragon'); $('kept').textContent = 'This early version does not save yet.'; await world.skyTex('dawn'); last = performance.now(); requestAnimationFrame(frame); void ui.fade(false, 900); await fetchNext((k) => { begin.textContent = `Lighting the lamp ${Math.round(45 + 55 * k)}%` }); begin.disabled = false; begin.textContent = 'Begin'; document.title = 'The Sevenfold'; if (world.soft) $('soft').hidden = false; if (TEST) Object.assign(window, { READY: 1 })
+  document.body.classList.add('dragon'); $('kept').textContent = 'This early version does not save yet.'; await world.skyTex('dawn'); last = performance.now(); requestAnimationFrame(frame); void ui.fade(false, 900); await fetchNext((k) => { begin.textContent = `Lighting the lamp ${Math.round(45 + 55 * k)}%` }); begin.disabled = false; begin.textContent = 'Begin'; document.title = 'The Sevenfold'; if (world.soft) $('soft').hidden = false; if (TEST) Object.assign(window, { READY: 1 })
   await new Promise<void>((r) => { begin.onclick = () => r() }); playing = true; document.body.classList.add('playing'); sound.start(); sound.recorded = true; for (const c of ['dawn', 'unlit', 'hook', 'wail'] as const) void sound.score.load(c); ui.show('title', false); await ui.fade(true, 500); input.grab()
   const H = await play(opening); await valley(H)
 }

@@ -123,9 +123,10 @@ export function bake(o: THREE.Mesh) {
   g.applyMatrix4(o.matrixWorld); return g
 }
 let aniso = 8
+function shrink(q: THREE.Texture, size: number) { const i = q.image as HTMLImageElement; if (i.width <= size) return; const c = document.createElement('canvas'); c.width = size; c.height = Math.round((i.height * size) / i.width); const x = c.getContext('2d')!; x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, c.width, c.height); q.image = c; q.needsUpdate = true }
 export function tex(file: string, srgb = false, repeat = 1) {
   const key = file + srgb + repeat; let t = texes.get(key)
-  if (!t) { const size = most.size; t = tl.load(fresh(`/t/${file}.webp`), (q) => { const i = q.image as HTMLImageElement; if (i.width <= size) return; const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d')!; x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, size, size); (q as THREE.Texture).image = c; q.needsUpdate = true }); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat, repeat); t.anisotropy = aniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; texes.set(key, t) }
+  if (!t) { const size = most.size; t = tl.load(fresh(`/t/${file}.webp`), (q) => shrink(q, size)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat, repeat); t.anisotropy = aniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; texes.set(key, t) }
   return t
 }
 /** A scanned material: colour, normal, and packed occlusion / roughness / metal. */
@@ -385,7 +386,7 @@ export class World {
     const o = this.film.mOut.uniforms; o.ex.value = m.exposure; o.lift.value.set(m.lift).convertLinearToSRGB(); o.gain.value.set(m.gain).convertLinearToSRGB(); o.bl.value = m.bloom; o.ra.value = m.rays; o.con.value = m.contrast; o.sat.value = m.final
   }
   private skies = new Map<string, Promise<THREE.Texture>>()
-  skyTex(n: string) { let p = this.skies.get(n); if (!p) { p = tl.loadAsync(`/sky/${n}.webp`).then((t) => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4; return t }); this.skies.set(n, p) } return p }
+  skyTex(n: string) { let p = this.skies.get(n); if (!p) { p = tl.loadAsync(`/sky/${n}.webp`).then((t) => { shrink(t, most.size * 4); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4; return t }); this.skies.set(n, p) } return p }
   async env(n: string) { let e = this.envs.get(n); if (!e) { const h = await hl.loadAsync(`/sky/${n}.hdr`); const d = h.image.data as unknown as Uint16Array; const cap = THREE.DataUtils.toHalfFloat(12); for (let i = 0; i < d.length; i++) if (d[i] > cap) d[i] = cap; h.mapping = THREE.EquirectangularReflectionMapping; e = this.pmrem.fromEquirectangular(h).texture; h.dispose(); this.envs.set(n, e) } return e }
   /** What a place without a sky mirrors: a small scene of its own. */
   own(s: THREE.Scene) { return this.pmrem.fromScene(s, 0.03, 0.1, 100).texture }
