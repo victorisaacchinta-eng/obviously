@@ -22,6 +22,8 @@ export async function loadHouse() {
   if (src) return; const [h, s] = await Promise.all([model('house'), model('star')]), o: Record<string, THREE.BufferGeometry> = {}; h.scene.traverse((q) => { const m = q as THREE.Mesh; if (m.isMesh) { o[m.name] = m.geometry; sheet = m.material as THREE.MeshStandardMaterial } }); guests = h.scene.userData.guests; s.scene.traverse((q) => { if ((q as THREE.Mesh).isMesh) starSrc = q as THREE.Mesh }); joints = starSrc.userData.joints; tips = starSrc.userData.tips; src = o
 }
 const piece = (n: string) => src![n]
+/** One chair of the theatre, and its gold. */
+export const chair8 = () => piece('chair1'), gold8 = () => gilt()
 const LOOK: Own = { sat: 0.2, val: 1, dirt: 0.8, dirtCol: '#120605', wear: 0.22, wearCol: '#ffdf9a', frost: 0, snow: 0, normal: 1.2, rim: 0.4, regs: [['#d9d2cc', 0.9, 0], ['#a80d1e', 0.95, 0], ['#ffb850', 0.40, 0.92], ['#fff4e8', 0.26, 0], ['#6a5244', 0.55, 0], ['#0a0808', 0.06, 0]] }
 let house: THREE.MeshStandardMaterial | null = null; const gilt = () => (house ??= own(sheet, LOOK))
 

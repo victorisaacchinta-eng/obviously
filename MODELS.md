@@ -143,3 +143,4 @@ Under Adobe's own terms: they may be used inside a game, and they may not be pas
 | `public/m/eye.glb`: brow, lids and eye | `tools/look/eye.py` |
 | `public/m/rocks.glb`: three rocks in three sizes of detail | `tools/look/rocks.py` |
 | The hill, the church, the pines, the snow wave | `src/dragon.ts` and `src/home.ts` |
+| The back of the dragon, the rings in its chest, the mountains and the clouds below | `src/end.ts` |
