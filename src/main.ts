@@ -211,14 +211,14 @@ function carved(text: string, w: number, h: number, ink = 'rgba(12,14,18,.92)', 
 
 // ---------------------------------------------------------------- scenes
 async function enter(place: sets.Place, y: (x: number, z: number) => number, look: Partial<typeof you>) {
-  loaded = false; walls.clear(); ui.mark(''); ui.call(''); ui.count('', null); setGoal(''); brake = null; slow = 0; watch = null; ui.foe('', null); Object.assign(cam, EYE)
+  loaded = false; building = playing && $('fade').classList.contains('on'); walls.clear(); ui.mark(''); ui.call(''); ui.count('', null); setGoal(''); brake = null; slow = 0; watch = null; ui.foe('', null); Object.assign(cam, EYE)
   for (const o of others.splice(0)) o.remove(); blocks = []; tick = () => {}; auto = null; cam.shot = null; focus = null; poseHold = 0; world.sky.u.stars.value = 0
   Object.assign(you, { speed: 1, heavy: 0, face: null, stun: 0, locked: true, minX: -4, maxX: 4, minZ: -200, maxZ: 6 }, look); world.clear(); groundY = y; hero.add(world.scene); hero.root.visible = hero.world.visible = halo.g.visible = true; hero.offYaw = 0; hero.bow = 0; hero.lamp = 1; hero.power = 1 + 0.09 * story.lights.length; input.flush()
   houses = []; rock7 = lead7 = null; bits.add(); prints.clear(); soft = place === 'shore' || place === 'sloth' || place === 'wrath'; prints.col.set(place === 'sloth' ? '#3a4a60' : '#0c0a09'); world.scene.add(dust.pts, sparks.pts, prints.mesh, halo.g, glint.m); sound.setMood(place === 'crossing' || place === 'void' ? 'self' : place === 'home' ? 'dawn' : place); sound.floor = place === 'sloth' ? 'snow' : place === 'greed' ? 'marble' : place === 'wrath' ? 'earth' : place === 'self' ? 'water' : place === 'crossing' ? 'hall' : 'stone'; posts = []; bound = null; folk.length = 0; marks.length = 0; orbit.yaw = orbit.pitch = 0; cam.yaw = 0; assist = place !== 'crossing'; input.fresh = false; input.look.x = input.look.y = 0; shatter.add()
 }
 async function other(look: ConstructorParameters<typeof Figure>[0], x: number, z: number, yaw: number) { const f = await new Figure(look).build(); f.add(world.scene); f.place(x, groundY(x, z), z, yaw); others.push(f); return f }
 /** Compile and upload everything while the screen is still dark. */
-let loaded = false
+let loaded = false, /** the screen is black and a place is being built, so nothing is drawn */ building = false
 async function ready(box: Parameters<Walls['build']>[1] = you) { walls.build(world.scene, box, groundY); camera(0.016, true); world.follow(hero.pos); world.scene.updateMatrixWorld(); world.lamps(0); try { await world.renderer.compileAsync(world.scene, world.cam) } catch { /* the first frame will compile it */ } await secs(0.12); world.thin(); loaded = true }
 async function care<T>(f: () => Promise<T>, plain: T): Promise<T> { const my = life.n; try { const v = await f(); return my === life.n ? v : await new Promise<T>(() => {}) } catch (e) { if (!(e instanceof oracle.Care)) throw e; ui.thinking(false); input.enabled = false; await ui.care(); input.enabled = true; return plain } }
 async function ask(o: Parameters<UI['ask']>[0]) { input.enabled = false; input.free(); input.flush(); ui.hint(''); if (TEST && !Q.has('hands')) { await secs(1); input.enabled = true; const say = Q.get('say'); return say ? { text: say, i: -1 } : { text: o.options[0] ?? '', i: o.options.length ? 0 : -2 } } const a = await ui.ask(o); input.flush(); input.enabled = true; input.grab(); return a }
@@ -1923,7 +1923,7 @@ function frame(now: number) {
   requestAnimationFrame(frame); if (now < due - 1.5) return; due = Math.max(due + 1000 / 60, now - 8) // 60 pictures a second are enough, also on a faster screen
   const gap = Math.max(0.001, (now - last) / 1000 || 0.016), raw = Math.min(0.25, gap); last = now
   if (paused) { if (stale) { stale = false; world.render(0) } return } // the world stands still, and stays on the screen
-  step(Math.min(raw, 0.05)); world.adapt(gap); if (box) perf(gap)
+  step(Math.min(raw, 0.05)); if (house7) world.warm(raw); world.adapt(gap); if (box) perf(gap)
 }
 /** With ?perf=1: how many milliseconds each part of a picture takes. */
 const laps: Record<string, number> = {}; let lapT = 0; const lap = (n: string) => { if (box) { const t = performance.now(); if (n) laps[n] = (laps[n] ?? 0) + t - lapT; lapT = t } }
@@ -1932,7 +1932,7 @@ function step(real: number) {
   sound.ambient(real, hero.lamp); bar(real); lap('sound'); let dt = real; if (stop > 0) { stop -= real; dt = real * 0.06 } if (slow > 0) { slow -= real; dt *= 0.35 } if (brake) { if (brake(real)) dt = real * 0.05; else brake = null } punch = Math.max(0, punch - real * 4.5); const fov = (world.cam.aspect < 1 ? 60 : 46) - punch * punch * 5 * (world.reduced ? 0 : 1) + Math.min(1, Math.hypot(you.vx, you.vz) / 5) * 3 + (fovUp = damp(fovUp, fovTo, fovK, real)); if (Math.abs(fov - world.cam.fov) > 0.02) { world.cam.fov = damp(world.cam.fov, fov, 14, real); world.cam.updateProjectionMatrix() } world.film.mOut.uniforms.warp.value = punch * 0.6
   if (auto && you.locked) { you.vx = damp(you.vx, auto.x, 6, dt); you.vz = damp(you.vz, auto.z, 6, dt); const keep = [you.vx, you.vz]; you.x += keep[0] * dt; you.z += keep[1] * dt; const g = groundY(you.x, you.z); hero.pos.set(you.x, g, you.z); hero.floor = hero.ground = g; hero.vel.set(keep[0], 0, keep[1]); if (Math.hypot(...(keep as [number, number])) > 0.3) hero.yawTo = Math.atan2(keep[0], keep[1]); hero.hold = damp(hero.hold, poseHold, 4, dt) } else move(dt)
   lap('move'); tick(dt); lap('world'); if (flicker > 0) { flicker = Math.max(0, flicker - dt * 2.6); world.film.mOut.uniforms.ex.value = sets.MOODS.shore.exposure * (1 + (flicker > 0.7 || (flicker > 0.3 && flicker < 0.5) ? 1.1 : 0.15) * flicker * (world.reduced ? 0.2 : 1)) }
-  hero.update(dt, world.time, wind); lap('you'); for (const f of others) f.update(dt, world.time, wind); lap('others'); around(dt); shatter.tick(dt); bits.tick(dt); halo.tick(dt, world.time); glint.tick(dt); dust.tick(dt); sparks.tick(dt); lap('dust'); camera(dt); lap('camera'); guide(); lap('words'); world.follow(hero.pos); world.render(dt); lap('draw')
+  hero.update(dt, world.time, wind); lap('you'); for (const f of others) f.update(dt, world.time, wind); lap('others'); around(dt); shatter.tick(dt); bits.tick(dt); halo.tick(dt, world.time); glint.tick(dt); dust.tick(dt); sparks.tick(dt); lap('dust'); camera(dt); lap('camera'); guide(); lap('words'); world.follow(hero.pos); if (building && !loaded) world.time += dt; else world.render(dt); lap('draw')
   for (let i = waits.length - 1; i >= 0; i--) { const w = waits[i]; w.t -= dt; if (w.f()) { waits.splice(i, 1); w.r(true) } else if (w.t <= 0) { waits.splice(i, 1); w.r(false) } }
   input.endFrame() // only now: whoever is waiting for a key has to see it first
 }

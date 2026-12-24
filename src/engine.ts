@@ -430,5 +430,19 @@ export class World {
     this.low = 0; if (fps < 57 || this.level <= this.roof) { this.good = 0; return }
     if (++this.good >= 15) { this.good = 0; if (this.cost(3) < 7) { this.to(this.level - 1); this.trial = 12 } }
   }
+  // ---- a new place is made ready in the background, so that the picture does not stop when you see it for the first time
+  private known = new WeakSet<THREE.Object3D>(); private toSend: THREE.Texture[] = []; private nextLook = 0; private busy = false
+  /** Called once for every picture. It looks for things that were added since the last time, prepares how they are drawn without waiting for it, and then sends their pictures to the graphics card, one at a time. */
+  warm(dt: number) {
+    const r = this.renderer, t = this.toSend.pop(); if (t) { if (t.version > 0) r.initTexture(t); return }
+    if (this.busy || this.stage || (this.nextLook -= dt) > 0) return; this.nextLook = 0.3; const fresh: THREE.Mesh[] = []
+    this.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.material && fresh.length < 40 && !this.known.has(o)) { this.known.add(o); fresh.push(m) } }); if (!fresh.length) return
+    this.busy = true; this.lamps(0); const box = { traverse: (f: (o: THREE.Object3D) => void) => fresh.forEach(f), traverseVisible() {} } as unknown as THREE.Object3D
+    void r.compileAsync(box, this.cam, this.scene).catch(() => {}).then(() => {
+      const has = r.properties as { get(o: unknown): { __version?: number; uniforms?: Record<string, { value: unknown }> } }, all = new Set<THREE.Texture>()
+      for (const o of fresh) for (const m of [o.material].flat()) for (const v of [...Object.values(m), ...Object.values(has.get(m).uniforms ?? {}).map((u) => u?.value)]) { const x = v as THREE.Texture; if (x && x.isTexture && !x.isRenderTargetTexture && x.image && has.get(x).__version !== x.version) all.add(x) }
+      this.toSend = [...all]; this.busy = false
+    })
+  }
   render(dt: number) { this.time += dt; view.eye.copy(this.cam.position); air.time.value = this.time; this.film.mOut.uniforms.time.value = this.time % 97; if (this.stage) { this.film.render(this.stage, this.cam, this.sunDir); return } this.lamps(dt); this.renderer.shadowMap.needsUpdate = this.f++ % STEPS[this.level].every === 0; this.film.render(this.scene, this.cam, this.sunDir) }
 }
