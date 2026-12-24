@@ -162,7 +162,7 @@ void main(){ float x=(vU.x-.5)*2., t=clamp(vU.y,0.,1.), y=t*sh.x; vec2 q=vec2(x*
  float b=n*.55+n2*.3+n3*.15, e=x+(n-.5)*1.3*smoothstep(0.,.35,t), a=smoothstep(.95,.1,abs(e)+(1.-b)*.55-.15)*smoothstep(.27,.62,b+.16*(1.-t)); a*=smoothstep(0.,.06,t)*pow(max(1.-t,0.),1.25)*(1.-smoothstep(.82,1.,abs(x)))*.62*smoothstep(2.5,13.,vD)*k;
  // from below the fire, from behind the moon
  vec3 v=normalize(vWP-cameraPosition), cold=airCol(v)*1.2+fSun*.06*b, warm=col*(2.3*exp(-y*.16)+.35)*(.45+.9*b); float hot=exp(-y*.075); gl_FragColor=vec4(mix(cold,warm,hot)*a,a*.85); }` })
-  const g = new THREE.PlaneGeometry(1, 1, 1, 14); g.translate(0, 0.5, 0); const e = new THREE.Mesh(g, m); e.frustumCulled = false; e.renderOrder = 5; e.userData.moves = true; return e
+  const g = new THREE.PlaneGeometry(1, 1, 1, 14); g.translate(0, 0.5, 0); const e = new THREE.Mesh(g, m); e.frustumCulled = false; e.renderOrder = 5; e.userData.moves = e.userData.beacon = true; return e
 }
 
 let jaws: THREE.Mesh | null = null

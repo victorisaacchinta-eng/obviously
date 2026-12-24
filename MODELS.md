@@ -144,3 +144,4 @@ Under Adobe's own terms: they may be used inside a game, and they may not be pas
 | `public/m/rocks.glb`: three rocks in three sizes of detail | `tools/look/rocks.py` |
 | The hill, the church, the pines, the snow wave | `src/dragon.ts` and `src/home.ts` |
 | The back of the dragon, the rings in its chest, the mountains and the clouds below | `src/end.ts` |
+| The five small things: the marks on the door, the words on the scale, the hole in the ice and the animal under it, the table for two. The table, the chairs, the plates, the scale and the cart are models from the lists above | `src/small.ts` |

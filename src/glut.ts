@@ -116,6 +116,8 @@ const sheet = (n: string, o: Own) => (M[n] ??= own(part('table').material as THR
 /** Food looks better than anything else in there. That is the trap. */
 const food = () => sheet('food', { sat: 1.12, val: 1.15, dirt: 0.35, wear: 0, normal: 1.1, roughMul: 0.62 }), oak = () => sheet('oak', { sat: 0.75, val: 0.62, dirt: 0.8, wear: 0.4, wearCol: '#b08a62', normal: 1.4, roughMul: 0.7 }), brass = () => sheet('brass', { sat: 1.0, val: 0.95, dirt: 0.5, wear: 0.3, wearCol: '#ffd890', metal: 0.85, rough: 0.3 })
 const MAT: Record<string, () => THREE.Material> = { pot: brass, goblet: brass, candle: oak, plate: oak, bowl: oak }
+/** The same plates and bread, but out in the snow. */
+export const dish = { geometry: (n: string) => part(n).geometry, cold: (k: 'wood' | 'food') => sheet('cold' + k, k === 'wood' ? { sat: 0.55, val: 0.62, dirt: 0.8, wear: 0.4, wearCol: '#a59a8c', frost: 0.55, snow: 1, normal: 1.4 } : { sat: 0.6, val: 0.85, dirt: 0.4, wear: 0, frost: 0.5, snow: 1 }) }
 /** How long, how high and how wide a table is. */
 export const BOARD = { l: 4.1, h: 0.86, w: 1.22 }
 interface Bit { k: string; i: number; t: number; m: THREE.Matrix4; at: THREE.Vector3; eaten: boolean }
