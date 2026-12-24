@@ -26,6 +26,7 @@ import { Belly, BELLY, bellyY, BOARD, Cave, CAVE, chairs, Feast, gut, homeTable,
 import { burn7, Clouds, court, Crown, ember, Gaze, high, HOLD, holder, loadMarble, petrify, plaque, Plinth, Rope, Shell, STEP7, Steps, TOWER, under, wound } from './pride.js'
 import { LINES } from './lines.js'
 import { KEEPERS, OTHER, PASSAGE, STONES, VESPER, WRITINGS, type Keeper } from '../shared/keepers.js'
+import { broke } from './crash.js'
 import * as oracle from './oracle.js'
 import { PLAIN, THINGS, isThing, looksRandom, tidy } from '../shared/picks.js'
 import type { RealmId } from '../shared/rules.js'
@@ -2029,4 +2030,4 @@ async function dragon(begin: HTMLButtonElement) {
 /** The end has been seen. There is nothing left to come back to. */
 function over() { forget(); leaving = true; playing = false; document.body.classList.remove('playing') }
 if (TEST) Object.assign(window, { G: { first, small: SMALL, gy: (x: number, z: number) => groundY(x, z), at9: () => at9(), get home() { return house7 }, wall: () => wall, dark: () => dark, goal: () => goal, orbit, folk, warp, world, hill: () => hillState(), chest: () => chest7, field: FIELD, lake: LAKE, envy: () => envyAt(), pride: () => prideAt(), glut: () => glutAt(), lust: () => lustAt(), house: HOUSE, glutTo: (m: string) => glutTo(m), belly: BELLY, cave: CAVE, gutsky: U7, prideTo: (m: string) => prideTo(m), tower: TOWER, sky: () => sea7, ice: () => ice7, gold: () => goldAt(), goad: () => goadAt(), win: (n: string) => void forced.add(n), you, hero: () => hero, input, step, cam, ledger, weight } })
-main().catch((e) => { console.error(e); $('begin').textContent = 'The lamp will not light. Please reload.' })
+main().catch((e) => { console.error(e); broke(e); $('begin').textContent = 'The lamp will not light. Please reload.' })

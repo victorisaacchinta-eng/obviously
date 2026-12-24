@@ -1,5 +1,6 @@
 {
   "framework": "vite",
+  "git": { "deploymentEnabled": { "dependabot/**": false } },
   "functions": { "api/oracle.ts": { "maxDuration": 30 } },
   "headers": [
     { "source": "/(.*)", "headers": [

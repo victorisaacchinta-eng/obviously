@@ -1,5 +1,6 @@
 import { clean, isRealQuote, plateBreaks, soundsLikeDistress, type Reading, type RealmId } from '../shared/rules.js'
 import { PLAIN, checkPicks, looksRandom } from '../shared/picks.js'
+import { oneMore } from '../shared/day.js'
 
 // Three jobs, and nothing else: stones, voice, read.
 // Nothing a player writes is stored or logged here.
@@ -73,6 +74,9 @@ async function ask<T>(prompt: string, schema: Schema, check: (raw: any) => T): P
   throw new Error('all providers failed')
 }
 
+// A whole play asks 1 to about 13 times. AI_OFF=1 is the switch: then the game speaks only with its own written lines.
+const DAY = process.env.VERCEL_ENV === 'preview' ? { one: 30, all: 20 } : { one: 200, all: 1000 }
+
 const hits = new Map<string, { n: number; t: number }>()
 function tooMany(ip: string): boolean {
   const now = Date.now()
@@ -97,6 +101,7 @@ export async function POST(request: Request): Promise<Response> {
   const facts = clean(body.facts, 400)
   const realm = body.realm as RealmId
   if (soundsLikeDistress(`${text} ${clean(body.thing)}`)) return json({ care: true })
+  if (process.env.AI_OFF === '1' || !(await oneMore('ai', ip, DAY))) return json({ error: 'resting' }, 429)
 
   try {
     if (body.job === 'stones') {
