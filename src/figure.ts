@@ -170,7 +170,7 @@ export class Figure {
   private mixer!: THREE.AnimationMixer; private acts: Record<string, THREE.AnimationAction> = {}; private bones = {} as Record<Bone, THREE.Object3D>; private cloak!: Cloak; private hood!: THREE.Group
   private caps: Cap[] = []; private acc = 0; lantern: THREE.Group | null = null; light: THREE.PointLight | null = null; fire: THREE.Mesh | null = null; private lv = new V(); private lp = new V(); private lh = new V(); plates: THREE.Mesh[] = []; iron: THREE.Mesh[] = []; private rage: THREE.Mesh[] = []; inner: THREE.Mesh | null = null
   /** sit: on a bench or a step, `seat` metres above his feet. table: his arms lie on a table in front of him. lean: he is about to get up. */
-  sit = 0; seat = 0.44; table = 0; lean = 0; look2 = 0; hold = 0; swing = 0; lamp = 1; private swingT = 9; kneel = 0; bow = 0; frozen = false; floor = 0; ground = 0; vy = 0; mats: THREE.MeshStandardMaterial[] = []; private phase = 0; onStep?: () => void; private fall: { m: THREE.Mesh; v: THREE.Vector3; w: THREE.Vector3; t: number }[] = []; offYaw = 0; headTurn = 0
+  sit = 0; seat = 0.44; table = 0; lean = 0; look2 = 0; hold = 0; swing = 0; lamp = 1; private swingT = 9; kneel = 0; /** arms wide open, for somebody to run into */ open = 0; /** on his knees, but he looks up */ chin = 0; bow = 0; frozen = false; floor = 0; ground = 0; vy = 0; mats: THREE.MeshStandardMaterial[] = []; private phase = 0; onStep?: () => void; private fall: { m: THREE.Mesh; v: THREE.Vector3; w: THREE.Vector3; t: number }[] = []; offYaw = 0; headTurn = 0
   /** How much further his lamp reaches than it did at the start. */
   power = 1
   private center = new V(); blade: THREE.Group | null = null; private bd = new V(0.15, -0.75, -0.65)
@@ -321,7 +321,7 @@ export class Figure {
       else { this.aim(b.LeftArm, b.LeftForeArm, new V(0.2, -0.95, 0.3), k); this.aim(b.LeftForeArm, b.LeftHand, new V(-0.25, -0.35, 1), k) }
     } else if (this.kneel > 0) { // on the knees, folded forward
       this.root.children[0].position.y = -0.53 * this.kneel * (real ? this.sc : 1); this.root.updateMatrixWorld(true); this.aim(b.LeftUpLeg, b.LeftLeg, new V(0.12, -0.82, 0.62), this.kneel); this.aim(b.LeftLeg, b.LeftFoot, new V(0, -0.06, -1), this.kneel); this.aim(b.RightUpLeg, b.RightLeg, new V(-0.12, -0.82, 0.62), this.kneel); this.aim(b.RightLeg, b.RightFoot, new V(0, -0.06, -1), this.kneel)
-      this.aim(b.Spine, b.Spine2, new V(0, 1, 0.34), this.kneel); this.aim(b.Neck, b.Head, new V(0, 0.6, 0.9), this.kneel); this.aim(b.LeftArm, b.LeftForeArm, new V(0.35, -1, 0.35), this.kneel); this.aim(b.LeftForeArm, b.LeftHand, new V(-0.3, -0.35, 1), this.kneel)
+      this.aim(b.Spine, b.Spine2, new V(0, 1, 0.34 - 0.28 * this.chin), this.kneel); this.aim(b.Neck, b.Head, new V(0, 0.6 + 0.4 * this.chin, 0.9 - 0.66 * this.chin), this.kneel); this.aim(b.LeftArm, b.LeftForeArm, new V(0.35, -1, 0.35), this.kneel); this.aim(b.LeftForeArm, b.LeftHand, new V(-0.3, -0.35, 1), this.kneel)
     } else {
       if (this.look.pose !== 'kneel') this.root.children[0].position.y = this.root.children[0].position.z = 0
       this.aim(b.Spine, b.Spine2, new V(0, 1, 0.05 + wk * 0.05 + rn * 0.14 + this.bow * 0.5 - wind1 * 0.05), (real ? Math.min(0.8, this.bow * 2) : 0.75) * free); if (this.bow > 0) this.aim(b.Neck, b.Head, new V(0, 1, 0.3 + this.bow * 0.7), free)
@@ -332,6 +332,7 @@ export class Figure {
         if (this.mo > 0) { b.LeftHand.updateWorldMatrix(true, false); const g = GRIP.clone().applyQuaternion(b.LeftHand.getWorldQuaternion(new THREE.Quaternion())).applyQuaternion(this.root.quaternion.clone().invert()); this.bd.normalize().lerp(g, this.mo) } this.bd.normalize()
       } else this.aim(b.LeftArm, b.LeftForeArm, new V(0.28, -1, 0.1 + this.hold), 0.55)
     }
+    if (this.open > 0) for (const s of [1, -1]) { const [u, l, h] = s > 0 ? ([b.LeftArm, b.LeftForeArm, b.LeftHand] as const) : ([b.RightArm, b.RightForeArm, b.RightHand] as const); this.aim(u, l, new V(s * 0.95, 0.02 + 0.012 * Math.sin(time * 1.5), 0.62), this.open); this.aim(l, h, new V(s * 0.30, 0.22, 1), this.open) }
     if (this.lantern) { // the lamp arm
       const sway = Math.sin(ph * Math.PI * 2) * 0.05 * wk, up = this.hold, sl = this.blade ? 0 : wind1
       this.aim(b.RightArm, b.RightForeArm, new V(-0.42 + sl * 0.8, -0.86 + up * 0.75 + sl * 0.7, 0.42 + up * 0.5 + sl * 0.5), free); this.aim(b.RightForeArm, b.RightHand, new V(-0.12 + sl * 0.9 + sway, 0.02 + up * 0.5 - sl * 0.4, 1), free)

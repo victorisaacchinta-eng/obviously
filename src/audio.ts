@@ -32,6 +32,8 @@ export class Sound {
   muted = false
   score!: Score; voices!: Voices; private duck!: GainNode; private bank?: Bank
 
+  /** For a sound that only one place needs. */
+  get context(): [AudioContext, AudioNode] | null { return this.ctx ? [this.ctx, this.out] : null }
   start() {
     if (this.ctx) { void this.ctx.resume(); return }
     const c = (this.ctx = new AudioContext())

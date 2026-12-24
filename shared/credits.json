@@ -190,6 +190,28 @@
       ]
     },
     {
+      "role": "Lust, the star of the theatre",
+      "names": [
+        "TooManyDemons"
+      ],
+      "note": "Arachne, Weaver of the Gods. Made light, cut at the joints so that eight legs can walk, given a red gown and our colours. The theatre is built for this game, with chairs, a chandelier and gold frames scanned by Poly Haven.",
+      "terms": "CC BY 4.0",
+      "links": [
+        "https://sketchfab.com/3d-models/1eafa0bf9508469eb9553a763aebbdd9"
+      ]
+    },
+    {
+      "role": "The dresses in the theatre",
+      "names": [
+        "Mindfront"
+      ],
+      "note": "F_Dress_09, from the MakeHuman community. Made light, in our colours. The guests are made with MakeHuman.",
+      "terms": "CC BY 4.0",
+      "links": [
+        "https://static.makehumancommunity.org/assets/assetpacks/dress03.html"
+      ]
+    },
+    {
       "role": "The heads far away",
       "names": [
         "Corey Keeling",
@@ -274,7 +296,8 @@
         "IgnasD",
         "PWL",
         "bonebrah",
-        "AntumDeluge"
+        "AntumDeluge",
+        "eXpl0it3r"
       ],
       "note": "Recorded sounds from OpenGameArt, cut and layered for this game. SOUNDS.md in the code lists every one.",
       "terms": "All CC0",

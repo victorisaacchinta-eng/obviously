@@ -2,7 +2,7 @@
 /** Bytes of everything that is loaded before the title can be played. */
 export const FIRST = 10053233
 /** Only the first look at what comes next needs these. */
-export const NEXT: string[] = ["/m/church.glb","/m/eye.glb","/m/giant.glb","/m/heads.glb","/m/maw.glb","/m/mimic.glb","/m/neri.glb","/m/rocks.glb","/m/room.glb","/m/skull.glb","/m/things.glb","/m/trees.glb","/m/you.glb","/t/brown_planks_09_d.webp","/t/brown_planks_09_n.webp","/t/brown_planks_09_r.webp","/t/castle_wall_slates_d.webp","/t/castle_wall_slates_n.webp","/t/castle_wall_slates_r.webp","/t/evening.webp","/t/ice_d.webp","/t/medieval_wall_01_d.webp","/t/medieval_wall_01_n.webp","/t/medieval_wall_01_r.webp","/t/scales_d.webp","/t/scales_n.webp","/t/snow_field_aerial_d.webp","/t/snow_field_aerial_n.webp"]
+export const NEXT: string[] = ["/m/church.glb","/m/eye.glb","/m/giant.glb","/m/heads.glb","/m/maw.glb","/m/mimic.glb","/m/neri.glb","/m/rocks.glb","/m/room.glb","/m/skull.glb","/m/things.glb","/m/trees.glb","/m/you.glb","/t/brown_planks_09_d.webp","/t/brown_planks_09_n.webp","/t/brown_planks_09_r.webp","/t/castle_wall_slates_d.webp","/t/castle_wall_slates_n.webp","/t/castle_wall_slates_r.webp","/t/evening.webp","/t/ice_d.webp","/t/medieval_wall_01_d.webp","/t/medieval_wall_01_n.webp","/t/medieval_wall_01_r.webp","/t/scales_d.webp","/t/scales_n.webp","/t/snow_field_aerial_d.webp","/t/snow_field_aerial_n.webp","/m/marble.glb","/m/feast.glb","/m/mouth.glb","/m/house.glb","/m/star.glb","/t/marb_d.webp","/t/marb_n.webp","/t/crack.webp","/t/cloud.webp","/t/flesh.webp","/t/flesh_n.webp","/t/velvet_n.webp","/t/damask.webp","/s/claps.m4a"]
 /** For places that nobody can reach yet: not loaded. */
 export const LATER: string[] = ["/t/skyline-sheet.webp"]
 export const SIZES: Record<string, number> = {
@@ -18,6 +18,7 @@ export const SIZES: Record<string, number> = {
  "/m/gothic_statue.glb": 820700,
  "/m/heads.glb": 1847328,
  "/m/hero.glb": 1057092,
+ "/m/house.glb": 2060276,
  "/m/kit.glb": 3351832,
  "/m/kite_shield.glb": 645144,
  "/m/large_castle_door.glb": 560100,
@@ -34,6 +35,7 @@ export const SIZES: Record<string, number> = {
  "/m/rocks.glb": 591624,
  "/m/room.glb": 6576044,
  "/m/skull.glb": 2518660,
+ "/m/star.glb": 1905436,
  "/m/things.glb": 1205760,
  "/m/treasure_chest.glb": 741832,
  "/m/trees.glb": 1207792,
@@ -49,6 +51,7 @@ export const SIZES: Record<string, number> = {
  "/t/castle_wall_slates_r.webp": 77016,
  "/t/cloud.webp": 100632,
  "/t/crack.webp": 37592,
+ "/t/damask.webp": 121644,
  "/t/damp_beach_sand_d.webp": 48996,
  "/t/damp_beach_sand_n.webp": 50024,
  "/t/damp_beach_sand_r.webp": 7024,
@@ -92,6 +95,7 @@ export const SIZES: Record<string, number> = {
  "/t/stone_tiles_02_d.webp": 130774,
  "/t/stone_tiles_02_n.webp": 159460,
  "/t/stone_tiles_02_r.webp": 9978,
+ "/t/velvet_n.webp": 11564,
  "/t/water.webp": 299108,
  "/t/worn_rock_natural_01_d.webp": 126942,
  "/t/worn_rock_natural_01_n.webp": 175778,
@@ -105,5 +109,6 @@ export const SIZES: Record<string, number> = {
  "/sky/shore.hdr": 326609,
  "/sky/shore.webp": 69610,
  "/sky/sloth.hdr": 332076,
- "/sky/sloth.webp": 60890
+ "/sky/sloth.webp": 60890,
+ "/s/claps.m4a": 130687
 }

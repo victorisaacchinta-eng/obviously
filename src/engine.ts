@@ -104,7 +104,7 @@ export async function fetchNext(f: (k: number) => void) {
   // the places further away come while you are still at home
   void (async () => { for (const u of SOON) try { await (await fetch(fresh(u), { priority: 'low' } as RequestInit)).arrayBuffer() } catch { return } })()
 }
-const SOON = ['/m/mimic.glb', '/m/brass_goblets.glb', '/m/skull.glb', '/m/kite_shield.glb', '/t/burned_ground_01_d.webp', '/t/burned_ground_01_n.webp', '/t/burned_ground_01_r.webp', '/t/ice_d.webp', '/m/marble.glb', '/t/marb_d.webp', '/t/marb_n.webp', '/t/crack.webp', '/t/cloud.webp', '/m/feast.glb', '/m/mouth.glb', '/t/flesh.webp', '/t/flesh_n.webp']
+const SOON = ['/m/mimic.glb', '/m/brass_goblets.glb', '/m/skull.glb', '/m/kite_shield.glb', '/t/burned_ground_01_d.webp', '/t/burned_ground_01_n.webp', '/t/burned_ground_01_r.webp', '/t/ice_d.webp', '/m/marble.glb', '/t/marb_d.webp', '/t/marb_n.webp', '/t/crack.webp', '/t/cloud.webp', '/m/feast.glb', '/m/mouth.glb', '/t/flesh.webp', '/t/flesh_n.webp', '/m/house.glb', '/m/star.glb', '/t/velvet_n.webp', '/t/damask.webp', '/s/claps.m4a']
 const models = new Map<string, Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }>>(), texes = new Map<string, THREE.Texture>()
 export const kit: Record<string, THREE.BufferGeometry> = {}
 export function model(name: string) { let p = models.get(name); if (!p) models.set(name, (p = gl.loadAsync(fresh(`/m/${name}.glb`)) as never)); return p! }
@@ -423,7 +423,7 @@ export class World {
   /** Once a second: a step down when it is not smooth, and slowly a step up when there is room. A step that turned out too heavy is not tried again. When a poorer picture did not make it faster, something else holds it down, like a laptop that saves battery, so the better picture comes back. */
   adapt(dt: number) {
     if (document.hidden || dt > 0.6) { this.acc = this.n = this.worst = 0; return } this.acc += dt; this.n++; this.worst = Math.max(this.worst, dt); if (this.acc < 1) return
-    const fps = (this.fps = this.n / this.acc); this.slowest = this.worst * 1000; this.acc = this.n = this.worst = 0; if (this.quality !== 'auto') return; if (this.trial > 0) this.trial--; if (this.settle > 0) { this.settle--; return }
+    this.fps = this.n / this.acc; /* One single long picture is something being loaded, not a slow computer. */ const fps = this.n > 12 && this.worst > 0.12 ? (this.n - 1) / (this.acc - this.worst) : this.fps; this.slowest = this.worst * 1000; this.acc = this.n = this.worst = 0; if (this.quality !== 'auto') return; if (this.trial > 0) this.trial--; if (this.settle > 0) { this.settle--; return }
     if (this.hold > 0) this.hold--; const bad = fps < (this.level === STEPS.length - 2 ? 33 : 46), q = this.tried; this.tried = null
     if (q && bad && fps < q.fps * 1.08 + 1) { this.to(q.from); this.hold = 45; return }
     if (bad) { this.good = 0; if (this.hold || ++this.low < (fps < 27 ? 1 : 2) || this.level === STEPS.length - 1) return; if (this.trial) this.roof = this.level + 1; this.tried = { from: this.level, fps }; this.to(this.level + (fps < 22 ? 2 : 1)); return }

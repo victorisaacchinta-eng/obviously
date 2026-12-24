@@ -29,6 +29,12 @@ All of these are CC0 (public domain).
 | Strawberry Chocolate Cake | Kuutti Siitonen | the cake with berries, in the belly of Gluttony | https://polyhaven.com/a/strawberry_chocolate_cake |
 | Wooden Chair 01 | Jake Mobley | the chairs with high backs, in the belly of Gluttony | https://polyhaven.com/a/WoodenChair_01 |
 | Wooden Table 01 | Ethan Place | the three long tables, in the belly of Gluttony | https://polyhaven.com/a/WoodenTable_01 |
+| Chandelier 03 | Kirill Sannikov | the big lamp under the ceiling, in the theatre of Lust | https://polyhaven.com/a/Chandelier_03 |
+| Fancy Picture Frame 02 | Rob Tuytel, Rico Cilliers | the gold on the boxes, in the theatre of Lust | https://polyhaven.com/a/fancy_picture_frame_02 |
+| Green Chair 01 | Kirill Sannikov | the chairs of the guests, in the theatre of Lust | https://polyhaven.com/a/GreenChair_01 |
+| Ornate Mirror 01 | James Ray Cock | the gold round the stage, in the theatre of Lust | https://polyhaven.com/a/ornate_mirror_01 |
+| Velour Velvet (a surface) | colormass, Rico Cilliers | the curtains, in the theatre of Lust | https://polyhaven.com/a/velour_velvet |
+| Floral Jacquard (a surface) | colormass, Rico Cilliers | the cloth on the walls, in the theatre of Lust | https://polyhaven.com/a/floral_jacquard |
 | Moon Rock 01 | Dario Barresi, Greg Zaal, Jenelle van Heerden, Rico Cilliers | rocks | https://polyhaven.com/a/moon_rock_01 |
 | Moon Rock 03 | Greg Zaal, Jenelle van Heerden, Rico Cilliers | rocks | https://polyhaven.com/a/moon_rock_03 |
 | Treasure Chest | Rico Cilliers | the treasure | https://polyhaven.com/a/treasure_chest |
@@ -77,7 +83,7 @@ I read the licence on each page and looked for a "NoAI" tag before I used a mode
 | elder dragon (ready for 3D print) free download | facerate | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Pride, far away, `public/m/heads.glb`, and near, `public/m/marble.glb` | Far: the same, and a surface like marble. Near: 19,000 triangles, cracks filled with gold, 14 pieces it breaks into, a neck and a crown of my own | https://sketchfab.com/3d-models/7e8d9fca2e8b4f35aa494d86a48d2e7c |
 | Screaming Mouth Sculpt | POLYCOSM | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | the cave of Gluttony, `public/m/mouth.glb` | From 654,000 to 21,000 triangles with its fine shape kept as a picture, a lower jaw that can close, the tongue laid flat as a floor, an opening at the back, new front teeth in the old shape, a surface of stone and snow | https://sketchfab.com/3d-models/49351fdbda3440d0999f6a590f2dd15b |
 | Pig Demon | Lexington Dath (Lexinator117) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Gluttony, far away, `public/m/heads.glb` | About 3,000 triangles, new picture, our colours | https://sketchfab.com/3d-models/bba636efaee04b3ea988b2ae4487cfc1 |
-| Arachne, Weaver of the Gods | TooManyDemons | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Lust, far away, `public/m/heads.glb` | About 7,000 triangles, new picture, our colours | https://sketchfab.com/3d-models/1eafa0bf9508469eb9553a763aebbdd9 |
+| Arachne, Weaver of the Gods | TooManyDemons | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Lust, far away, `public/m/heads.glb`, and near, `public/m/star.glb` | Far: about 7,000 triangles, new picture, our colours. Near: cut at the joints so that eight legs can walk, the legs thinner, what is under the belt left out, a red gown of my own, new picture, our colours | https://sketchfab.com/3d-models/1eafa0bf9508469eb9553a763aebbdd9 |
 
 ## You and Neri
 
@@ -88,6 +94,12 @@ Two people made with [MakeHuman](https://static.makehumancommunity.org/) and its
 | Monk robe and hood | Donitz | CC0 |
 | Viking tunic, trousers and boots | Rehman Polanski | CC0 |
 | Medieval boots, on Neri | punkduck | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+
+The guests in the theatre of Lust are three more people from MakeHuman, made light, with a mask for a face. They are in `public/m/house.glb`. The suit, the shoes, the hat, the hair and the eyes are MakeHuman's own, CC0.
+
+| Piece | By | Licence |
+|---|---|---|
+| F_Dress_09, on the ladies | Mindfront | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), from [makehumancommunity.org](https://static.makehumancommunity.org/assets/assetpacks/dress03.html). Made light, our colours |
 
 ## From Adobe Mixamo
 
@@ -118,6 +130,9 @@ Under Adobe's own terms: they may be used inside a game, and they may not be pas
 | `public/m/mouth.glb`: the mouth in the snow, from the Screaming Mouth Sculpt | `tools/look/mouth.py` |
 | `public/m/feast.glb`: the tables, chairs, plates and food, from Poly Haven (CC0), and your own table from home, hewn by a script | `tools/look/feast.py` |
 | `public/t/flesh.webp`, `flesh_n.webp`: wet folds and veins, made from noise, no photo | `tools/look/flesh.py` |
+| `public/m/house.glb`: the guests, the chairs, the big lamp, the gold frame, the boxes and the stage lamps, from Poly Haven (CC0) and MakeHuman | `tools/look/guests.py`, `tools/look/house.py` |
+| `public/m/star.glb`: Lust, near, from Arachne, Weaver of the Gods | `tools/look/star.py` |
+| `public/t/velvet_n.webp`, `damask.webp`: the folds of the velvet and the pattern on the walls, from velour_velvet and floral_jacquard by Poly Haven (CC0) | made smaller, no script |
 | `public/m/maw.glb`: the mouth at the door and the head on the lake, from the Anglerfish | `tools/look/maw.py` |
 | `public/t/ice_d.webp`: cracks, bubbles and clouds in the ice of the lake, drawn by a script, no photo | `tools/look/ice.py` |
 | `public/m/giant.glb`: the sleeping head | `tools/look/giant.py` |

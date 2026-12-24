@@ -169,6 +169,14 @@ By rubberduck. CC0. https://opengameart.org/content/80-cc0-creature-sfx
 |---|---|
 | `breath.ogg` | puff |
 
+## Applause in a large hall or church
+
+By eXpl0it3r. CC0. https://opengameart.org/content/applause-in-a-large-hall-or-church
+
+| Recording | Used for |
+|---|---|
+| the applause | `public/s/claps.m4a`, the people who clap in the theatre of Lust, cut so that it goes round without a gap |
+
 ## Beach Ocean Waves
 
 By qubodup. CC0. https://opengameart.org/content/beach-ocean-waves
