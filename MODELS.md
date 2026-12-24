@@ -18,6 +18,17 @@ All of these are CC0 (public domain).
 | Lion Head | Tina | the gate on the battlefield | https://polyhaven.com/a/lion_head |
 | Marble Bust 01 | Rico Cilliers | the stone face | https://polyhaven.com/a/marble_bust_01 |
 | Marble Rock 02 (a surface) | Amal Kumar | the marble above the clouds | https://polyhaven.com/a/marble_rock_02 |
+| Brass Pot 02 | Rico Cilliers | the pots of fruit on the long tables, in the belly of Gluttony | https://polyhaven.com/a/brass_pot_02 |
+| Carrot Cake | Greg Zaal, James Ray Cock | the cake, in the belly of Gluttony | https://polyhaven.com/a/carrot_cake |
+| Carved Wooden Plate | Jan Martens | the plates, in the belly of Gluttony | https://polyhaven.com/a/carved_wooden_plate |
+| Croissant | Greg Zaal, Dario Barresi | on the plates, in the belly of Gluttony | https://polyhaven.com/a/croissant |
+| Food Apple 01 | Oliver Harries | apples, on the tables and in the soup, in the belly of Gluttony | https://polyhaven.com/a/food_apple_01 |
+| Food Pomegranate 01 | Oliver Harries | pomegranates, in the belly of Gluttony | https://polyhaven.com/a/food_pomegranate_01 |
+| Lemon | Kuutti Siitonen | lemons, on the tables and in the soup, in the belly of Gluttony | https://polyhaven.com/a/lemon |
+| Pears Asian 01 | Amal Kumar | pears, in the belly of Gluttony | https://polyhaven.com/a/food_pears_asian_01 |
+| Strawberry Chocolate Cake | Kuutti Siitonen | the cake with berries, in the belly of Gluttony | https://polyhaven.com/a/strawberry_chocolate_cake |
+| Wooden Chair 01 | Jake Mobley | the chairs with high backs, in the belly of Gluttony | https://polyhaven.com/a/WoodenChair_01 |
+| Wooden Table 01 | Ethan Place | the three long tables, in the belly of Gluttony | https://polyhaven.com/a/WoodenTable_01 |
 | Moon Rock 01 | Dario Barresi, Greg Zaal, Jenelle van Heerden, Rico Cilliers | rocks | https://polyhaven.com/a/moon_rock_01 |
 | Moon Rock 03 | Greg Zaal, Jenelle van Heerden, Rico Cilliers | rocks | https://polyhaven.com/a/moon_rock_03 |
 | Treasure Chest | Rico Cilliers | the treasure | https://polyhaven.com/a/treasure_chest |
@@ -64,6 +75,7 @@ I read the licence on each page and looked for a "NoAI" tag before I used a mode
 | Demon Skull (Textured) | Cyril43 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Wrath, far away, `public/m/heads.glb`, and near, `public/m/skull.glb` | Far: the same as above. Near: 14,000 triangles, a jaw that moves, 13 pieces it breaks into, our colours and fire, a neck of my own | https://sketchfab.com/3d-models/0d80a357e2a4422883c6dc4b6095b7d3 |
 | Anglerfish | Abby_Holzworth1 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Envy, far away, `public/m/heads.glb`, the mouth that comes to the door, and the head that fishes on the lake, both `public/m/maw.glb` | Far away: about 3,000 triangles, new picture, our colours, a neck of my own. At the door: about 13,000 triangles, no tail, a lower jaw that moves, our colours | https://sketchfab.com/3d-models/5e2f4b2d2e1a4613a008b6caaf40d50c |
 | elder dragon (ready for 3D print) free download | facerate | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Pride, far away, `public/m/heads.glb`, and near, `public/m/marble.glb` | Far: the same, and a surface like marble. Near: 19,000 triangles, cracks filled with gold, 14 pieces it breaks into, a neck and a crown of my own | https://sketchfab.com/3d-models/7e8d9fca2e8b4f35aa494d86a48d2e7c |
+| Screaming Mouth Sculpt | POLYCOSM | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | the cave of Gluttony, `public/m/mouth.glb` | From 654,000 to 21,000 triangles with its fine shape kept as a picture, a lower jaw that can close, the tongue laid flat as a floor, an opening at the back, new front teeth in the old shape, a surface of stone and snow | https://sketchfab.com/3d-models/49351fdbda3440d0999f6a590f2dd15b |
 | Pig Demon | Lexington Dath (Lexinator117) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Gluttony, far away, `public/m/heads.glb` | About 3,000 triangles, new picture, our colours | https://sketchfab.com/3d-models/bba636efaee04b3ea988b2ae4487cfc1 |
 | Arachne, Weaver of the Gods | TooManyDemons | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Lust, far away, `public/m/heads.glb` | About 7,000 triangles, new picture, our colours | https://sketchfab.com/3d-models/1eafa0bf9508469eb9553a763aebbdd9 |
 
@@ -103,6 +115,9 @@ Under Adobe's own terms: they may be used inside a game, and they may not be pas
 | `public/m/skull.glb`: Wrath, near, from the Demon Skull, and a light copy of my own sword | `tools/look/wrath.py`, `tools/look/blade.mjs` |
 | `public/m/marble.glb`: the head of Pride, from the elder dragon, and the columns, steps, court, plinths and statues. The statues are the hero of this game, in three of his own moves | `tools/look/marble.py` |
 | `public/t/marb_d.webp`, `marb_n.webp`: marble, from marble_rock_02 by Poly Haven (CC0), made white. `crack.webp`, `cloud.webp`: cracks for the gold and heaps for the clouds, drawn by a script, no photo | `tools/look/heaven.py` |
+| `public/m/mouth.glb`: the mouth in the snow, from the Screaming Mouth Sculpt | `tools/look/mouth.py` |
+| `public/m/feast.glb`: the tables, chairs, plates and food, from Poly Haven (CC0), and your own table from home, hewn by a script | `tools/look/feast.py` |
+| `public/t/flesh.webp`, `flesh_n.webp`: wet folds and veins, made from noise, no photo | `tools/look/flesh.py` |
 | `public/m/maw.glb`: the mouth at the door and the head on the lake, from the Anglerfish | `tools/look/maw.py` |
 | `public/t/ice_d.webp`: cracks, bubbles and clouds in the ice of the lake, drawn by a script, no photo | `tools/look/ice.py` |
 | `public/m/giant.glb`: the sleeping head | `tools/look/giant.py` |

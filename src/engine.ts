@@ -104,7 +104,7 @@ export async function fetchNext(f: (k: number) => void) {
   // the places further away come while you are still at home
   void (async () => { for (const u of SOON) try { await (await fetch(fresh(u), { priority: 'low' } as RequestInit)).arrayBuffer() } catch { return } })()
 }
-const SOON = ['/m/mimic.glb', '/m/brass_goblets.glb', '/m/skull.glb', '/m/kite_shield.glb', '/t/burned_ground_01_d.webp', '/t/burned_ground_01_n.webp', '/t/burned_ground_01_r.webp', '/t/ice_d.webp', '/m/marble.glb', '/t/marb_d.webp', '/t/marb_n.webp', '/t/crack.webp', '/t/cloud.webp']
+const SOON = ['/m/mimic.glb', '/m/brass_goblets.glb', '/m/skull.glb', '/m/kite_shield.glb', '/t/burned_ground_01_d.webp', '/t/burned_ground_01_n.webp', '/t/burned_ground_01_r.webp', '/t/ice_d.webp', '/m/marble.glb', '/t/marb_d.webp', '/t/marb_n.webp', '/t/crack.webp', '/t/cloud.webp', '/m/feast.glb', '/m/mouth.glb', '/t/flesh.webp', '/t/flesh_n.webp']
 const models = new Map<string, Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }>>(), texes = new Map<string, THREE.Texture>()
 export const kit: Record<string, THREE.BufferGeometry> = {}
 export function model(name: string) { let p = models.get(name); if (!p) models.set(name, (p = gl.loadAsync(fresh(`/m/${name}.glb`)) as never)); return p! }
@@ -380,6 +380,8 @@ export class World {
   private skies = new Map<string, Promise<THREE.Texture>>()
   skyTex(n: string) { let p = this.skies.get(n); if (!p) { p = tl.loadAsync(`/sky/${n}.webp`).then((t) => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4; return t }); this.skies.set(n, p) } return p }
   async env(n: string) { let e = this.envs.get(n); if (!e) { const h = await hl.loadAsync(`/sky/${n}.hdr`); const d = h.image.data as unknown as Uint16Array; const cap = THREE.DataUtils.toHalfFloat(12); for (let i = 0; i < d.length; i++) if (d[i] > cap) d[i] = cap; h.mapping = THREE.EquirectangularReflectionMapping; e = this.pmrem.fromEquirectangular(h).texture; h.dispose(); this.envs.set(n, e) } return e }
+  /** What a place without a sky mirrors: a small scene of its own. */
+  own(s: THREE.Scene) { return this.pmrem.fromScene(s, 0.03, 0.1, 100).texture }
   clear() { this.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !(m as unknown as THREE.SkinnedMesh).isSkinnedMesh && m.userData.own) m.geometry.dispose() }); this.scene.clear(); this.sun.target = new THREE.Object3D(); this.scene.add(this.sky.mesh, this.sun, this.sun.target) }
   follow(p: THREE.Vector3) {
     this.eye.copy(p)

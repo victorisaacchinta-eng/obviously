@@ -13,6 +13,8 @@ export async function loadThings() {
 }
 /** The surfaces, for other places. */
 export const surface = (n: 'wood' | 'props' | 'bone' | 'plate') => mats![n]
+/** One shape of them, for other uses. */
+export const shape = (n: string) => src![n][0].geometry
 /** what, x, z, turned by, how big, leaning (x, z), sunk in by */
 export type Spot = [string, number, number, number, number?, number?, number?, number?]
 const O = new THREE.Object3D(); O.rotation.order = 'YXZ'

@@ -23,7 +23,10 @@ export const HOUR: Mood[] = [NIGHT,
   step({ skyTint: '#a4c4f4', skyGain: 0.68, sat: 0.7, fog: '#3f5c84', fogSun: '#7597c4', density: 0.0033, sun: '#cbdcf8', sunPower: 3.2, env: 0.55, exposure: 1.36, final: 0.99 }),
   step({ skyTint: '#c2cbd8', skyGain: 0.86, sat: 0.55, fog: '#5c6c80', fogSun: '#8796a8', density: 0.0028, sun: '#dbe4ee', sunPower: 2.8, env: 0.55, exposure: 1.28, final: 1 }),
   step({ skyTint: '#c9b4e4', skyGain: 0.98, sat: 0.75, fog: '#6d6288', fogSun: '#a78cb4', density: 0.0024, sun: '#e9cfe9', sunPower: 2.6, env: 0.55, exposure: 1.24, final: 1 }),
-  step({ skyTint: '#edbcc0', skyGain: 1.05, sat: 0.85, fog: '#8c6f80', fogSun: '#cf9690', density: 0.0022, sun: '#ffd6c8', sunPower: 2.8, env: 0.6, exposure: 1.2, final: 1 })]
+  step({ skyTint: '#edbcc0', skyGain: 1.05, sat: 0.85, fog: '#8c6f80', fogSun: '#cf9690', density: 0.0022, sun: '#ffd6c8', sunPower: 2.8, env: 0.6, exposure: 1.2, final: 1 }),
+  step({ skyTint: '#ffb896', skyGain: 1.12, sat: 1, fog: '#a4705f', fogSun: '#f0a070', density: 0.0019, sun: '#ffc79a', sunPower: 3.2, env: 0.62, exposure: 1.15, final: 1.02 })]
+/** In the belly: one red light behind the skin, and air like steam. */
+export const GUT: Mood = step({ skyTint: '#401008', skyGain: 0.1, sat: 1, horizon: 1, fog: '#120505', fogSun: '#5e1d0e', tight: 3, density: 0.013, fall: 0.02, base: 0, sun: '#ffa878', sunPower: 2.3, env: 0.42, exposure: 1.25, contrast: 1.16, final: 1.02, lift: '#080101', gain: '#fff1e8', bloom: 0.22, rays: 0 })
 /** Above the clouds: clear, cold and violet, with the moon right behind its head. And the same place when the first light comes. */
 export const HIGH: Mood = step({ skyTint: '#a99ae0', skyGain: 0.52, sat: 0.7, horizon: 4.4, fog: '#3c3769', fogSun: '#9a86c8', tight: 6, density: 0.0011, fall: 0.10, base: -8, sun: '#d6d0ff', sunPower: 3.5, env: 0.36, exposure: 1.18, contrast: 1.24, final: 1 })
 export const DAWN7: Mood = { ...HIGH, skyTint: '#f0a9b4', skyGain: 0.82, sat: 1, horizon: 4.2, fog: '#7d567c', fogSun: '#ffb488', tight: 5, sun: '#ffcfa6', sunPower: 3.6, env: 0.45, exposure: 1.06, contrast: 1.26, final: 1.06 }
