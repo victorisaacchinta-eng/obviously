@@ -1124,7 +1124,7 @@ async function valley(H: Home) {
     shot(a(L.from), a(L.at), 5, a(L.to), a(L.toAt), 5); warp(L.me[0], L.me[1], Math.atan2(L.at.x - L.me[0], L.at.z - L.me[1])); you.locked = true; camera(0, true); const say = async (t: string, ms: number, who = 'Neri', gap = 0.35) => { void ui.say(t, ms, who); await secs(ms / 1000 + gap) }; await secs(id === 'hole' ? 1.3 : 1.6); void q
     if (id === 'marks') { await say('That is me! Four, five, six, seven.', 3000); await say('I am nine now.', 2200, 'Neri', 0.9); await say('I said tomorrow.', 2200, 'You') }
     else if (id === 'scale') { await say('Words! “Five minutes.”', 2400); await say('Wait. That is YOUR writing!', 2600, 'Neri', 0.7); await say('I was never here.', 2200, 'You') }
-    else if (id === 'man') { const he = 'A man with a cart'; await say('I leave tomorrow.', 2200, he); await say('How long have you said that?', 2300); await say('Forty years.', 2000, he, 0.7); await say('Your wheels are frozen!', 2100); await say('I know. Tomorrow.', 2300, he) }
+    else if (id === 'man') { const he = 'A man with a cart'; await say('I leave tomorrow.', 2200, he); await say('When did you first say that?', 2400); await say('Forty years ago.', 2100, he, 0.7); await say('Your wheels are frozen!', 2100); await say('I know. Tomorrow.', 2300, he) }
     else if (id === 'table') { await say('A table for two! It was for us.', 2700); await say('I ate. You said you would come.', 2800, 'Neri', 0.9); await say('It is frozen now.', 2200, 'You') }
     else {
       await ui.fade(true, 700); const deep = new Deep(world, (h) => !!beasts.find((b) => b.name === h)?.done), was = tick; deep.open(true); try { await world.renderer.compileAsync(deep.scene, world.cam) } catch { /* then the first picture does it */ } 
